@@ -1,0 +1,27 @@
+import { defineConfig } from 'vite';
+import project from './package.json' with { type: 'json' };
+
+process.env.VITE_WEB_VERSION = project.version;
+
+export default defineConfig({
+  base: './',
+  build: {
+    outDir: 'dist',
+    // 本机服务只提供 dist 顶层的页面、脚本、样式和 SVG。
+    assetsDir: '',
+    emptyOutDir: true,
+    target: 'es2022',
+    rolldownOptions: {
+      // 单机浏览器运行，依赖中的 React Server Components 指令不参与构建。
+      checks: { moduleLevelDirective: false },
+      output: {
+        entryFileNames: 'main.js',
+        chunkFileNames: '[name].js',
+        assetFileNames: '[name][extname]',
+        codeSplitting: {
+          groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+        },
+      },
+    },
+  },
+});

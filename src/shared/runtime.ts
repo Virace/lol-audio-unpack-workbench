@@ -1,0 +1,171 @@
+import type {
+  Backend,
+  Capabilities,
+  Description,
+  Feature,
+  Position,
+  Opened,
+  CallContext,
+} from '../../contract/v1';
+import compatible from '../../contract/v1/compatibility.json';
+import { extensions, features, methodName } from '../adapters/bindings';
+import { t, language } from './i18n';
+import { RequestFailure } from './http';
+import { acceptResources } from './resources';
+import type { Source } from './game-source';
+
+const controller = new AbortController();
+export const lifetime = controller.signal;
+let listing = new AbortController();
+export let backend: Backend<Blob | Uint8Array>;
+export let capabilities: Capabilities;
+export let description: Description;
+export const webVersion = import.meta.env.VITE_WEB_VERSION;
+export const has = (name: Feature) => capabilities.features?.includes(name) === true;
+export const listingSignal = () => listing.signal;
+
+export function invalidateListing() {
+  listing.abort();
+  listing = new AbortController();
+}
+export function shutdown() {
+  listing.abort();
+  controller.abort();
+}
+export function context(signal?: AbortSignal): CallContext {
+  return {
+    language: language(),
+    request_id: crypto.randomUUID(),
+    signal: signal ? AbortSignal.any([lifetime, signal]) : lifetime,
+  };
+}
+
+function incompatible(value?: Description, detail = '') {
+  const server = value?.backend?.version ?? '?';
+  const version = value?.api;
+  const message = t(
+    '工作台与服务不兼容。请使用配套的完整版。',
+    'Incompatible workbench and server. Use a matching full package.',
+  );
+  return new Error(
+    [
+      message,
+      'Server ' + server,
+      'Web ' + webVersion,
+      'API ' + (version ? version.major + '.' + version.minor : '?'),
+      detail,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  );
+}
+
+function check(provider: Backend<Blob | Uint8Array>, value: Description) {
+  const api = value?.api;
+  const caps = value?.capabilities;
+  const delivery = caps?.delivery;
+  if (
+    !api ||
+    api.major !== compatible.api.major ||
+    !Number.isInteger(api.minor) ||
+    api.minor < compatible.api.min_minor ||
+    typeof value.backend?.name !== 'string' ||
+    !value.backend.name ||
+    typeof value.backend.version !== 'string' ||
+    !value.backend.version ||
+    value.resources?.format !== compatible.resource_format ||
+    typeof value.resources.revision !== 'string' ||
+    !value.resources.revision ||
+    !Array.isArray(caps?.sources) ||
+    !caps.sources.includes('game') ||
+    !Array.isArray(caps.targets) ||
+    !caps.targets.includes('champion') ||
+    !['listing', 'session'].includes(caps.selection) ||
+    !caps.preview ||
+    typeof caps.preview !== 'object' ||
+    Array.isArray(caps.preview) ||
+    (['rate', 'seek', 'device', 'waveform', 'region'] as const).some(
+      (name) => caps.preview[name] !== undefined && typeof caps.preview[name] !== 'boolean',
+    ) ||
+    (caps.preview.region && !caps.preview.seek) ||
+    !Array.isArray(delivery?.targets) ||
+    !delivery.targets.some((k) => k === 'task' || k === 'download' || k === 'directory') ||
+    !Array.isArray(delivery.formats) ||
+    !delivery.formats.includes('wem') ||
+    (delivery.multiple !== undefined && typeof delivery.multiple !== 'boolean') ||
+    (caps.features !== undefined && !Array.isArray(caps.features))
+  )
+    throw incompatible(value);
+
+  const enabled = (name: Feature) => caps.features?.includes(name) === true;
+  for (const key of ['resources', 'open', 'details', 'media', 'openPreview', 'deliver', 'close'] as const) {
+    if (typeof provider[key] !== 'function') throw incompatible(value, key);
+  }
+  if (!enabled('setup') && typeof provider.chooseSource !== 'function') throw incompatible(value, 'chooseSource');
+  for (const key of extensions) {
+    if (enabled(features[key]) && typeof provider.extensions?.[methodName(key)] !== 'function')
+      throw incompatible(value, methodName(key));
+  }
+  const need = (active: boolean, ...required: Feature[]) => {
+    if (active) for (const key of required) if (!enabled(key)) throw incompatible(value, key);
+  };
+  need(enabled('favorites'), 'profile', 'library');
+  need(enabled('skinArt'), 'cover');
+  need(enabled('autoSave'), 'library');
+  if ((enabled('batch') || enabled('saveSingle')) && !delivery.targets.includes('task'))
+    throw incompatible(value, 'delivery.targets');
+  need(enabled('migration'), 'setup');
+  need(
+    enabled('batch') ||
+      enabled('saveSingle') ||
+      delivery.targets.includes('task') ||
+      enabled('history') ||
+      enabled('cancel') ||
+      enabled('reports') ||
+      enabled('retry'),
+    'tasks',
+  );
+  if (enabled('library') !== caps.sources.includes('library')) throw incompatible(value, 'library');
+  if (
+    delivery.formats.some((k) => k === 'wav' || k === 'both') &&
+    (!Array.isArray(delivery.samples) ||
+      !delivery.samples.some((k) => ['pcm16', 'pcm24', 'pcm32', 'float', 'auto'].includes(k)))
+  )
+    throw incompatible(value, 'delivery.samples');
+}
+
+export async function connect(provider: Backend<Blob | Uint8Array>) {
+  if (typeof provider?.describe !== 'function') throw incompatible();
+  const info = await provider.describe(context()).catch((error) => {
+    if (error instanceof RequestFailure && (error.status === 404 || error.record.error_code === 'unknown_route'))
+      throw incompatible(undefined, error.message);
+    throw error;
+  });
+  lifetime.throwIfAborted();
+  check(provider, info);
+  const data = await provider.resources({ revision: info.resources.revision }, context());
+  lifetime.throwIfAborted();
+  acceptResources(info, data);
+  backend = provider;
+  description = info;
+  capabilities = info.capabilities;
+}
+
+// 来源引用不转换为文件路径，显示名、客户端版本和实际输入凭据保持分离。
+export function fromSource(opened: Opened, client?: string): Source {
+  const { source_ref, source_stamp, locale, entries } = opened;
+  if (!source_ref || !source_stamp || !locale || !opened.locales?.includes(locale) || !Array.isArray(entries))
+    throw incompatible(description, 'source_ref / source_stamp / locale');
+  const supported = entries.filter((entry) => capabilities.targets.includes(entry.group));
+  if (!supported.length) throw new Error(t('来源中没有可用的对象。', 'No supported entries in this source.'));
+  return {
+    ...opened,
+    entries: supported,
+    scope: client ? { client, locale } : { source_ref, source_stamp, locale },
+  };
+}
+
+export function openPreview(item: Position, save: boolean) {
+  lifetime.throwIfAborted();
+  return backend.openPreview({ item, save: save && has('autoSave') }, context());
+}

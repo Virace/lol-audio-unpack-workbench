@@ -1,0 +1,69 @@
+.skin-strip {
+  width: 100%;
+  min-width: 0;
+  flex: none;
+  overflow-anchor: none;
+}
+.skin-strip-viewport {
+  overflow: clip;
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
+}
+.skin-strip-line {
+  display: flex;
+  height: 100%;
+}
+.skin-strip-slot {
+  position: relative;
+  height: 100%;
+  flex: none;
+}
+.skin-strip-bar {
+  --handle: color-mix(in srgb, var(--primary) 82%, var(--border-strong));
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 0 0 -6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.skin-strip-bar:is(:hover, :focus-visible, :active) {
+  --handle: var(--primary);
+}
+.skin-strip-bar:active {
+  cursor: grabbing;
+}
+.skin-strip-bar:focus-visible {
+  outline: 2px solid var(--play-accent);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+.skin-strip-bar::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--border);
+}
+.skin-strip-bar::-moz-range-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--border);
+}
+.skin-strip-bar::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--skin-thumb);
+  height: 8px;
+  margin-top: -1px;
+  border-radius: 8px;
+  background: var(--handle);
+}
+.skin-strip-bar::-moz-range-thumb {
+  width: var(--skin-thumb);
+  height: 8px;
+  border: none;
+  border-radius: 8px;
+  background: var(--handle);
+}

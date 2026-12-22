@@ -1,0 +1,23 @@
+.export-names {
+  display: grid;
+  gap: 5px;
+  flex: none;
+  line-height: 1.5;
+}
+.export-names .seg { flex-wrap: wrap; max-width: 100%; }
+.export-names .seg button { min-height: 26px; height: auto; }
+.export-names .export-name-note { color: var(--warn); }
+#export-path.export-paths, #batch-preview.export-paths {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  flex: none;
+  margin: 0;
+  padding: 9px 11px;
+  line-height: 1.5;
+  border-radius: var(--option-radius);
+  background: var(--bg-rail);
+}
+.export-paths .error { padding: 0; }
+.export-paths .mono { overflow-wrap: anywhere; }
+.export-paths .mono strong { color: var(--primary); }
