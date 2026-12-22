@@ -1,0 +1,96 @@
+name: workbench
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbench-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: corepack enable pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
+      - run: pnpm run package
+      - name: 回读两份 ZIP
+        run: |
+          for file in release/*.zip; do unzip -tq "$file"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workbench-release
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    needs: build
+    if: github.repository == 'Virace/lol-audio-unpack-workbench' && github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: workbench-release
+          path: release
+      - name: 核对来源和摘要，只创建或补全本仓草稿
+        working-directory: release
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          web="${tag#v}"
+          prefix="lol-audio-unpack-workbench-$web"
+          manifest="$prefix-manifest.json"
+          files=("$prefix-static.zip" "$prefix-contract.zip" "$manifest")
+          [[ "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" == "$GITHUB_SHA" ]]
+          jq -e --arg web "$web" --arg sha "$GITHUB_SHA" --arg repo "$GH_REPO" '
+            .web == $web and .commit == $sha and .repository == $repo
+          ' "$manifest" >/dev/null
+          for kind in static contract; do
+            file="$prefix-$kind.zip"
+            [[ "$(jq -r --arg k "$kind" '.[$k].name' "$manifest")" == "$file" ]]
+            expected="$(jq -r --arg k "$kind" '.[$k].sha256' "$manifest")"
+            [[ "$expected" == "$(sha256sum "$file" | cut -d' ' -f1)" ]]
+          done
+
+          # 重跑不覆盖已有附件。先核对全部同名项，只有草稿可以补缺。
+          if gh release view "$tag" --json assets,isDraft > "$RUNNER_TEMP/current.json"; then
+            missing=()
+            for file in "${files[@]}"; do
+              if jq -e --arg name "$file" 'any(.assets[]; .name == $name)' "$RUNNER_TEMP/current.json" >/dev/null; then
+                gh release download "$tag" --pattern "$file" --dir "$RUNNER_TEMP/attached"
+                cmp "$file" "$RUNNER_TEMP/attached/$file"
+              else
+                missing+=("$file")
+              fi
+            done
+            if (( ${#missing[@]} )); then
+              jq -e '.isDraft' "$RUNNER_TEMP/current.json" >/dev/null
+              gh release upload "$tag" "${missing[@]}"
+            fi
+          else
+            options=(--draft --verify-tag --title "LAU Workbench $tag" --generate-notes)
+            if [[ "$web" == *-* ]]; then options+=(--prerelease); fi
+            gh release create "$tag" "${options[@]}" "${files[@]}"
+          fi
