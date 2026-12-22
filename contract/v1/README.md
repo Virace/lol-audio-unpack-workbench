@@ -1,0 +1,108 @@
+# 工作台接入指南 · API 1.0
+
+[业务接口](index.ts) · [挂载声明](browser.d.ts) · [基础示例](examples/basic.js) · [同源操作和示例](operations.md) · [试听](playback.md) · [兼容范围](compatibility.json)
+
+工作台负责显示、筛选、勾选和操作反馈。接入方负责解释来源、核实原始位置、提供音频和交付文件。完整本机版直接访问 LAU 提供的首页。要在自己的页面接入另一种后端，请解压 `-contract.zip`，保留 `dist/` 与 `contract/v1/` 的相对位置。接入方无需安装 React、编译页面或提供 Python 路径。
+
+## 在宿主页面试用
+
+将下面的页面放在解压目录顶层，用同源的本地 HTTP 或 HTTPS 静态服务打开。页面和工作台必须来自同一可信来源，允许同源模块、样式、框架和本地音频。不要直接双击文件。此处的 iframe 用于隔离每次挂载的状态，宿主和工作台可以相互访问。请只加载已核对的页面与适配器。本机 LAU 服务只提供自己的界面和业务接口，不能作为这个示例的通用文件服务器。
+
+业务资料由提供方准备。在包含 `lol_audio_unpack.web.resources` 模块的 LAU **源码仓根目录**执行以下命令，在不存在的输出文件中生成与该版服务一致的检索词、英雄别名、技能词、标签和错误说明。将生成的 JSON 放在示例页旁边。拿到文件后，示例可脱离 LAU 运行。也可按 `Resources` 提供同结构的自有词表。
+
+~~~sh
+uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resources-v1.json
+~~~
+
+~~~html
+<!doctype html>
+<meta charset="utf-8">
+<label>选择可试听的本地音频 <input type="file" accept="audio/*" id="audio"></label>
+<p role="status" id="status"></p>
+<div id="workbench" style="height:90vh"></div>
+<script type="module">
+  import { mountWorkbench } from './dist/workbench.js';
+  import { exampleBackend } from './contract/v1/examples/basic.js';
+  const host = document.querySelector('#workbench');
+  const status = document.querySelector('#status');
+  const response = await fetch('./lau-resources-v1.json');
+  if (!response.ok) throw new Error('Missing workbench resources');
+  const resources = await response.json();
+  let current;
+  document.querySelector('#audio').onchange = async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    current?.close();
+    const workbench = mountWorkbench(host, exampleBackend(resources, file));
+    current = workbench;
+    try {
+      await workbench.ready;
+      if (current === workbench) status.textContent = '点击选择游戏目录使用示例音频';
+    } catch (error) {
+      if (current === workbench) status.textContent = error.message;
+    }
+  };
+</script>
+~~~
+
+用自己有权使用的短 WAV 验证。点击“选择游戏目录”即可使用已选音频，示例不再弹窗。选中 Example，在声音检索框输入 `Play_Example_R` 或 `id:101`。试听后导出原件并下载，核对文件内容。示例只把输入映射成一个内存目录，未实现游戏解析。正式接入请替换 `exampleBackend`，不需要修改工作台的检索、播放器或交付组件。
+
+`mountWorkbench(container, backend)` 同步返回 `{ready, close}`。容器应有明确高度。`ready` 反映首次启动，未通过握手时拒绝，页面可显示重试。宿主需要重新等待时，使用新的适配器重新挂载。卸载时调用 `close()` 使等待中的操作、目录选择和试听失效，再释放提供方资源。同一容器重复挂载会先关闭原实例。不同容器应分配独立的适配器和权限状态。
+
+## 最小实现与版本
+
+1. `describe(context)` 只报告 API、服务身份、资源和能力，不扫描游戏、不请求用户权限。工作台支持 API 1.0 起的兼容次版本、资源格式 1。主版或资源格式不合、缺少必要能力、方法或字段时阻止启动。新增可选字段、未知能力不激活功能。更改已有含义、必填项或去掉操作须更新主版本。
+2. `resources({revision}, context)` 返回该修订的完整资料。每项业务资料变化都要换修订。LAU 以不含 revision 的紧凑 UTF-8 JSON 字节计算 SHA-256，保留生成时的键顺序。接入方原样传递修订，不自行重排键重新计算。不能拼接不同修订。失败时重新握手，不能进入待写状态。
+3. `capabilities` 至少支持 `sources: ['game']`、`targets: ['champion']`、`selection: 'listing'` 或 `'session'`、`preview: {}` 及一种提供原件的交付方式。新接入可从 `delivery: {targets:['download'], formats:['wem']}` 开始。不要求 profile、持久化、任务、客户端路径或桌面选择器。`features` 可省略。
+4. `chooseSource` 或 `setup` 取得来源。`open` 回传原 `source_ref` 和实际语言、可用语言、`source_stamp`、版本与可选对象。`source_ref` 是会话内不透明引用。重新选语言必须按所选值打开。`details` 给出皮肤和技能，`media` 返回范围对应的 `stamp`、位置及事件。没有 `relations` 扩展时请直接在请求事件时提供关系。命中 `known_stamp` 才可返回 `{unchanged:true, stamp}`。
+5. `RawEvent.targets` 用 `[id, source]` 指向目录中的原始位置，同号不同来源分开。不可区分的重复位置不得猜测。无事件、控制动作、缺失、预加载片段和部分解析要分别说明。`Position` 传回范围、目录凭据、原始 ID、来源及可选的首选事件。禁止按标题、列表序号或孤立 ID 交付。提供方对真实范围、权限及内容重新核对。`listing` 换目录或刷新就失效，`session` 可跨查询保留，换源或音频语言后仍需失效。
+6. `openPreview` 在播放手势里同步返回[试听会话](playback.md)，按需取数。`deliver` 独立于试听，`wem` 表示完整原件，保留实际容器，`wav` 和 `both` 需提供明确的 `samples`。`multiple` 缺省只交付一个位置。`naming_language` 在确认时固定。`download_started` 表示已发起下载，`written` 返回成功文件数及逐文件结果，`accepted` 表示已受理的任务。多文件要报告实际成功、失败、跳过和取消。不能将部分完成当作全部成功。
+
+`CallContext` 携带本次的界面语言、请求标识和取消信号。异步返回前以及实际写入前均应检查信号和原始身份。请求标识只用于诊断。提交用单独的 `submission` 去重。取消等待不会撤销已经受理的任务，也不允许自动重发写入。异常可用带有 `error`、`error_code`、`error_params`、`cause`、`request_id` 的公开记录表示。提供可安全展示的后备说明，勿包含密钥、未授权路径或内部堆栈。
+
+## 权限与恢复
+
+- 能力说明提供方支持什么。当前授权由页面适配器管理。具体请求仍须检查目标、范围和权限是否有效。不要用授权状态代替能力声明或把句柄、私有路径发往 HTTP。只通过明确的操作发起选择、读取、写入或连接，不能在启动、轮询、重连或重试握手时弹窗。
+- 点击时，`chooseSource({kind:'pick'}, ctx)` 应立即发起[只读目录选择](https://developer.mozilla.org/en-US/docs/Web/API/Window/showDirectoryPicker)，例如 `showDirectoryPicker({mode:'read'})`，不要先等待一次后端调用。拖放由工作台在 drop 的同一轮事件里调用 [getAsFileSystemHandle](https://developer.mozilla.org/en-US/docs/Web/API/DataTransferItem/getAsFileSystemHandle)，传入 `{kind:'drop', handle}`。适配器再等待 handle，拒绝空值、文件和无效目录。已获允许只需复核，不重复请求。
+- 需要后续手势时返回 `{status:'needs_action', action:'read', request_ref}` 或写入的 `action:'write'`。为原请求保留短期引用，绑定原来源、范围、交付目标和取消信号。用户点击后 `continueAction` 同步发起所需的[权限请求](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemHandle/requestPermission)。验证后只继续原操作一次。取消、切源、关闭、过期或撤销时丢弃引用和迟到结果。不能把旧授权套在新文件上。未实现继续时直接返回可重选的结果。
+- 游戏目录始终只读。点击“保存到目录”时才选另一个写入位置，拒绝游戏目录及其内部位置。逐次确认实际可写性，拒绝或撤销后停止未开始的写入。下载不需要目录授权。部分完成保留逐项结果，用户确认后才再次尝试。
+- 明确取消返回 `cancelled`，明确拒绝返回 `denied`，授权丢失用 `revoked`，另有 `expired`、`invalid`、`unsupported` 和 `unavailable`。不能仅凭一种浏览器异常推断用户拒绝。原因不唯一时用 `unavailable` 并允许重选。正常系统确认框的位置和文案因环境而异。
+
+## 可选能力
+
+每项只在声明且实现后启用。`extensions` 的具名方法见[操作对照](operations.md)。例如 `profile-update` 对应 `profileUpdate`。同时提供下列组合时检查它们的依赖。
+
+| 能力 | 需要同时满足 |
+| --- | --- |
+| `library`、`favorites`、`autoSave` | `library` 与 `sources` 内的同名值一致。收藏需要库和 `profile`。自动保存需要库及明确开启的用户偏好 |
+| `setup`、`migration`、`picker`、`folder` | 本机设置使用 `setup`，迁移依赖设置。选目录和打开文件夹分别声明，受当前系统可用性限制 |
+| `tasks`、`batch`、`saveSingle` | 交付到 `task` 需要任务查询，批量和任务旁路另存还需要 `task` 交付。任务优先于直接交付 |
+| `cancel`、`retry`、`history`、`reports` | 依赖任务查询。失联后先按提交或任务编号恢复，只重试明确失败的部分 |
+| `items`、`multiSkin`、`lobby`、`family`、`sharing` | 按实际目标、皮肤和来源分别开放。装备还需 `item` 目标及对应地图资料 |
+| `preview`、`parameters`、`portraits`、`cover` | 波形、跳播、区间、速度、设备、参数和图像各自按需提供。区间依赖跳播 |
+| `skinArt` | [皮肤原画](operations.md#皮肤原画)扩展依赖 `cover`。沿用原来的读取权限和方法。保存预览偏好还需 `profile` |
+| `gameNames` | [资料与导出名称](operations.md#游戏资料与导出名称)扩展。沿用现有操作，偏好持久化依赖 `profile`，实际路径预览依赖 `exportPreview` |
+
+### 英雄和地图名单的双语约定
+
+可为[英雄条目](operations.md#英雄名单与界面语言)附带 `name_en`、`title_en`。例如游戏编号 `62` 对应 `number`，内部别名 `MonkeyKing` 对应 `id`，英文正式名 `Wukong` 对应 `name_en`。这两个兼容字段仅用于英文，其他语言不新增同类字段。
+
+支持 `gameNames` 时保留来源原文，按 `name_locales` 和 `localized` 提供经核对的中英文资料，见[HTTP 示例](examples/http.ts)。`name_language` 单独决定本次导出的游戏名称，`naming_language` 继续负责通用标签。最低 API 仍为 1.0。
+
+工作台也接受地图的 `name_en`（地图名）和 `title_en`（默认模式名）。检索和批量处理共用一份来源名单，媒体库复用相同的字段解释，详见[名单与界面语言](operations.md#英雄名单与界面语言)。
+
+## English quick start
+
+Serve the extracted contract ZIP and your host document from the same trusted origin. Keep `dist/` and `contract/v1/` together. Supply the versioned JSON exported above or your own matching `Resources`. Use the HTML example with a short audio file you have permission to use. Choose the example folder, select Example, search for `id:101`, play the result and download the original. The example maps one file to a test listing. It never contacts a local LAU service.
+
+Implement [Backend](index.ts) and pass a fresh instance to `mountWorkbench`. Wait for `ready` and call `close()` on unmount. Start with `game`, `champion`, listing-scoped selection, a [preview session](playback.md) and single-file download. Keep the exact scope, stamps, ID and source for each position. Validate these again before playback or delivery. Optional [local operations](operations.md) require explicit capabilities. Unsupported combinations stop at startup.
+
+For champions, keep the numeric game ID in `number` and the internal alias in `id`. Providers can include optional `name_en` and `title_en` alongside the source's `name` and `title`. Preserve punctuation, spaces and capitalization. These optional English fields remain available for compatibility. Use the `gameNames` extension described below for localized names.
+
+Find sounds and Batch use the same source entries. Map entries may supply the same optional fields for the English map name and default mode, such as `Random Map` and `ARAM` for `map:12`. Library entries follow the same display rules using saved metadata.
+
+For optional [skin images](operations.md#皮肤原画), advertise both `skinArt` and `cover` to accept a single champion skin number in `skin_ids` and a `skin_art` mode of `centered`, `loading` or `tile`. Return JPEG or PNG bytes from the authorized source, or an empty result if unavailable. Omit `skin_art` for a regular cover. With `profile`, users can save `skin_preview` (default `true`) and `skin_preview_art` (default `loading`, also accepts `tile`). Providers without this capability can omit these fields.
+
+Start a read-only picker from the click itself. On drop, await the handle already captured by the workbench and check it is a directory. Never write to the game folder. Ask for a separate target only when the user chooses to save. Return `needs_action` with a short-lived request reference when a fresh gesture is required. Resume once from `continueAction`. Invalidate pending requests on cancellation, revocation or source changes. Do not replay writes, infer a specific denial from an ambiguous error, or report a download as a completed disk write.
+
+Advertise `gameNames` to support independent display and export names. Keep the original names and expose verified translations from the same client in `name_locales`, `localized` and `ability_names`. Offline records use their own saved text. Preferences `display_names` and `export_names` each default to `ui` and can follow `audio`. Preview and deliver with the same `name_language` (`zh`, `en` or `audio`). Omission preserves the original names. Continue using `naming_language` for action labels. Without this capability, omit the new fields and controls. See [HTTP examples](examples/http.ts).

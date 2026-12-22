@@ -1,0 +1,15 @@
+/node_modules/
+/dist/
+/release/
+/.temp/
+/.cache/
+/.images/
+*.log
+.env*
+!.env.example
+.vscode/
+.idea/
+*.wad.client
+*.wem
+*.bnk
+*.wpk
