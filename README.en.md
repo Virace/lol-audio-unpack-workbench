@@ -1,0 +1,42 @@
+# LoL Audio Unpack Workbench
+
+[简体中文](README.md) · [Integration](contract/v1/README.md#english-quick-start) · [Packaging](RELEASING.md#handoff-in-english)
+
+This is the V4 workbench for [LoL Audio Unpack](https://github.com/Virace/lol-audio-unpack). Choose a champion, map or item in the left column. Filter by ability, event or media ID in the middle, then listen, check the source and save from the right column. Choose Simplified Chinese or English and use the Clean theme in light or dark mode, or switch to Hextech.
+
+**The 1.0 baseline** uses Web 1.0.0, API 1.0 and resource format 1. A compatible LAU service or same-origin host supplies game data and audio. The static ZIP alone cannot read a game installation.
+
+Find sounds and Batch share one champion and map list for the current game. Library lists saved entries. Switching the interface language updates the results and sort order while keeping the query, selections and audio pack. Search for `Wukong`, `the Monkey King`, `MonkeyKing` or `62` to find the same champion. The Chinese interface also matches local names, titles, nicknames and pinyin.
+
+When browsing one skin, hover over the right cover to reveal the arrows. Touch devices keep them visible. Click an arrow to switch skins and load the matching sounds. You can also focus an arrow and use the left and right keys. The arrows favor the base skin and skins with unique audio. The player shows a row of dots that expands into a waveform when you start listening. The cover, player and export controls stay in place while you scroll through the event, audio details and source.
+
+Open the skin picker to browse skins that share audio or select several at once. When the backend supports [skin images](contract/v1/operations.md#皮肤原画), both Find sounds and Batch show artwork from the current source. Click a card or use the arrow keys to browse. Badges flag unique voice lines and sound effects. Choose **Browse audio** or **Only this skin** for one skin, or tick the upper-right boxes and choose **Apply** for several. In **Settings → Workbench**, switch from loading portraits to square icons or turn off **Show skin preview strip** for a larger slideshow.
+
+## Interface, audio, game names and exports
+
+- **Interface language** starts with your browser preference. Use the globe to choose English or 简体中文. Confirm to save your choice. Change game audio separately in the client menu. The list shows installed audio packs and their locale codes so you can distinguish regional variants.
+- **Game names** follow the interface by default. Use the language button beside roster search or **Settings → Workbench** to follow game audio instead. Champion, skin, ability, map and item names change together. The shortcut disappears when both choices use the same names.
+- **Default export names** in **Settings → Storage & export** independently follow the interface or game audio. Override this for one export and check the path or batch example before confirming. Action labels follow the interface. Typed file names, locale folders, existing files and running jobs stay intact.
+- With Japanese audio and Japanese names on screen, a Chinese interface can still export to `ja_JP/亚索/西部牛仔 亚索/`. Exporting again in another language may create a second copy.
+
+[Game names](contract/v1/README.md#english-quick-start) come from the current client or a saved library snapshot. A notice explains when the original names must be used. The preference resumes when the requested data is available. Older providers retain their existing behavior. In **Paste IDs**, use aliases or numeric IDs. Use `hero:11` or `map:11` to resolve an ambiguous number.
+
+**To use the local application**, download the `full` archive for your system from [LAU releases](https://github.com/Virace/lol-audio-unpack/releases). Extract the complete archive and run `lau-web`. Each full bundle uses its own embedded page, which may differ from this version. Check the [installation requirements](RELEASING.md#handoff-in-english) before using a standalone workbench. Access to game files is read-only. You can also open an existing V4 library without a game installation.
+
+## Develop the interface
+
+Use Node.js 24 and the pnpm version pinned in [package.json](package.json). If `pnpm` is unavailable, use `corepack pnpm` in its place. Run these commands at the workbench repository root. No Python environment, game data or other source checkout is required.
+
+~~~sh
+pnpm install --frozen-lockfile
+pnpm run check
+pnpm run build
+~~~
+
+The checks cover the UI, contract, examples and public entry point. Vite writes the page to `dist/`. Use `pnpm run watch` to rebuild on changes. To preview the result, install the package in LAU as described below and open the URL printed by `lau-web`. The provider supplies current aliases, ability terms, labels and business messages at startup.
+
+- For local LAU, run `pnpm run package`. Pass the matching manifest and static ZIP under `release/` to `tools/workbench.py install` in the LAU checkout. Restart `lau-web` and check both version numbers. See [handoff instructions](RELEASING.md).
+- For your own provider, extract the contract ZIP and import `mountWorkbench` from `dist/workbench.js` in a same-origin host. Try the [one-file example](contract/v1/examples/basic.js) and implement the [public backend interface](contract/v1/index.ts). Optional features are enabled individually.
+- Check the actual event, source and exported bytes with an isolated local profile. Test keyboard controls, playback, autosave and background requests under a minimal provider. Keep simulated permissions separate from native picker results.
+
+The original files came from `frontend/` at LAU `v4-pre` baseline `8e52caa`. This repository retains the [AGPL-3.0-only license](LICENSE). Packages include dependency notices and licenses. No game media is included.
