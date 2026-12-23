@@ -394,19 +394,7 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
   .event-head .event-name { min-width: 50px; }
   .event-head .event-select { margin-left: auto; }
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  body[data-theme='hextech'] .toolbar-icon:hover {
-    filter: drop-shadow(0 0 4px #e6bc6f99);
-  }
   .right-scroll,
   .col-left,
   .col-mid,
@@ -420,11 +408,5 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
   }
   #inspector {
     transition: opacity .16s, visibility .21s, background-color .18s, color .14s;
-  }
-  #favorites .favorite-play {
-    transition: padding-block .17s ease-out;
-  }
-  .toolbar-icon, .preferences nav button, #library-view button, #favorite-sections button, .toc-body button {
-    transition: background-color .15s, color .15s;
   }
 }

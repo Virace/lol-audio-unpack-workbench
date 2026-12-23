@@ -11,8 +11,10 @@ import { connection, failure, RequestFailure, ServiceDisconnected } from '../sha
 import { t } from '../shared/i18n';
 import { expireManifest } from '../shared/game-source';
 
+type Id = { manifest_id: string };
+type ManifestJson = (Id | { game: Id; lcu: Id }) & { bundle_url?: string };
 interface Wire extends Operations<Blob> {
-  'inspect-manifest': Operation<{ manifest_id: string; bundle_url?: string } | FormData, ManifestChoice>;
+  'inspect-manifest': Operation<ManifestJson | FormData, ManifestChoice>;
   'open-manifest': Operation<{ source_ref: string; locale?: string }, Opened>;
   describe: Operation<Record<string, never>, Description>;
   resources: Operation<{ revision: string }, Resources>;

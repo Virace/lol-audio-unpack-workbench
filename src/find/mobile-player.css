@@ -14,6 +14,7 @@
     text-align: left;
   }
   .mobile-player-toggle .ui-icon { flex: none; color: var(--text-2); }
+  .mobile-player-toggle .ui-icon { transition: color var(--control-motion); }
   .mobile-player-toggle:is(:focus-visible, :hover) .ui-icon { color: var(--play-accent); }
 
   /* 迷你条仅改变原有播放操作的排版。没有试听条目时仍可查看和导出已勾选的声音。 */

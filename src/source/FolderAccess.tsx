@@ -6,6 +6,7 @@ import { permissionMessage, permissionError, type Pending } from '../shared/perm
 import { t, useLanguage } from '../shared/i18n';
 import { dialogSignal, toast } from '../shared/dialog';
 import { Icon } from '../shared/Icon';
+import { ActionButton } from '../shared/ActionButton';
 import { Locked } from '../shared/Locked';
 import {
   canRemember,
@@ -218,7 +219,7 @@ export function FolderAccess({ initial, managed, attach }: Props) {
               ? permissionMessage(pending)
               : t('浏览器需要你重新允许读取此目录。', 'Allow read access again to continue.')}
           </p>
-          <button
+          <ActionButton
             className="cta"
             id="continue-read"
             onClick={() =>
@@ -226,7 +227,7 @@ export function FolderAccess({ initial, managed, attach }: Props) {
             }
           >
             {t('允许读取目录', 'Allow read access')}
-          </button>
+          </ActionButton>
         </>
       ) : choice ? (
         <AudioLocales
@@ -236,10 +237,11 @@ export function FolderAccess({ initial, managed, attach }: Props) {
       ) : !folder && !canPick ? (
         <Locked className="cta" label={t('选择游戏目录', 'Choose game folder')} hint={pickHint} />
       ) : (
-        <button
+        <ActionButton
           className="cta"
           id="choose"
-          disabled={busy}
+          busy={busy}
+          icon="forward"
           onClick={() =>
             folder ? void choose({ kind: 'drop', handle: Promise.resolve(folder) }, folder) : pick()
           }
@@ -251,8 +253,7 @@ export function FolderAccess({ initial, managed, attach }: Props) {
                 ? t('切换来源', 'Switch source')
                 : t('进入工作台', 'Open workbench')
               : t('选择游戏目录', 'Choose game folder')}
-          <Icon name="forward" />
-        </button>
+        </ActionButton>
       )}
       {(busy || pending || choice || ask) && (
         <button className="link" onClick={cancel}>

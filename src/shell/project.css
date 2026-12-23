@@ -15,7 +15,10 @@
 .identity .short-name { display:none; }
 .topbar .identity .versions { font-family:var(--font); color:var(--text-2); max-width: 185px; text-overflow: ellipsis; overflow:hidden; }
 .brand-about { gap:4px; font: 12px/1.4 var(--font); padding:4px 6px; color:var(--text-2); border-radius:var(--curve-sm); background:var(--hover); }
-.identity:hover .brand-about { background:var(--spot); color:var(--em); }
+.brand-about, .repo-row i, .repo-row b, .repo-row > svg {
+  transition: var(--control-transition);
+}
+.identity:is(:hover,:focus-visible) .brand-about { background:var(--spot); color:var(--em); }
 @media (prefers-reduced-motion:no-preference) {
   .identity :is(img,.brand-logo) { transition: transform .3s; }
   .identity:hover :is(img,.brand-logo) { transform: rotate(18deg); }
@@ -174,8 +177,8 @@ body[data-theme='hextech'] .project-body h2 {
   min-height: 64px;
   border-top: 1px solid var(--border);
 }
-.repo-row:hover {
-  background: var(--spot);
+.repo-row:is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--em) 8%, transparent);
 }
 .repo-row i {
   width: 30px;
@@ -184,16 +187,22 @@ body[data-theme='hextech'] .project-body h2 {
   display: grid;
   place-items: center;
   color: var(--primary);
-  background: var(--spot);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
   flex: none;
+}
+.repo-row:is(:hover, :focus-visible) i {
+  color: var(--primary-fg);
+  background-color: var(--em);
+  box-shadow: inset 0 0 0 1px var(--em);
 }
 .repo-row b {
   display: block;
   font-size: 13px;
   font-weight: 600;
 }
-.repo-row:hover b,
-.repo-row:hover > svg {
+.repo-row:is(:hover, :focus-visible) b,
+.repo-row:is(:hover, :focus-visible) > svg {
   color: var(--em);
 }
 .repo-row small {

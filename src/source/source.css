@@ -1,3 +1,8 @@
+/* 注册渐变色标，让来源入口和确认按钮跟随主题过渡。 */
+@property --source-start { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --source-middle { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --source-end { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --source-orb { syntax: '<color>'; inherits: true; initial-value: transparent; }
 body[data-theme] .source-view {
   --ui: var(--font);
   --word: var(--font);
@@ -19,8 +24,10 @@ body[data-theme] .source-view {
   --on: #081623;
   --line: #365570;
   --halo: #0b395d;
-  --fill: linear-gradient(115deg, #60caff, #62d9ff);
-  --orb: #0d243b;
+  --source-start: #60caff;
+  --source-middle: #61d3ff;
+  --source-end: #62d9ff;
+  --source-orb: #0d243b;
   --pagepad: clamp(26px, 4vw, 78px);
   --title: clamp(31px, 2.7vw, 38px);
   font: 400 14px/1.55 var(--ui);
@@ -45,8 +52,10 @@ body[data-theme='hextech'] .source-view {
   --on: #152334;
   --line: #3c515f;
   --halo: #073753;
-  --fill: linear-gradient(118deg, #d5ab69, #f7dca3 58%, #dbb571);
-  --orb: #09283a;
+  --source-start: #d5ab69;
+  --source-middle: #f7dca3;
+  --source-end: #dbb571;
+  --source-orb: #09283a;
 }
 body[data-theme='light'] .source-view {
   --paper: #f5faff;
@@ -63,9 +72,11 @@ body[data-theme='light'] .source-view {
   --ink-bright: #fff;
   --line: #bbcde1;
   --accent: #2563eb;
-  --fill: var(--accent);
+  --source-start: var(--accent);
+  --source-middle: var(--accent);
+  --source-end: var(--accent);
   --halo: #dbedff;
-  --orb: white;
+  --source-orb: white;
 }
 body:has(#welcome:not([hidden]) .source-view) .topbar {
   display: none;
@@ -130,12 +141,22 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     position: relative;
     display: flex;
     flex-direction: column;
-    background: radial-gradient(
-      ellipse 67% 68% at 50% 48%,
-      color-mix(in srgb, var(--halo) 62%, var(--paper)),
-      var(--paper) 92%
-    );
     overflow: clip;
+    transition: color .26s ease-out;
+  }
+  /* 把渐变的两端交给可插值的颜色属性，背景不随表单滚动或拉伸。 */
+  .intro::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    color: var(--halo);
+    background: radial-gradient(ellipse 67% 68% at 50% 48%, color-mix(in srgb, currentColor 62%, transparent), transparent 92%) var(--paper);
+    transition: color .26s ease-out, background-color .26s ease-out;
+  }
+  .intro :where(.intro-brand b, .themes, .door-hint, .under, .footnote, .label, .portal h1 svg) {
+    transition: var(--control-transition);
   }
   .top,
   .intro-brand,
@@ -155,7 +176,6 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   .cta,
   .link,
   .found,
-  .file,
   .under > span,
   .entry-option {
     display: flex;
@@ -219,11 +239,19 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     color: var(--muted);
     border-radius: 18px;
   }
+  .themes button[aria-pressed='false']:is(:hover, :focus-visible) {
+    color: var(--tone);
+    background-color: var(--hover);
+  }
   .themes button[aria-pressed='true'] {
     padding-inline: 11px;
     color: var(--gold);
-    background: color-mix(in srgb, var(--gold) 13%, transparent);
     font-weight: 600;
+  }
+  .themes.choice-strip.has-choice::before,
+  .themes:not(.has-choice) button[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--gold) 13%, transparent);
+    border-radius: 18px;
   }
   .tip,
   .options {
@@ -262,7 +290,7 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     margin-left: auto;
   }
   .options .selected,
-  .options button:hover {
+  .options button:is(:hover, :focus-visible) {
     color: var(--gold);
     background: color-mix(in srgb, var(--gold) 10%, transparent);
   }
@@ -280,6 +308,7 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     inset: 0;
   }
   .cosmos {
+    isolation: isolate;
     pointer-events: none;
     transition:
       opacity 0.52s,
@@ -338,13 +367,17 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     color: var(--pale);
     border-radius: 50%;
     border: 1px solid var(--gold);
-    background: radial-gradient(circle at 50% 68%, var(--orb), var(--field) 80%);
+    background: radial-gradient(circle at 50% 68%, var(--source-orb), transparent 80%) var(--field);
     box-shadow:
       0 0 40px color-mix(in srgb, var(--glow) 15%, transparent),
       inset 0 0 21px color-mix(in srgb, var(--gold) 10%, transparent);
     transition:
       transform 0.35s,
-      box-shadow 0.35s;
+      box-shadow 0.35s,
+      --source-orb .26s,
+      background-color .26s,
+      color .26s,
+      border-color .26s;
   }
   .node::before,
   .node::after {
@@ -376,6 +409,7 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     transform: scale(0.98);
   }
   .door-title {
+    transition: color var(--control-motion);
     font-size: clamp(19px, 1.67vw, 25px);
     font-weight: 600;
     line-height: 1.35;
@@ -432,6 +466,11 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
       black
     );
   }
+  /* 表单展开时保持星轨画布尺寸不变，避免每一帧重画。 */
+  .inside:not(.handheld) .cosmos {
+    position: fixed;
+    inset: 80px 0 68px;
+  }
   .inside .stage .dial,
   .inside .pause-art {
     display: none;
@@ -463,16 +502,15 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     gap: 6px;
     color: var(--gold);
     min-height: 28px;
+    text-decoration: underline transparent;
+    text-underline-offset: 4px;
   }
   .back {
     color: var(--muted);
   }
-  .back:hover,
-  .text-button:hover,
-  .link:hover {
+  :is(.back, .text-button, .link):enabled:is(:hover, :focus-visible) {
     color: var(--tone);
-    text-decoration: underline;
-    text-underline-offset: 4px;
+    text-decoration-color: currentColor;
   }
   .editor {
     display: flex;
@@ -498,6 +536,9 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     display: flex;
     gap: 16px;
   }
+  .modes {
+    flex-wrap: wrap;
+  }
   .modes button {
     font-weight: 400;
   }
@@ -510,11 +551,11 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     border-radius: var(--curve);
     padding: 0 14px;
     font-size: 14px;
-    transition: border-color 0.16s;
+    transition: var(--control-transition);
   }
   .field:focus,
-  .field:hover,
-  .manifest-select > button:hover,
+  .field:enabled:hover,
+  .manifest-select > button:enabled:hover,
   .manifest-select > button[aria-expanded='true'] {
     border-color: var(--gold);
   }
@@ -526,6 +567,15 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     gap: 10px;
     font-size: 16px;
     font-variant-numeric: tabular-nums;
+    height: auto;
+    min-height: 48px;
+    padding-block: 9px;
+  }
+  .manifest-select > button [data-icon='chevronDown'] {
+    transition: transform var(--control-motion);
+  }
+  .manifest-select > button[aria-expanded='true'] [data-icon='chevronDown'] {
+    transform: rotate(180deg);
   }
   .manifest-select .options {
     width: 100%;
@@ -538,9 +588,102 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     gap: 8px;
     min-height: 42px;
   }
-  .manifest-select code {
+  .manifest-ids {
+    display: grid;
+    min-width: 0;
+    margin-inline-start: auto;
+    gap: 2px;
+  }
+  .manifest-ids > span {
+    display: grid;
+    grid-template-columns: 35px minmax(0, 1fr);
+    gap: 7px;
+    align-items: center;
+    text-align: left;
+    font: 600 11px/1.3 var(--ui);
     color: var(--muted);
-    margin-left: auto;
+    letter-spacing: .03em;
+  }
+  .manifest-ids code {
+    letter-spacing: 0;
+    color: var(--tone);
+  }
+  .manifest-parts {
+    display: grid;
+    gap: 9px;
+  }
+  .manifest-part {
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr) 44px;
+    align-items: center;
+    min-height: 48px;
+    background: var(--field);
+    border: 1px solid var(--line);
+    border-radius: var(--curve);
+    transition: var(--control-transition);
+  }
+  .manifest-part:is(:hover, :focus-within) {
+    border-color: var(--gold);
+  }
+  .part-role {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    border-right: 1px solid var(--line);
+  }
+  .manifest-part input {
+    border: none;
+    outline: none;
+    background: transparent;
+    padding: 0 10px;
+    font-size: 14px;
+    height: 44px;
+    min-width: 0;
+  }
+  .manifest-part:has(input:focus-visible) {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--glow) 35%, transparent);
+  }
+  .manifest-part input::placeholder {
+    color: var(--fine);
+    font: 400 13px var(--ui);
+  }
+  .manifest-part button {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 40px;
+    margin: 2px;
+    border-radius: var(--curve);
+    color: var(--gold);
+  }
+  .manifest-part button:is(:hover, :focus-visible) {
+    background-color: var(--hover);
+    color: var(--tone);
+  }
+  .manifest-part .manifest-filename {
+    padding-inline: 8px;
+    justify-content: start;
+    color: var(--tone);
+  }
+  .manifest-filename span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .manifest-note {
+    display: flex;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 13px;
+    padding-top: 10px;
+    line-height: 20px;
+  }
+  .manifest-note svg {
+    color: var(--gold);
+    margin-top: 2px;
   }
   .manifest-select .options button svg {
     margin: 0;
@@ -548,17 +691,6 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   .manifest-select .options button:not(.selected)::after {
     content: '';
     width: 14px;
-  }
-  .file {
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .file span {
-    flex: 1;
-    text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   em {
     font-style: normal;
@@ -569,11 +701,25 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     border-radius: 4px;
     white-space: nowrap;
   }
+  .manifest-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    scroll-margin-block: 18px;
+  }
+  .manifest-details {
+    display: grid;
+    gap: 14px;
+    padding-bottom: 18px;
+  }
+  .manifest-actions .recent-manifests {
+    padding-top: 18px;
+  }
   .feedback {
-    min-height: 28px;
     font-size: 13px;
     color: var(--muted);
-    margin-top: -6px;
+  }
+  .feedback:not(:empty) {
+    margin-bottom: 12px;
   }
   .feedback p {
     margin-top: 7px;
@@ -608,14 +754,21 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     font-size: 16px;
     font-weight: 600;
     line-height: 24px;
-    background: var(--fill);
+    background: linear-gradient(118deg, var(--source-start), var(--source-middle) 58%, var(--source-end));
+    transition: var(--control-transition), --source-start .26s, --source-middle .26s, --source-end .26s, border-radius .26s;
     border-radius: var(--curve);
   }
-  .cta:hover:not(:disabled) {
-    filter: brightness(1.07);
+  .cta:enabled:not([aria-disabled='true']):is(:hover, :focus-visible) {
+    filter: brightness(1.06);
+    box-shadow: 0 3px 16px color-mix(in srgb, var(--gold) 23%, transparent);
   }
-  .cta:hover svg {
-    transform: translateX(3px);
+  .cta:enabled:not([aria-disabled='true']):active {
+    filter: brightness(.94);
+    box-shadow: none;
+  }
+  .cta[aria-busy='true'] {
+    cursor: progress;
+    opacity: .84;
   }
   .drop-area {
     padding: 18px 10px;
@@ -637,7 +790,7 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     font-size: 16px;
     overflow-wrap: anywhere;
   }
-  .drop-area:hover,
+  .drop-area:enabled:hover,
   .drop-area.over {
     border-color: var(--glow);
   }
@@ -668,6 +821,9 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     margin: -8px 0 10px 23px;
   }
   @media (max-width: 980px) {
+    .inside:not(.handheld) .cosmos {
+      top: 68px;
+    }
     .top {
       height: 68px;
       gap: 10px;
@@ -724,6 +880,9 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     }
   }
   @media (max-width: 640px) {
+    .inside:not(.handheld) .cosmos {
+      top: 62px;
+    }
     .themes button[aria-pressed='true'] {
       padding: 0;
     }
@@ -754,7 +913,7 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
       font-size: 28px;
       margin: 8px 0 26px;
     }
-    .field {
+    .field, .manifest-part input {
       font-size: 16px;
     }
     .field::placeholder {
@@ -865,12 +1024,6 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
       display: block;
     }
   }
-  @media (max-height: 785px) {
-    .intro .portal .manifest-select .options {
-      top: auto;
-      bottom: calc(100% + 4px);
-    }
-  }
   @media (max-height: 720px) {
     .intro.handheld .sky-scene .cosmos {
       height: 120px;
@@ -880,14 +1033,6 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     }
     .handheld .portal .manifest {
       gap: 12px;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::after,
-    *::before {
-      animation: none !important;
-      transition: none !important;
     }
   }
 }
@@ -905,8 +1050,7 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   .manifest {
     min-width: 0;
   }
-  .manifest-select code,
-  .manifest-history code {
+  .manifest-ids code {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -950,8 +1094,9 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     gap: 9px;
     min-width: 0;
   }
-  .entry-option:hover {
+  button.entry-option:enabled:not([aria-disabled='true']):is(:hover, :focus-visible) {
     border-color: var(--gold);
+    background: var(--hover);
   }
   .entry-option svg,
   .text-button svg {
@@ -962,9 +1107,6 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
   }
-  .entry-option code {
-    margin-left: auto;
-  }
   .current-source {
     display: grid;
     gap: 10px;
@@ -973,7 +1115,11 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     border-radius: var(--curve);
     background: var(--surface);
   }
-  .current-source > .btn {
+  .apply-locale {
+    display: grid;
+    gap: 10px;
+  }
+  .apply-locale > .btn {
     justify-self: end;
   }
   .current-source strong,
@@ -984,9 +1130,8 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   .current-source .line small {
     margin-left: auto;
   }
-  .current-source code,
-  .recent-manifests code {
-    direction: ltr;
+  .current-source .manifest-ids {
+    margin-inline-start: 0;
   }
   .current-source code {
     user-select: text;
@@ -1007,7 +1152,7 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     gap: 4px 9px;
     padding: 8px 10px;
   }
-  .recent-manifests svg + code {
+  .recent-manifests svg + .manifest-ids {
     margin-left: 0;
   }
   .recent-manifests .btn {
@@ -1070,8 +1215,6 @@ dialog .source-view {
     min-height: 36px;
   }
   .manifest-select .options {
-    top: auto;
-    bottom: calc(100% + 4px);
     max-height: 176px;
   }
   .manifest-select .options button {

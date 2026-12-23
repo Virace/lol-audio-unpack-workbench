@@ -1,56 +1,55 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import type { ManifestInput } from '../../contract/v1';
-import { backend, capabilities, context } from '../shared/runtime';
-import { expired, opened, sameBuild, ManifestId, withManifest, type EntryProps } from './manifest-session';
+import { displayVersion, gameVersion, manifestKey, manifestRows } from '../shared/manifests';
+import { draftFromKey, inspectDraft, type ManifestDraft } from './manifest-input';
+import { capabilities, context } from '../shared/runtime';
+import { expired, opened, sameVersion, ManifestIds, withManifest, type EntryProps } from './manifest-session';
 import { expireManifest } from '../shared/game-source';
 import { dialogSignal } from '../shared/dialog';
 import { Icon } from '../shared/Icon';
+import { ActionButton } from '../shared/ActionButton';
+import { Expand } from '../shared/Expand';
 import { Locked } from '../shared/Locked';
 import { t, useLanguage } from '../shared/i18n';
 import { permissionError } from '../shared/permission';
 import { useTaskBlocked } from '../tasks/ExportButton';
-import { ManifestMenu } from './ManifestMenu';
+import { ManifestPicker, MissingLcu } from './ManifestPicker';
 import { AudioLocales } from './AudioLocales';
-import { ManifestHistory, rememberManifest, useManifestHistory, validId } from './ManifestHistory';
+import { ManifestHistory, rememberManifest, useManifestHistory } from './ManifestHistory';
 import { openSource } from './open-source';
 
-// 旧后端仅展示随包的 Windows GAME 索引。来源与更新方法见 contract/v1/riot-cdn.md。
+// 未声明 CDN 时仅供预览，不用随包样本补配后端的单 GAME 记录。
 const bundled = [
-  { version: '16.24.8469498', manifest_id: '71598DE0893FA296' },
-  { version: '16.24.8451217', manifest_id: '07080F7B5263FD9B' },
+  {
+    version: '16.24.8469498',
+    manifest_id: '71598DE0893FA296',
+    lcu: { version: '16.24.848.5056', manifest_id: '02E01938AE89B069' },
+  },
 ];
-const invalid = () => t('清单信息无效，请重新检测。', 'Invalid manifest information. Check it again.');
-type Mode = 'list' | 'id' | 'file';
-export default function ManifestForm({ attach, managed, source, existing, initialId, storage }: EntryProps) {
+export default function ManifestForm({ attach, managed, source, existing, initialKey, storage }: EntryProps) {
   useLanguage();
   const supported = capabilities.riotCdn;
   const blocked = useTaskBlocked();
-  const rows = supported?.manifests ?? bundled;
+  const rows = supported ? manifestRows(supported) : bundled;
   const history = useManifestHistory();
-  const [mode, setMode] = useState<Mode>(!initialId && rows.length ? 'list' : 'id');
+  const [manual, setManual] = useState<ManifestDraft | undefined>(() =>
+    initialKey ? draftFromKey(initialKey) : rows.length ? undefined : { game: '', lcu: '' },
+  );
   const [index, setIndex] = useState(0);
   const [bundle, setBundle] = useState('');
-  const [id, setId] = useState(initialId ?? '');
-  const [file, setFile] = useState<File>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(existing);
   const [locale, pick] = useState(existing?.locale ?? '');
-  const input = useRef<HTMLInputElement>(null);
-  const upload = useRef<HTMLInputElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => active.current?.abort(), []);
-  const choices = {
-    list: t('版本列表', 'Version list'),
-    id: t('输入 ID', 'Enter ID'),
-    file: t('选择文件', 'Choose file'),
-  };
   const selected = rows[index];
-  const same = result && opened.get(result.manifest_id);
-  const other = result && !same && sameBuild(result);
+  const checkLabel = t('检测可用性', 'Check availability');
+  const same = result && opened.get(manifestKey(result))?.source_ref === result.source_ref;
+  const other = result && !same && sameVersion(result);
   const current = result && source?.manifest?.source_ref === result.source_ref && source.locale === locale;
   const disabled =
-    !!current || busy || blocked || !supported || (result ? storage?.invalid : mode === 'list' && !selected);
+    !!current || busy || blocked || !supported || (result ? storage?.invalid : !manual && !selected);
   function reset() {
     active.current?.abort();
     setResult(undefined);
@@ -58,71 +57,30 @@ export default function ManifestForm({ attach, managed, source, existing, initia
     setBusy(false);
     pick('');
   }
-  function change(mode: Mode) {
+  function edit(draft: ManifestDraft, error = '') {
     reset();
-    setMode(mode);
-    if (mode === 'id') requestAnimationFrame(() => input.current?.focus());
-    if (mode === 'file') upload.current?.click();
+    setManual(draft);
+    setError(error);
   }
-  function selectFile(item?: File) {
-    if (!item) return;
-    reset();
-    setMode('file');
-    if (!/\.manifest$/i.test(item.name) || !item.size || item.size > 64 * 1024 * 1024) {
-      setFile(undefined);
-      setError(
-        t('请选择非空且不超过 64 MiB 的 .manifest 文件。', 'Select a nonempty .manifest file up to 64 MiB.'),
-      );
-      return;
-    }
-    setFile(item);
+  function restore(key: string) {
+    edit(draftFromKey(key));
+    setBundle('');
   }
   async function inspect(ctx: ReturnType<typeof context>) {
-    const bundle_url = bundle.trim() || undefined;
-    if (bundle_url) {
-      let url: URL | undefined;
-      try {
-        url = new URL(bundle_url);
-      } catch {}
-      if (url?.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
-        throw new Error(
-          t(
-            '请填写 HTTPS Bundle 目录地址，或留空使用默认地址。',
-            'Enter an HTTPS bundle directory URL or leave it blank.',
-          ),
-        );
-    }
-    let data: ManifestInput;
-    if (mode === 'file') {
-      if (!file) throw new Error(t('请选择 .manifest 文件。', 'Choose a .manifest file.'));
-      data = { file: new Uint8Array(await file.arrayBuffer()), bundle_url };
-    } else {
-      const manifest_id = mode === 'list' ? selected?.manifest_id : id.trim().toUpperCase();
-      if (!manifest_id || !validId(manifest_id))
-        throw new Error(t('清单 ID 应为 16 位十六进制字符。', 'Enter a 16-digit hexadecimal manifest ID.'));
-      data = { manifest_id, bundle_url };
-    }
-    ctx.signal.throwIfAborted();
-    const checked =
-      ('manifest_id' in data && opened.get(data.manifest_id)) || (await backend.inspectManifest!(data, ctx));
+    const input = manual ?? draftFromKey(manifestKey(selected));
+    const entry = await inspectDraft(input, bundle, ctx);
     if (ctx.signal.aborted) return;
-    if (
-      !checked ||
-      !validId(checked.manifest_id) ||
-      ('manifest_id' in data && checked.manifest_id !== data.manifest_id) ||
-      typeof checked.source_ref !== 'string' ||
-      !checked.source_ref ||
-      typeof checked.version !== 'string' ||
-      !checked.version.trim() ||
-      !Array.isArray(checked.locales) ||
-      !checked.locales.length ||
-      !checked.locales.every((l) => typeof l === 'string' && l.length) ||
-      (checked.locale && !checked.locales.includes(checked.locale))
-    )
-      throw new Error(invalid());
-    const entry = opened.get(checked.manifest_id) ?? checked;
+    if (!manual && selected.lcu && gameVersion(selected.version) !== gameVersion(entry.version))
+      throw new Error(
+        t(
+          '检测到的游戏版本与所选版本不符，请重新选择。',
+          'The detected game version differs from the selection. Choose again.',
+        ),
+      );
+    const previous = opened.get(manifestKey(entry));
     setResult(entry);
-    pick(entry.locale ?? (source && entry.locales.includes(source.locale) ? source.locale : entry.locales[0]));
+    const preferred = [previous?.locale, source?.locale, 'zh_CN', entry.locale];
+    pick(preferred.find((code) => code && entry.locales.includes(code)) ?? entry.locales[0]);
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -140,13 +98,12 @@ export default function ManifestForm({ attach, managed, source, existing, initia
       // 首次使用本机清单时，只有来源和存储位置均已确认，才挂载并记入本次会话。
       if (storage) await storage.save(signal);
       if (ctx.signal.aborted) return;
-      rememberManifest(result.manifest_id);
+      rememberManifest(manifestKey(result));
       attach(withManifest(next, result));
     } catch (reason) {
       if (!ctx.signal.aborted) {
         if (result && expired(reason)) {
-          setMode('id');
-          setId(result.manifest_id);
+          if (result === existing) setManual(draftFromKey(manifestKey(result)));
           expireManifest(result);
           setResult(undefined);
         }
@@ -158,13 +115,30 @@ export default function ManifestForm({ attach, managed, source, existing, initia
   }
   return (
     <form className="editor manifest" noValidate autoComplete="off" onSubmit={submit}>
-      {existing && result ? (
-        <div className="entry-option">
-          <Icon name="cdn" />
-          <ManifestId id={result.manifest_id} />
+      {existing && result === existing ? (
+        <div>
+          <div className="entry-option">
+            <Icon name="cdn" />
+            <ManifestIds entry={result} />
+          </div>
+          {!result.lcu && <MissingLcu paired={!!supported?.pairs} />}
         </div>
       ) : (
         <>
+          <ManifestPicker
+            rows={rows}
+            index={index}
+            manual={manual}
+            paired={!supported || !!supported.pairs}
+            supported={!!supported}
+            edit={edit}
+            select={(i) => {
+              if (!manual && i === index) return;
+              reset();
+              setIndex(i);
+              setManual(undefined);
+            }}
+          />
           <div>
             <div className="label">
               <label htmlFor="bundle">Bundle URL</label>
@@ -183,195 +157,119 @@ export default function ManifestForm({ attach, managed, source, existing, initia
               }}
             />
           </div>
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              if (e.dataTransfer.files.length === 1) selectFile(e.dataTransfer.files[0]);
-              else {
-                reset();
-                setFile(undefined);
-                setError(t('一次选择一份清单。', 'Select one manifest at a time.'));
-              }
-            }}
-          >
-            <div className="label modes">
-              <b>{t('游戏清单', 'Manifest')}</b>
-              <div>
-                {(['list', 'id', 'file'] as const)
-                  .filter((key) => key !== mode)
-                  .map((key) => (
-                    <button className="text-button" key={key} type="button" onClick={() => change(key)}>
-                      <Icon size={14} name={key === 'list' ? 'watch' : key} />
-                      {choices[key]}
-                    </button>
-                  ))}
-              </div>
-            </div>
-            <input
-              hidden
-              ref={upload}
-              type="file"
-              accept=".manifest"
-              onChange={(e) => {
-                selectFile(e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
-            {mode === 'list' ? (
-              selected ? (
-                <ManifestMenu
-                  name={t('选择游戏清单', 'Select manifest') + ' ' + selected.version + ' ' + selected.manifest_id}
-                  label={
-                    <>
-                      <Icon name="file" />
-                      <strong>{selected.version}</strong>
-                      <ManifestId id={selected.manifest_id} />
-                    </>
-                  }
-                >
-                  {rows.map((row, i) => (
-                    <button
-                      type="button"
-                      key={row.manifest_id}
-                      className={index === i ? 'selected' : ''}
-                      aria-pressed={index === i}
-                      onClick={() => {
-                        if (i !== index) reset();
-                        setIndex(i);
-                      }}
-                    >
-                      <b>{row.version}</b>
-                      <ManifestId id={row.manifest_id} />
-                      {index === i && <Icon name="check" size={14} />}
-                    </button>
-                  ))}
-                </ManifestMenu>
-              ) : (
-                <button type="button" disabled className="field file">
-                  <Icon name="file" />
-                  <span>{t('暂无可选版本', 'No versions available')}</span>
-                  <Icon name="chevronDown" />
-                </button>
-              )
-            ) : mode === 'id' ? (
-              <input
-                ref={input}
-                className="field code"
-                spellCheck={false}
-                aria-label={t('清单 ID', 'Manifest ID')}
-                placeholder={t('输入 16 位清单 ID', 'Enter the 16-digit manifest ID')}
-                value={id}
-                onChange={(e) => {
-                  reset();
-                  setId(e.target.value);
-                }}
-              />
-            ) : (
-              <button type="button" className="field file" onClick={() => upload.current?.click()}>
-                <Icon name="file" />
-                <span>{file?.name || t('选择 .manifest 文件', 'Choose a .manifest file')}</span>
-                <Icon name="folder" />
-              </button>
-            )}
-          </div>
         </>
       )}
-      <div role="status" className="feedback">
-        {!supported && (
-          <small>
-            {t(
-              '当前后端尚不支持 Riot CDN，无法检测或加载清单。',
-              'This backend cannot check or open Riot CDN manifests yet.',
+      <div className="manifest-actions" ref={actions}>
+        <Expand
+          open={!!result || !!error || !supported}
+          onOpened={() => {
+            if (!result || active.current?.signal.aborted) return;
+            actions.current?.scrollIntoView({
+              block: 'nearest',
+              behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+            });
+          }}
+        >
+          <div role="status" className="feedback">
+            {!supported && (
+              <small>
+                {t(
+                  '当前后端尚不支持 Riot CDN，无法检测或加载清单。',
+                  'This backend cannot check or open Riot CDN manifests yet.',
+                )}
+              </small>
             )}
-          </small>
-        )}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        {result && (
-          <>
-            <div className="found">
-              <Icon name="check" />
-              {t('游戏版本', 'Game version')} <strong>{result.version}</strong>
-            </div>
-            {same && !existing && (
-              <p>{t('这份清单已添加，无需重复添加。', 'This manifest is already available.')}</p>
-            )}
-            {other && (
-              <p className="warning">
-                {t('此版本已有另一份清单，可分别保留。', 'Another manifest has this version. Both can be kept.')}
+            {error && (
+              <p role="alert" className="error">
+                {error}
               </p>
             )}
-          </>
-        )}
-      </div>
-      {result && <AudioLocales locales={result.locales} value={locale} disabled={busy} onChange={pick} />}
-      {result && storage?.field(busy)}
-      {other && (
-        <button
-          className="text-button"
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            reset();
-            setMode('id');
-            setId(other.manifest_id);
-            setBundle('');
-            setResult(other);
-            pick(other.locale!);
-          }}
-        >
-          {t('使用已有清单', 'Use existing manifest')} <ManifestId id={other.manifest_id} />
-        </button>
-      )}
-      {!supported ? (
-        <Locked
-          className="cta"
-          label={t('检测版本', 'Check version')}
-          hint={t(
-            '当前版本不支持检测或打开 Riot CDN 清单。',
-            'This version cannot check or open Riot CDN manifests.',
+            {result && (
+              <>
+                <div className="found">
+                  <Icon name="check" />
+                  {!manual && !existing && displayVersion(selected) === displayVersion(result) ? (
+                    t('清单可用', 'Manifest available')
+                  ) : (
+                    <>
+                      {t('游戏版本', 'Game version')} <strong>{displayVersion(result)}</strong>
+                    </>
+                  )}
+                </div>
+                {same && !existing && (
+                  <p>{t('这份清单已添加，无需重复添加。', 'This manifest is already available.')}</p>
+                )}
+                {other && (
+                  <p className="warning">
+                    {t(
+                      '此版本已有另一份清单，可分别保留。',
+                      'Another manifest has this version. Both can be kept.',
+                    )}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          {result && (
+            <div className="manifest-details">
+              <AudioLocales locales={result.locales} value={locale} disabled={busy} onChange={pick} />
+              {storage?.field(busy)}
+              {other && (
+                <button
+                  className="text-button"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    restore(manifestKey(other));
+                    setResult(other);
+                    pick(other.locale!);
+                  }}
+                >
+                  {t('使用已有清单', 'Use existing manifest')} <ManifestIds entry={other} />
+                </button>
+              )}
+            </div>
           )}
-        />
-      ) : (
-        <button
-          title={blocked ? t('请等待当前任务结束', 'Wait for the current task to finish') : undefined}
-          className="cta"
-          disabled={disabled}
-        >
-          {busy
-            ? result
-              ? t('正在打开…', 'Opening…')
-              : t('检测中…', 'Checking…')
-            : !result
-              ? t('检测版本', 'Check version')
-              : current
-                ? t('当前正在使用', 'Currently in use')
-                : same
-                  ? t('切换至已有来源', 'Switch to existing source')
-                  : other
-                    ? t('仍然添加并切换', 'Add separately and switch')
-                    : managed
-                      ? t('添加并切换', 'Add and switch')
-                      : t('进入工作台', 'Open workbench')}
-          <Icon name="forward" />
-        </button>
-      )}
-      {!managed && !result && (
-        <ManifestHistory
-          {...history}
-          choose={(value) => {
-            change('id');
-            setId(value);
-            setBundle('');
-            setFile(undefined);
-          }}
-        />
-      )}
+        </Expand>
+        {!supported ? (
+          <Locked
+            className="cta"
+            label={checkLabel}
+            hint={t(
+              '当前版本不支持检测或打开 Riot CDN 清单。',
+              'This version cannot check or open Riot CDN manifests.',
+            )}
+          />
+        ) : (
+          <ActionButton
+            type="submit"
+            icon="forward"
+            busy={busy}
+            title={blocked ? t('请等待当前任务结束', 'Wait for the current task to finish') : undefined}
+            className="cta"
+            disabled={disabled}
+          >
+            {busy
+              ? result
+                ? t('正在打开…', 'Opening…')
+                : t('检测中…', 'Checking…')
+              : !result
+                ? checkLabel
+                : current
+                  ? t('当前正在使用', 'Currently in use')
+                  : same
+                    ? t('切换至已有来源', 'Switch to existing source')
+                    : other
+                      ? t('仍然添加并切换', 'Add separately and switch')
+                      : managed
+                        ? t('添加并切换', 'Add and switch')
+                        : t('进入工作台', 'Open workbench')}
+          </ActionButton>
+        )}
+        <Expand open={!managed && !result && !!history.ids.length}>
+          <ManifestHistory {...history} choose={restore} />
+        </Expand>
+      </div>
     </form>
   );
 }

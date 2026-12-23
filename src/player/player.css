@@ -32,9 +32,6 @@ body:not([data-theme='hextech']) .web-player {
   border-radius: var(--control-radius);
   min-width: 24px;
   min-height: 25px;
-  transition:
-    color 0.15s,
-    background-color 0.15s;
 }
 .web-player button:hover:not(:disabled) {
   color: var(--text);
@@ -152,13 +149,12 @@ body:not([data-theme='hextech']) .web-player {
   height: 42px;
   border: 1px solid var(--tone);
   border-radius: 50%;
-  transition: background-color .15s, color .15s, box-shadow .15s;
 }
 body:not([data-theme='hextech']) .web-player .transport [data-ui='play'] {
   color: var(--play-fg);
   background: var(--tone);
 }
-.web-player .transport [data-ui='play']:hover {
+.web-player .transport [data-ui='play']:enabled:hover {
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--tone) 14%, transparent);
 }
 .web-player [data-ui='speed'] {

@@ -1,4 +1,4 @@
-# 工作台接入指南 · API 1.0
+# 工作台接入指南 · API 1.2
 
 [业务接口](index.ts) · [挂载声明](browser.d.ts) · [基础示例](examples/basic.js) · [同源操作和示例](operations.md) · [试听](playback.md) · [Riot CDN 可选协议](riot-cdn.md) · [兼容范围](compatibility.json)
 
@@ -6,7 +6,9 @@
 
 ## 后端接入与兼容性
 
-工作台要求 API 1.0 和资源格式 1。浏览器宿主注入 `Backend`，本机服务实现[同源 HTTP 操作](operations.md)。两种方式都通过握手声明能力。API 1.1 的 [Riot CDN 来源](riot-cdn.md)可选，未声明 `riotCdn` 时仍可使用目录来源。选取兼容版本见[选包规则](riot-cdn.md#下游选包)。
+工作台最低要求 API 1.0 和资源格式 1。浏览器宿主注入 `Backend`，本机服务实现[同源 HTTP 操作](operations.md)。两种方式都通过握手声明能力。API 1.1 的 [Riot CDN 来源](riot-cdn.md)可选，未声明 `riotCdn` 时仍可使用目录来源。选取兼容版本见[选包规则](riot-cdn.md#下游选包)。
+
+API 1.2 增加可选的 `riotCdn.pairs`。提供方同时支持单 GAME 和成对输入时才声明，继续提供 `manifests` 给旧工作台。未声明 `pairs` 时只发送旧请求。声明后，`inspectManifest` 须接受两份 ID、文件及混合输入，核实 GAME 和 LCU 的角色、身份与游戏主次版本。响应在原 GAME 结果上增加 `lcu`，一个 `source_ref` 绑定整对。用户明确省略 LCU 时仍走单 GAME。不要在配对失败时自动降级。见[请求和状态](riot-cdn.md#请求和状态)及[类型示例](examples/riot-cdn.ts)。
 
 配音切换复用当前目录或清单提供的语言列表。使用 `source_ref` 的提供方应允许对当前引用使用所选 `locale` 再次 `open`，返回一致的引用及配音。切换失败时保留原会话。初次配置本机 CDN 存储沿用 [setup](operations.md)，清单历史仅在工作台侧记录 ID。旧提供方返回的 `bookmarks` 会被忽略，无需增加方法或迁移原有数据。
 
@@ -118,6 +120,8 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 ## English quick start
 
 The workbench requires API 1.0 and resource format 1. [Riot CDN](riot-cdn.md) is optional. Advertise `riotCdn` only when the provider supports manifest inspection and opening. Without it, directory access remains available and the workbench makes no CDN requests.
+
+API 1.2 providers can add `riotCdn.pairs` while keeping `manifests` and single GAME inputs for older clients. Each pair has a GAME and an LCU entry. Accept IDs and files independently for each role. Check the roles, IDs and numeric major/minor game versions. A paired result adds `lcu` to the existing GAME response. Bind both to one `source_ref` and keep the same `open` call. Reject a broken pair and preserve the active source. When the user leaves LCU blank, the workbench explicitly sends the single GAME request. See the [typed examples](examples/riot-cdn.ts).
 
 The optional `delivery.zip` capability requires `download`, `exportPreview` and `previewDelivery`. Preview with the same selection, language, layout and filter options as the download, omitting only `submission`. Return ordered relative paths in `files`, a suggested ZIP name in `archive` when applicable, and the number of shared positions excluded in `skipped`. A ZIP counts as one started download. Reject stale positions and cancel before initiating a download if the source changes. Use `selection: 'session'` for selections across listings and `delivery.multiple` for multiple positions.
 

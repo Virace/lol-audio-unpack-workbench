@@ -1,37 +1,53 @@
 # Riot CDN 游戏来源
 
-工作台通过可选的 `riotCdn` 能力检测并打开 GAME 清单。未声明该能力时，用户可以查看随包索引、填写地址或选择清单，但不能发起检测。工作台不读取文件内容，也不访问 CDN。接口类型见 [index.ts](index.ts)。
+工作台通过 `describe().capabilities.riotCdn` 选择检测方式。GAME 提供游戏声音和配音候选，LCU 补充名称、皮肤、图像等资料。目录来源保留原来的 `sources: ['game']`、`setup`、`chooseSource` 和授权方式。参见[业务类型](index.ts)和[消息示例](examples/riot-cdn.ts)。
 
 ## 版本和能力
 
-工作台版本、服务版本、业务 API 和资源格式各自独立。工作台最低要求 API 1.0、资源格式 1。API 1.1 增加了可选的清单操作，工作台只在 `describe().capabilities.riotCdn` 存在时启用。目录来源仍使用 `sources: ['game']`，保留原有的 `setup`、`chooseSource` 和授权方式。
+工作台最低要求 API 1.0、资源格式 1。游戏版本、Web 版本、后端版本与业务 API 独立。
+
+| 握手 | 工作台行为 |
+| --- | --- |
+| 未声明 `riotCdn` | 可查看随包样例，检测锁定，不读文件内容、不请求 CDN |
+| API 1.1 的 `riotCdn.manifests`，或新后端未声明 `pairs` | 按原列表和单 GAME 输入检测。不能用版本号推断或补选 LCU |
+| API 1.2 及以上兼容次版本，另声明 `riotCdn.pairs` | 按提供方顺序显示成对候选。用户手动输入时可省略 LCU。`pairs: []` 表示仅手动输入，不改用旧列表 |
 
 ```ts
-riotCdn: {
-  manifests: [
-    { version: '16.24.8469498', manifest_id: '71598DE0893FA296' },
-    { version: '16.24.8451217', manifest_id: '07080F7B5263FD9B' },
-  ]
-}
+const game = { version: '16.24.8469498', manifest_id: '71598DE0893FA296' };
+const lcu = { version: '16.24.848.5056', manifest_id: '02E01938AE89B069' };
+const riotCdn = { manifests: [game], pairs: [{ game, lcu }] };
 ```
 
-版本列表使用后端提供的顺序。ID 是 16 位大写十六进制字符串，保留前导零。ID 唯一，版本可重复。仅接收输入或文件时给空数组。声明能力却缺少 `inspectManifest` 或列表格式错误，握手失败。不要在握手期间查询远端、下载清单或申请目录权限。
-
-随包索引来自 Riot 的 [EUW1](https://sieve.services.riotcdn.net/api/v1/products/lol/version-sets/EUW1) 和 [KR](https://sieve.services.riotcdn.net/api/v1/products/lol/version-sets/KR) 公开版本集。仅保留 `platform=windows`、`riot:artifact_type_id=lol-game-client` 的 GAME 记录，以 release.id 去重，从 `riot:artifact_version_id` 去掉 `+` 后的构建说明。它是候选快照，不承诺最新或一直可用。刷新时核对 RMAN 头及游戏元数据。网页版可在产出资源时生成小索引，由后端随握手返回。版本服务可能不允许网页跨域读取。
+- 所有提供方保留 `manifests`，按 GAME ID 唯一，允许空数组。旧工作台只读这份列表。`pairs` 按有序的 GAME、LCU 双 ID 唯一，同一个 GAME 可搭配不同的 LCU。每个 ID 为 16 位大写十六进制字符串，保留前导零。两个角色不能使用同一 ID。
+- 仅比较游戏版本的数值主次号。`16.24.8469498` 和 `16.24.848.5056` 均显示为 `16.24`，与 `16.2` 不匹配。完整版本留在条目和检测回执。不得按主次号去重，也不得合并来自不同平台、渠道或地区的记录。
+- 声明 CDN 却缺少 `inspectManifest`、列表结构错误、候选身份重复、配对跨主次版本，或 API 1.2 之前声明 `pairs` 时握手失败。握手不查询远端、不读清单、不申请权限。
+- 未声明 CDN 时的随包样例取自 [EUW1 Windows 候选快照](https://github.com/Morilli/riot-manifests/tree/6f3882ccb145a6ac5fafee2dd53d241276ff95e4/LoL/EUW1/windows)，只用于展示。接入方自行提供候选及出处，真实身份以检测为准。
 
 ## 请求和状态
 
-1. 用户选版本、输入 ID 或选择文件，填写可选的 Bundle 目录 URL。选择列表项和输入时不访问网络。点「检测版本」后调用一次 `inspectManifest(input, ctx)`。输入为 `{ manifest_id, bundle_url? }` 或 `{ file: Uint8Array, bundle_url? }`，二选一。手输 ID 修剪后转大写。文件只接受非空的 `.manifest`，当前上限 64 MiB。只在用户确认检测后读入。
-2. 返回 `{ manifest_id, version, source_ref, locales, locale? }`。按 RMAN 头确认 ID，校验请求 ID 一致、属于 GAME，读取根目录 `content-metadata.json` 的 `version` 并去掉 `+` 后的说明。没有元数据时才允许按需读取游戏可执行文件版本。不能用文件名、RMAN 格式号或列表文案代替检测。返回可用的配音代码，至少一个，默认值必须在列表中。无需单独查询配音。
-3. 检测产生会话内候选引用，保留当前来源。确认后调用一次 `open({kind:'cdn', source_ref, locale}, ctx)`，返回既有 [Opened](index.ts)。复用检测时打开的清单、缓存和在途请求。成功才切换和记录，按 `source_ref + source_stamp + locale` 约束后续检索、试听和交付。换配音沿用同一引用重新打开。选择新来源后不得沿用旧列表和媒体凭据。
-4. 同 ID 沿用会话内已打开记录，列表或手输命中时省去检测。文件必须先识别其真实 ID。不同 ID 即使游戏版本相同也不自动覆盖，用户可选已有项或另存并切换。已打开的引用和版本检测结果只在当前挂载内有效。后端可回收未确认或空闲引用，已失效的引用返回 `expired`，工作台移除会话引用并允许重新检测。关闭挂载时释放全部资源。
-5. 清单缺少 LCU 资料时，`metadata_locale` 为 `null`。工作台跳过大厅加载和批量大厅选项，保留 Common 原始事件。
+### 检测
+
+切换列表、输入或选择文件时不联网。点击「检测可用性」后调用 `inspectManifest(input, ctx)`。手输 ID 去除首尾空白并转大写。单个角色使用 `{ manifest_id }` 或 `{ file: Uint8Array }` 之一。只在检测时读取非空的 `.manifest` 文件，每份最多 64 MiB。
+
+- 单 GAME 沿用 `{ manifest_id, bundle_url? }` 或 `{ file, bundle_url? }`。响应为 `{ manifest_id, version, source_ref, locales, locale? }`。
+- 配对输入为 `{ game, lcu, bundle_url? }`。两侧可独立用 ID 或文件，缺件、重复字段或混入顶层单份输入均拒绝。只有用户主动留空 LCU 才发单份输入。
+- 配对响应在原结果上增加必填的 `lcu: { manifest_id, version }`，顶层身份和配音始终属于 GAME。两侧 ID 都要与各自请求匹配。缺少 LCU 回执、实测主次号不匹配、与所选配对版本冲突时不允许打开。
+- 提供方按各自的 RMAN 头核实 ID、类型及内容。GAME 从根目录 `content-metadata.json` 读取 `version`，去掉 `+` 后的说明。没有元数据时才按需检查游戏可执行文件版本。LCU 核实客户端及 `Plugins/rcp-be-lol-game-data` 目录，从 `LeagueClient.exe` 等可信客户端版本信息读取版本。文件名、RMAN 格式号和列表文案均不能代替检测。
+- `locales` 至少包含一个可用地区代码，建议的 `locale` 必须在列表内。工作台依次取本次会话中该组合已用配音、当前来源配音、`zh_CN`、后端建议、首项中的第一个可用值。地区包不保证每条音频都有独立配音。
+
+### 打开和切换
+
+1. 检测不替换当前来源。一个不透明 `source_ref` 绑定这次检测的角色、清单内容和分片来源。不同组合不得共用引用。默认分片地址下的纯 ID 输入只可复用同组合、同为默认地址纯 ID 且已成功打开的会话。选择文件或指定地址时重新检测。
+2. 确认后调用 `open({kind:'cdn', source_ref, locale}, ctx)`，返回 [Opened](index.ts)。复用已读取的清单、缓存和在途请求。打开成功后才切源和记录历史。后续请求按 `source_ref + source_stamp + locale` 限定。换配音沿用同一引用，切源后不得沿用旧列表和媒体凭据。
+3. 按实测资料返回 `metadata_locale`、`name_locales`、`localized` 和图像。没有 LCU 资料时 `metadata_locale` 为 `null`，工作台跳过大厅加载和批量大厅选项，保留 Common 原始事件。单 GAME 进入前提示名单限制，仍可试听。配对成功不代表每种语言和图片都齐全，真实缺失仍按[名称回退规则](operations.md#游戏资料与导出名称)处理。
+4. 无效输入、角色或版本不符返回 `invalid`，网络和区间不可用返回 `unavailable`。明确指出失败的角色，禁止自动忽略 LCU。错误使用 `ErrorRecord`，给出可显示错误或可本地化错误码和可选请求号，不回显凭据或本机路径。空闲引用可回收，失效时返回 `expired`，工作台移除对应引用，允许重新检测。
+5. 修改输入、返回、关闭或卸载时沿用 `CallContext.signal`，取消两侧无人等待的读取，丢弃迟到结果。失败和取消保留原来源，不自动重试打开。关闭挂载时释放全部资源。
 
 ### 最近使用的清单
 
-声明 `riotCdn` 并启用本机 `setup` 或网页 `browserPreferences` 时，工作台以当前浏览器和来源（协议、主机、端口）为界，在 `localStorage` 的 `lau.manifests.v1` 中保存成功打开过的清单 ID。按最近使用顺序去重，只保存 16 位大写十六进制 ID。只检测、取消或打开失败都不新增历史。未启用持久化或无法访问站点存储时，记忆仅在当前挂载内有效。
+声明 `riotCdn` 且启用本机 `setup` 或网页 `browserPreferences` 时，按当前浏览器及站点来源保存成功打开过的 ID。单 GAME 记录仍使用 `lau.manifests.v1`。支持配对时，`lau.manifests.v2` 保存有序的 `GAME_ID:LCU_ID` 和单份 ID 排序信息。只显示仍存在于 v1 的单份记录。旧后端不读写 v2，不能把历史配对降为单份。
 
-重新打开页面后，选一条历史记录可填回 ID，用户确认检测后获取新的会话引用。自定义 Bundle 地址需重新填写。工作台不会在此记录中保存地址、文件、版本、路径、授权或 `source_ref`。忘记一条历史不会中断正在使用的来源。
+历史按身份去重，不保存文件、版本、路径、分片地址、授权或引用。重新加载后选历史记录会填回完整 ID，按需重填自定义地址再检测。移除记录不中断当前来源。未启用持久化或存储不可用时仅保留本次挂载内的记录。
 
 ### 数据分片
 
@@ -39,29 +55,35 @@ riotCdn: {
 
 ## 两个提供方的分工
 
-| 环节 | 本机 LAU | 浏览器 WASM |
-| --- | --- | --- |
-| 检测 | 同源 `POST /api/inspect-manifest`。ID 输入走 JSON，文件走有大小限制的 multipart/form-data，字段为 `file` 和可选 `bundle_url`。保持原来的来源、语言和请求头校验，单独处理上传大小 | 同源注入方法，文件字节可转移给 Worker，文件不上传至站点 |
-| 打开 | 同源 `POST /api/open-manifest`，JSON 只含 `source_ref`、`locale`。路径型 `/api/open` 不变。空配置首次使用见[存储约定](operations.md#启动偏好和本机操作) | 复用 `open`，通过 `kind` 区分目录和 CDN |
-| 随机读取 | 在会话中保留 RiotManifest 实例，文件区间源交给 WAD 读取器。本地路径、stat 和目录发现只用于本地来源 | 用 riotmanifest 的 `openFile`、`readAt` 和 `readMany` 实现相同的归档输入，适配 GAME 根路径。实际启用时只给可信 CDN 配置站点连接权限 |
-| 可用范围 | 检查检索、配音、媒体、导出、任务与重跑是否接受引用范围。不能把引用填到 `client` 路径字段 | 只提供已能履行的能力。缺少 LCU 资料时使用已有名称回退，避免为检查版本下载另一份清单 |
+本机使用同源 `POST /api/inspect-manifest`，保留来源、语言、`X-Workbench` 和取消校验。可选的 `bundle_url` 每个请求只发一次，适用于两侧。JSON 请求不包含文件字节。
 
-取消沿用 `CallContext.signal`。修改输入、返回、关闭、卸载时丢弃迟到结果，取消不再有人等待的网络读取。检测或打开失败保持原来源，禁止自动添加或切换。无效 ID、非 GAME 或版本不可识别返回 `invalid`，引用过期用 `expired`，网络或区间读取不可用用 `unavailable`。错误沿用 `ErrorRecord`，包含可显示的错误或可本地化的错误码和可选请求号，不能回显凭据或本机路径。
+| 输入 | 本机 HTTP 正文 |
+| --- | --- |
+| GAME ID | JSON `{ "manifest_id": "71598DE0893FA296" }` |
+| 两份 ID | JSON `{ "game": { "manifest_id": "71598DE0893FA296" }, "lcu": { "manifest_id": "02E01938AE89B069" } }` |
+| 仅 GAME 文件 | multipart/form-data 的 `file` |
+| GAME 文件、LCU ID | multipart/form-data 的 `game_file` 和 `lcu_manifest_id` |
+| GAME ID、LCU 文件 | multipart/form-data 的 `game_manifest_id` 和 `lcu_file` |
+| 双文件 | multipart/form-data 的 `game_file` 和 `lcu_file` |
+
+本机分别限制每个文件和整体请求大小，两份文件合计最多 128 MiB，另计有界表单开销。沿用 `POST /api/open-manifest`，JSON 只含 `source_ref`、`locale`。路径型 `/api/open` 和[首次存储设置](operations.md#启动偏好和本机操作)不变。检索、批量、导出、任务及重跑须支持引用范围，不得将引用填入 `client`。
+
+浏览器通过同源注入的 `Backend` 接收对象。可将文件字节转移给 Worker，不上传到站点。只为可信 CDN 配置站点连接权限。两端分别管理 GAME 与 LCU 的只读索引，解析 WAD 时使用同一会话中的文件区间源。
 
 ## 请求与缓存
 
-已知 ID 冷启动通常只需一次 RMAN GET 和版本文件覆盖的 Bundle 区间。用户提供清单文件时可省去 RMAN GET。检测时不额外做 HEAD、版本发现、语言查询或逐文件探测。
+每个 ID 冷检测通常读取一次 RMAN，使用文件时省去该侧 RMAN GET。检测仅核实身份、版本和配音，不逐文件探测。打开后按所需语言定位 game-data WAD 目录和 `champion-summary.json`，与 GAME 可用对象核对。按需取 `champions/{id}.json`、图片和其他资源。不要为首屏预读全部详情或下载完整客户端。工作台只消费业务结果。
 
-合并同一 Bundle 的连续区间和并发重复读取，按字节限制缓存。区间响应须为 206，并校验长度、可见的范围头与分片内容。服务器返回整包 200 时停止读取。确认打开时复用检测结果，缓存命中时不再请求相同区间。
+按角色、内容和分片来源隔离缓存。合并同一 Bundle 的连续区间和并发重复读取，按字节限额。区间响应须为 206，校验长度、可见的范围头与分片内容。遇到整包 200 停止读取。确认打开时复用检测结果，命中缓存时不重复请求相同区间。
 
 ## 下游选包
 
 打包先读发行清单，再下载选中的包。比较 API 主版本、最低次版本和资源格式，另外检查 WASM 的 `min_workbench`。自动选择最高兼容的工作台，再取能与它配对的最高后端。明确锁定的版本不兼容、清单损坏、提交或附件摘要异常都应失败并保留现有安装。启动握手再次校验。
 
-| 工作台声明 | API 1.0 后端 | API 1.1 后端 |
-| --- | --- | --- |
-| `major=1, min_minor=0`，CDN 可选 | 目录正常，按能力启用 CDN | 按能力启用 CDN |
-| `major=1, min_minor=1` | 自动选上一个仍支持 1.0 的工作台 | 可选本版 |
-| 破坏性变更，`major=2` | 跳过 | 跳过 |
+| 工作台声明 | API 1.0 后端 | API 1.1 后端 | API 1.2 后端 |
+| --- | --- | --- | --- |
+| `major=1, min_minor=0`，CDN 可选 | 目录正常，按能力启用 CDN | 按能力启用单 GAME | 声明 `pairs` 时可配对，否则沿用单 GAME |
+| `major=1, min_minor=1` | 自动选上一个仍支持 1.0 的工作台 | 可选本版 | 可选本版 |
+| 破坏性变更，`major=2` | 跳过 | 跳过 | 跳过 |
 
 同一主版本内保持向后兼容。强制新增依赖时提高最低次版本。改变原有字段含义、删除必需操作或改变旧调用行为时另立主版本和对应契约入口，先更新安装器与站点装配器。单独提高 Web 版本不改变 API 下限。

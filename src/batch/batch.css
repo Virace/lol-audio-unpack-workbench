@@ -44,10 +44,11 @@
   border-radius: 9px;
   cursor: pointer;
   user-select: none;
-  transition: background-color .15s, color .15s;
+  transition: var(--control-transition);
 }
 .batch-tile input {
   position: absolute;
+  transition: opacity var(--control-motion);
   z-index: 1;
   top: 3px;
   left: calc(50% + 16px);
@@ -129,7 +130,7 @@
 #batch-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; font-size: 12px; }
 #batch-filter-options, #batch-action-options { display: contents; }
 .batch .choice-strip > .fchip {
-  background: transparent; font-weight: 600; transition: color .15s, border-color .15s;
+  background: transparent; font-weight: 600;
 }
 .batch .choice-strip > .fchip.active { color: var(--primary); border-color: transparent; }
 .batch .choice-strip:not(.seg)::before { box-shadow: inset 0 0 0 1px var(--primary); }

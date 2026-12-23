@@ -16,7 +16,17 @@
 
 [教程](src/shell/Tour.tsx)在原生模态层测量并高亮[当前可见区域](src/shell/tour-steps.ts)，随窗口调整定位。网页版声明 `browserPreferences` 时记住本站完成或跳过的状态。离线版还要满足首次配置条件，按站点记忆可避免仅使用 CDN 且媒体库为空时反复引导。无法写入时同一次挂载仅自动展示一次。[使用帮助](src/settings/SettingsHelp.tsx)可重播完整教程或单章。目标不在当前视图时高亮对应入口，保持检索和播放不变。
 
+## 清单选择
+
+网页来源页与本机对话框共用[清单选择器](src/source/ManifestPicker.tsx)。版本列只显示主次号，右侧按 GAME、LCU 分行显示 ID，窄屏优先保留末位。手动输入时分别选择 ID 或文件，LCU 可留空。表单提前提示单 GAME 的资料限制，进入后目录保留内联说明。已配对来源和本机目录仍按实际资料报告缺失。
+
+[清单身份](src/shared/manifests.ts)按有序双 ID 或单 GAME 区分，版本只用于展示和校验。[检测](src/source/manifest-input.ts)核对回执，[会话](src/source/manifest-session.tsx)仅在成功打开后登记，历史记录和来源列表共用同一身份。更改分片地址或提供文件时必须重新检测。
+
 ## 主题与控件
+
+按钮、链接和可操作列表行共用[交互样式](src/styles/base.css)的颜色、边框、阴影和透明度过渡。专用控件按需追加属性，避免拖动、波形进度和虚拟列表的位置跟随过渡。关于页的项目图标用独立底色和描边，悬停和键盘聚焦时与行底色保持区分。
+
+来源页复用[分段选择](src/shared/Segments.tsx)切换主题。[唱片画布](src/source/RecordArt.tsx)淡入淡出，表单展开时背景尺寸保持稳定。[操作按钮](src/shared/ActionButton.tsx)保留原生提交与授权手势，[展开区](src/shared/Expand.tsx)按实际内容高度过渡，收起时立即退出键盘顺序。系统要求减少动态效果时直接切换。
 
 [主界面](src/shell/Shell.tsx)与 [设置](src/settings/SettingsDialog.tsx)共用偏好。清爽与海克斯共用三栏、组件、交互及[主题样式](src/styles/studio.css)。[外观](src/shell/Studio.tsx)按当前预览或已保存值切换清爽浅色、清爽深色和海克斯。清爽跟随系统时只改变明暗。[取色](src/shell/palette.ts)对当前头像或封面取样一次，浅色按相对亮度调整强调色。清爽深色取色成功时固定炭灰底，按取样色相统一 OKLCH 明度和彩度，未选中且未操作的播放图标用灰色。关闭取色或没有可用色相时保留默认蓝色。
 

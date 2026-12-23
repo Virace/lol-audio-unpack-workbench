@@ -1,6 +1,7 @@
 import { useRef, useLayoutEffect } from 'react';
 import { placeChoice } from './interaction';
 import { Locked } from './Locked';
+import { Icon, type IconName } from './Icon';
 
 type Props<T extends string> = {
   options: readonly (readonly [T, string])[];
@@ -14,6 +15,7 @@ type Props<T extends string> = {
   getControls?: (key: T) => string;
   getTip?: (key: T) => string | undefined;
   lockedHint?: (key: T) => string | undefined;
+  compactIcon?: (key: T) => IconName;
 };
 
 // React 持有选中状态。仅在布局确定后测量按钮，底色交给 CSS 做过渡。
@@ -29,6 +31,7 @@ export function Segments<T extends string>({
   getControls,
   getTip,
   lockedHint,
+  compactIcon,
 }: Props<T>) {
   const first = useRef<HTMLButtonElement>(null);
   const anchor = options[0]?.[0];
@@ -63,9 +66,18 @@ export function Segments<T extends string>({
             data-b={batchKey}
             data-tip={getTip?.(id)}
             aria-pressed={id === value}
+            aria-label={compactIcon ? label : undefined}
+            title={compactIcon ? label : undefined}
             onClick={() => onChange(id)}
           >
-            {label}
+            {compactIcon ? (
+              <>
+                <Icon name={compactIcon(id)} size={17} />
+                {id === value && <span>{label}</span>}
+              </>
+            ) : (
+              label
+            )}
           </button>
         );
       })}

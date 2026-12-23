@@ -13,6 +13,7 @@ import { t, language } from './i18n';
 import { RequestFailure } from './http';
 import { acceptResources } from './resources';
 import type { Source } from './game-source';
+import { validCatalog } from './manifests';
 
 const controller = new AbortController();
 export const lifetime = controller.signal;
@@ -108,16 +109,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
   if (!enabled('setup') && typeof provider.chooseSource !== 'function') throw incompatible(value, 'chooseSource');
   if (
     caps.riotCdn !== undefined &&
-    (typeof provider.inspectManifest !== 'function' ||
-      !Array.isArray(caps.riotCdn?.manifests) ||
-      new Set(caps.riotCdn.manifests.map((row) => row?.manifest_id)).size !== caps.riotCdn.manifests.length ||
-      caps.riotCdn.manifests.some(
-        (row) =>
-          typeof row?.manifest_id !== 'string' ||
-          !/^[0-9A-F]{16}$/.test(row.manifest_id) ||
-          typeof row.version !== 'string' ||
-          !row.version.trim(),
-      ))
+    (typeof provider.inspectManifest !== 'function' || !validCatalog(caps.riotCdn, api.minor))
   )
     throw incompatible(value, 'riotCdn');
   for (const key of extensions) {

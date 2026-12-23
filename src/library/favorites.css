@@ -168,7 +168,6 @@ body:not(.collapsed) #favorite-export {
 }
 #favorites .favorite-row {
   padding: 0 12px 0 14px;
-  transition: background-color .13s;
 }
 #favorites .favorite-play {
   display: grid;
@@ -182,7 +181,7 @@ body:not(.collapsed) #favorite-export {
 }
 @media (prefers-reduced-motion: no-preference) {
   #favorites .favorite-play {
-    transition: padding-block 170ms ease-out;
+    transition: var(--control-transition), padding-block 170ms ease-out;
   }
 }
 #favorites .favorite-play small {

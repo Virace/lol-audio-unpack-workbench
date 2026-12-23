@@ -83,6 +83,27 @@ html, body {
 }
 button, input { font-family: inherit; font-size: inherit; color: inherit; }
 button { cursor: pointer; border: none; background: none; padding: 0; }
+/* 共用控件只过渡交互状态，尺寸、位置与播放进度由各组件控制。 */
+:root {
+  --control-motion: .15s ease-out;
+  --control-transition: color var(--control-motion), background-color var(--control-motion),
+    border-color var(--control-motion), box-shadow var(--control-motion), filter var(--control-motion),
+    opacity var(--control-motion), text-decoration-color var(--control-motion);
+}
+:where(button, a[href], summary, [role="button"], [role="menuitem"], .btn, .cli-card, .fchip,
+  .b-row, .pop-row, .favorite-row, .record-entry, .path-choice, .resize) {
+  transition: var(--control-transition);
+}
+:where(button, a[href], [role="button"], summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
 .mono { font-family: var(--mono); font-size: 11.5px; }
 
 /* 两个方向共用原生滚动。七像素热区内画三像素滑块，两端各留五像素。 */
@@ -123,17 +144,18 @@ button { cursor: pointer; border: none; background: none; padding: 0; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   height: 32px; padding: 0 12px; border-radius: 7px; font-weight: 600; font-size: 12.5px;
-  transition: all 0.13s ease; white-space: nowrap;
+  white-space: nowrap;
 }
 .btn-primary { background: var(--primary); color: var(--primary-fg); }
-.btn-primary:hover { filter: brightness(1.08); }
+.btn-primary:hover:where(:not(:disabled, [aria-disabled=true])) { filter: brightness(1.08); }
 .btn-primary:disabled { opacity: 0.42; cursor: not-allowed; }
 .btn-play { background: var(--play-accent); color: var(--play-fg); }
-.btn-play:hover { filter: brightness(1.08); }
+.btn-play:hover:where(:not(:disabled, [aria-disabled=true])) { filter: brightness(1.08); }
 .btn-sec { background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); }
-.btn-sec:hover { background: var(--surface-2); }
+.btn-sec:hover:where(:not(:disabled, [aria-disabled=true])) { background: var(--surface-2); }
 .btn-ghost { color: var(--text-2); }
-.btn-ghost:hover { background: var(--hover); color: var(--text); }
+.btn-ghost:hover:where(:not(:disabled, [aria-disabled=true])) { background: var(--hover); color: var(--text); }
+.btn:active:where(:not(:disabled, [aria-disabled=true])) { filter: brightness(.94); }
 .btn-sm { height: 26px; padding: 0 9px; font-size: 11.5px; border-radius: 6px; }
 .btn-xs { height: 23px; padding: 0 7px; font-size: 11px; border-radius: 5px; }
 
@@ -160,8 +182,8 @@ button { cursor: pointer; border: none; background: none; padding: 0; }
   display: inline-flex; padding: 2px; border-radius: 7px;
   background: var(--bg-rail); border: 1px solid var(--border); gap: 2px;
 }
-.seg button { height: 26px; padding: 0 10px; border-radius: 5px; font-size: 12px; color: var(--text-2); font-weight: 600; transition: color .16s; }
-.seg button:hover { color: var(--text); }
+.seg button { height: 26px; padding: 0 10px; border-radius: 5px; font-size: 12px; color: var(--text-2); font-weight: 600; }
+.seg button:where(:enabled):hover { color: var(--text); }
 .seg button.active { color: var(--primary); }
 .seg:not(.has-choice) button.active { background: var(--surface); box-shadow: 0 1px 3px #0d235426; }
 
@@ -189,7 +211,7 @@ button { cursor: pointer; border: none; background: none; padding: 0; }
 .cli-card {
   padding: 11px 13px; border-radius: 8px; border: 1.5px solid var(--border);
   background: var(--surface); margin-bottom: 8px; cursor: pointer;
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; transition: all 0.12s;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
 }
 .cli-card:hover { border-color: var(--border-strong); }
 .cli-card.active { border-color: var(--primary); background: var(--active-bg); }
@@ -225,7 +247,7 @@ button { cursor: pointer; border: none; background: none; padding: 0; }
 }
 .cat-tab {
   height: 28px; border-radius: 6px; font-size: 12px; font-weight: 600;
-  color: var(--text-2); background: transparent; border: 1px solid transparent; transition: color .16s;
+  color: var(--text-2); background: transparent; border: 1px solid transparent;
 }
 .cat-tab:hover:not(.active) { background: var(--hover); color: var(--text); }
 .cat-tab.active { color: var(--primary); }
@@ -257,7 +279,7 @@ button { cursor: pointer; border: none; background: none; padding: 0; }
 .roster-item {
   width: 100%; text-align: left; padding: 5px 7px; border-radius: 7px;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  color: var(--text-2); margin-bottom: 2px; transition: background 0.1s;
+  color: var(--text-2); margin-bottom: 2px; transition: var(--control-transition);
 }
 .roster-item:hover { background: var(--hover); color: var(--text); }
 .roster-item.active { background: var(--active-bg); color: var(--primary); font-weight: 700; }
@@ -279,7 +301,6 @@ button { cursor: pointer; border: none; background: none; padding: 0; }
 .az-btn {
   width: 20px; flex: 0 1 19px; min-height: 16px; border-radius: 10px; font-size: 11px; font-weight: 700;
   color: var(--text-2); display: grid; place-items: center;
-  transition: color .12s, background-color .12s;
 }
 .az-btn:is(:hover,:focus-visible) { background: var(--active-bg); color: var(--primary); }
 .az-btn[aria-current] { background: var(--primary); color: var(--primary-fg); }
@@ -321,9 +342,9 @@ button { cursor: pointer; border: none; background: none; padding: 0; }
 .fchip {
   height: 25px; padding: 0 9px; border-radius: 6px; font-size: 12px; font-weight: 500;
   color: var(--text-2); background: var(--surface-2); border: 1px solid transparent;
-  transition: all 0.12s; white-space: nowrap;
+  white-space: nowrap;
 }
-.fchip:hover { color: var(--text); border-color: var(--border-strong); }
+.fchip:where(:enabled):hover { color: var(--text); border-color: var(--border-strong); }
 .fchip.active { background: var(--primary); color: var(--primary-fg); font-weight: 600; }
 
 /* 中栏减线条无框分组音轨列表 */
@@ -338,7 +359,6 @@ button { cursor: pointer; border: none; background: none; padding: 0; }
   width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
   border: 1px solid var(--border-strong); background: var(--surface);
   display: grid; place-items: center; font-size: 10px;
-  transition: color .14s, background-color .14s, border-color .14s;
 }
 .ctrl-note {
   padding: 8px 12px; border-radius: 7px; background: var(--surface); border: 1px dashed var(--border-strong);

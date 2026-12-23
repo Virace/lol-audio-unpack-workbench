@@ -14,15 +14,13 @@ import { versionLabel } from '../settings/preferences';
 import { Segments } from '../shared/Segments';
 import { offlinePage, type Mode } from '../shared/navigation';
 import { SourceAccess } from './source-access';
-import { sameBuild } from '../source/manifest-session';
+import { displayVersion, manifestLabel } from '../shared/manifests';
 import type { Source } from '../shared/game-source';
 import { has, capabilities } from '../shared/runtime';
 
 function gameLabel(source: Source) {
   if (source.manifest) {
-    const { version, manifest_id } = source.manifest;
-    const suffix = sameBuild(source.manifest) ? ' · …' + manifest_id.slice(-6) : '';
-    return 'Riot CDN · ' + version + suffix + ' · ' + localeName(source.locale);
+    return 'Riot CDN · ' + displayVersion(source.manifest) + ' · ' + localeName(source.locale);
   }
   const caption = versionLabel(sourceLabel(source.label));
   const suffix = ' · ' + source.locale;
@@ -138,9 +136,9 @@ function Header({
             blocked
               ? t('请等待当前任务结束', 'Wait for the current task to finish')
               : source
-                ? [sourceLabel(source.label), source.manifest?.manifest_id ?? source.scope.client]
-                    .filter(Boolean)
-                    .join(' · ')
+                ? source.manifest
+                  ? manifestLabel(source.manifest)
+                  : [sourceLabel(source.label), source.scope.client].filter(Boolean).join(' · ')
                 : ''
           }
         >

@@ -2,14 +2,17 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { dialogSignal, toast } from '../shared/dialog';
 import { expireManifest, type Source } from '../shared/game-source';
 import { Icon } from '../shared/Icon';
+import { ActionButton } from '../shared/ActionButton';
+import { Expand } from '../shared/Expand';
 import { t } from '../shared/i18n';
 import { permissionError } from '../shared/permission';
 import { context } from '../shared/runtime';
+import { displayVersion, manifestKey } from '../shared/manifests';
 import { useTaskBlocked } from '../tasks/ExportButton';
 import { AudioLocales } from './AudioLocales';
 import { rememberLocale } from './directory';
 import { saveWarning } from './FolderAccess';
-import { expired, ManifestId, opened, withManifest, type SourceProps } from './manifest-session';
+import { expired, ManifestIds, opened, withManifest, type SourceProps } from './manifest-session';
 import { openSource } from './open-source';
 
 type Props = SourceProps & {
@@ -27,7 +30,7 @@ export function CurrentSource({ source, attach, storage, forget, check }: Props)
   useLayoutEffect(() => () => active.current?.abort(), []);
   const { manifest } = source;
   const source_ref = source.scope.source_ref;
-  const stale = manifest && opened.get(manifest.manifest_id)?.source_ref !== manifest.source_ref;
+  const stale = manifest && opened.get(manifestKey(manifest))?.source_ref !== manifest.source_ref;
   const disabled = busy || blocked || !!storage?.invalid || locale === source.locale;
 
   async function apply() {
@@ -61,15 +64,15 @@ export function CurrentSource({ source, attach, storage, forget, check }: Props)
     <section className="current-source">
       <div className="line wrap">
         <Icon name={manifest ? 'cdn' : 'folder'} />
-        <strong>{manifest ? 'Riot CDN · ' + manifest.version : source.label}</strong>
+        <strong>{manifest ? 'Riot CDN · ' + displayVersion(manifest) : source.label}</strong>
         <small>{t('使用中', 'Current')}</small>
       </div>
       {manifest && (
         <div className="line wrap">
-          <ManifestId id={manifest.manifest_id} />
+          <ManifestIds entry={manifest} />
           {forget && (
-            <button type="button" className="text-button" onClick={() => forget(manifest.manifest_id)}>
-              {t('忘记此 ID', 'Forget this ID')}
+            <button type="button" className="text-button" onClick={() => forget(manifestKey(manifest))}>
+              {t('移除记录', 'Forget entry')}
             </button>
           )}
         </div>
@@ -90,29 +93,29 @@ export function CurrentSource({ source, attach, storage, forget, check }: Props)
       )}
       {storage?.field(busy)}
       {stale ? (
-        <button type="button" className="text-button" onClick={() => check(manifest.manifest_id)}>
+        <button type="button" className="text-button" onClick={() => check(manifestKey(manifest))}>
           {t('会话已失效，重新检测清单', 'Session expired. Check manifest again')}
         </button>
       ) : (
-        locale !== source.locale && (
-          <>
+        <Expand open={locale !== source.locale}>
+          <div className="apply-locale">
             <small>
               {t(
                 '切换配音会停止试听并清空当前勾选。',
                 'Changing the audio language stops playback and clears your selection.',
               )}
             </small>
-            <button
-              type="button"
+            <ActionButton
+              busy={busy}
               className="btn btn-primary"
               disabled={disabled}
               onClick={apply}
               title={blocked ? t('请等待当前任务结束', 'Wait for the current task to finish') : undefined}
             >
               {busy ? t('正在切换…', 'Switching…') : t('应用配音', 'Apply audio language')}
-            </button>
-          </>
-        )
+            </ActionButton>
+          </div>
+        </Expand>
       )}
     </section>
   );

@@ -170,7 +170,9 @@ function attach(source: Source, manual = true) {
   } else {
     enterGame();
   }
-  if (manual) explainNames();
+  // 单 GAME 的资料限制已在确认前和目录中说明。配对或目录来源仍报告实际缺失。
+  const gameOnly = source.manifest && !source.manifest.lcu && !source.name_locales?.source;
+  if (manual && !gameOnly) explainNames();
 }
 
 let mountedGame: Source | null;

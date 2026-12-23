@@ -90,7 +90,7 @@
   gap: 12px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
   cursor: pointer;
-  transition: background 0.13s;
+  transition: background-color var(--control-motion), box-shadow var(--control-motion);
 }
 .dense .sound-row {
   min-height: 37px;

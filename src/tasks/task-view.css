@@ -13,7 +13,7 @@
 .run-main strong { color: var(--primary); }
 .run-count { margin-right: auto; white-space: nowrap; }
 .run-main [data-stop] { position: relative; z-index: 1; padding: 2px 5px; height: auto; color: var(--text-2); }
-.run-main [data-stop]:hover { background: var(--err-bg); color: var(--err); }
+.run-main [data-stop]:enabled:hover { background: var(--err-bg); color: var(--err); }
 .live-task progress { accent-color: var(--primary); height: 6px; width: 100%; border: none; border-radius: 5px; overflow: hidden; }
 .live-task progress::-webkit-progress-bar { background: var(--surface-2); }
 .live-task progress::-webkit-progress-value { background: var(--primary); border-radius: 5px; }
@@ -39,7 +39,7 @@ dialog.confirm-action { width: min(396px, 94vw); }
   background: color-mix(in srgb, var(--surface) 90%, transparent);
   backdrop-filter: blur(8px);
   box-shadow: 0 3px 14px rgb(0 0 0 / .14);
-  transition: opacity .15s;
+  transition: var(--control-transition), padding var(--control-motion);
 }
 #global-task .run-main { justify-content: space-between; }
 #global-task .run-count { margin-right: 0; }

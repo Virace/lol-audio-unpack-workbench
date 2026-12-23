@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { t, useLanguage } from '../shared/i18n';
 import { Icon } from '../shared/Icon';
+import { Segments } from '../shared/Segments';
 import { capabilities } from '../shared/runtime';
 import { LanguagePicker } from '../shared/LanguagePicker';
 import { settings, persist } from '../settings/preferences';
@@ -82,18 +83,12 @@ export default function SourcePage({ view, mobile, change, over, children }: Pro
         <Brand theme={theme} />
         <div className="spacer" />
         <div className="themes" role="group" aria-label={t('外观', 'Appearance')}>
-          {(Object.keys(themes) as Theme[]).map((v) => (
-            <button
-              key={v}
-              aria-pressed={theme === v}
-              title={themes[v]}
-              aria-label={themes[v]}
-              onClick={() => choose(v)}
-            >
-              <Icon name={v === 'hextech' ? 'gem' : v === 'dark' ? 'moon' : 'sun'} size={17} />
-              {v === theme && <span>{themes[v]}</span>}
-            </button>
-          ))}
+          <Segments
+            options={(Object.keys(themes) as Theme[]).map((v) => [v, themes[v]])}
+            value={theme}
+            onChange={choose}
+            compactIcon={(v) => (v === 'hextech' ? 'gem' : v === 'dark' ? 'moon' : 'sun')}
+          />
           {tip && (
             <div className="tip" role="status">
               {themes[theme]} ·{' '}

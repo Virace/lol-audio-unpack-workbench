@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { t, useLanguage } from '../shared/i18n';
 import { Icon } from '../shared/Icon';
 import { capabilities, has } from '../shared/runtime';
+import { manifestKey } from '../shared/manifests';
 import { Locked } from '../shared/Locked';
 import { phone } from './directory';
 import { opened, type SourceProps, type EntryProps } from './manifest-session';
@@ -42,7 +43,7 @@ export function ManifestSources({
   useLanguage();
   const [selection, setSelection] = useState<string>();
   const { ids, forget } = useManifestHistory();
-  const current = source?.manifest?.manifest_id;
+  const current = source?.manifest && manifestKey(source.manifest);
   function select(target?: string) {
     editing?.(!!target);
     setSelection(target);
@@ -60,7 +61,7 @@ export function ManifestSources({
         <ManifestForm
           managed
           existing={opened.get(selection)}
-          initialId={selection === 'new' ? undefined : selection}
+          initialKey={selection === 'new' ? undefined : selection}
           source={source}
           attach={attach}
           storage={storage}

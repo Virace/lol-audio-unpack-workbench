@@ -39,7 +39,13 @@ Select a game folder or Riot CDN on the browser start screen. On phones, the CDN
 
 Open the game source selector in the top right. Choose an available audio language under the current folder or manifest, using its locale code to distinguish regional variants. A successful change of source or audio language stops playback and clears the selection. If the change fails, you can keep using the current list.
 
-With [Riot CDN support](contract/v1/riot-cdn.md), choose a version, enter a 16-digit manifest ID or select a `.manifest` file. The bundle URL is optional. The offline app and web hosts with site preferences enabled remember successfully opened IDs in the current browser for this site. Different IDs for the same version can coexist. Select a recent ID to check it again and reenter any custom URL. **Forget this ID** removes the history entry and leaves the current source open.
+**[Riot CDN](contract/v1/riot-cdn.md)** shows the major and minor game version, such as `16.24`. With API 1.2 pairing enabled, selecting a row picks both GAME and LCU. Use the two labeled IDs to distinguish entries for the same version.
+
+Select **Enter ID** to enter a 16-digit hexadecimal ID or use the folder button in either row to choose a `.manifest` file. **GAME supplies the audio and is required. LCU supplies game data and is optional.** Their major and minor versions must match. Revisions can differ. With GAME alone you can preview audio, but champion and skin lists may be incomplete. If LCU fails validation, correct or remove it before retrying.
+
+The bundle URL is optional. Select **Check availability** to see the voice languages and, for manual input, the detected version. The first selection defaults to Simplified Chinese when available. When switching sources, the workbench prefers the language used with this combination in the current session, then the current voice language. GAME-only providers keep the single input. Checking is disabled when the provider lacks CDN support.
+
+The offline app and web hosts with site preferences enabled remember successfully opened IDs in the current browser for this site. The same GAME with different LCU IDs can appear in separate entries. After reloading, select a recent entry to restore the IDs, reenter any custom URL and check again. **Forget entry** leaves the current source open.
 
 ### Browser selection and downloads
 
