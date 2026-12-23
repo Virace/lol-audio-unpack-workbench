@@ -6,7 +6,9 @@ This is the V4 workbench for [LoL Audio Unpack](https://github.com/Virace/lol-au
 
 **The 1.0 baseline** uses Web 1.0.0, API 1.0 and resource format 1. A compatible LAU service or same-origin host supplies game data and audio. The static ZIP alone cannot read a game installation.
 
-Find sounds and Batch share one champion and map list for the current game. Library lists saved entries. Switching the interface language updates the results and sort order while keeping the query, selections and audio pack. Search for `Wukong`, `the Monkey King`, `MonkeyKing` or `62` to find the same champion. The Chinese interface also matches local names, titles, nicknames and pinyin.
+Find sounds and Batch share one champion and map list for the current game. Library lists saved entries. Switch to **Library** in the top bar to see a wave of sound around the record. Switch back to **Game** and the ring flips over. With reduced motion enabled, the top bar highlights the active source without playing the animation.
+
+Switching the interface language updates the results and sort order while keeping the query, selections and audio pack. Search for `Wukong`, `the Monkey King`, `MonkeyKing` or `62` to find the same champion. The Chinese interface also matches local names, titles, nicknames and pinyin.
 
 When browsing one skin, hover over the right cover to reveal the arrows. Touch devices keep them visible. Click an arrow to switch skins and load the matching sounds. You can also focus an arrow and use the left and right keys. The arrows favor the base skin and skins with unique audio. The player shows a row of dots that expands into a waveform when you start listening. The cover, player and export controls stay in place while you scroll through the event, audio details and source.
 

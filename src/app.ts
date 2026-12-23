@@ -26,7 +26,7 @@ import { changePage, mode, searchMode, type Mode } from './shared/navigation';
 import { taskController } from './tasks/task-controller';
 import { mountBatch, leaveBatch, showHistory } from './batch/batch';
 import { mountFind, showFavorites, gameEntry, resumeGame, suspendFind, locateBookmark } from './find/find';
-import { playSourceDial } from './shell/source-dial';
+import { clearSourceTransition, playSourceTransition } from './shell/source-transition';
 import { settings, loadSettings, persist } from './settings/preferences';
 import { browserPreferences } from './settings/browser-preferences';
 import { setFavorites, archiveFavorites, refreshLibrary, prepareLibrary, libraryEntry } from './library/favorites';
@@ -110,6 +110,7 @@ async function openFolder(path: string, file?: string) {
 function switchMode(next: Exclude<Mode, 'welcome'>, manual = false) {
   const previous = mode;
   const sourceChanged = next !== searchMode;
+  if (previous !== next) clearSourceTransition();
   changePage(next);
   if (previous === 'batch' && next !== 'batch') leaveBatch();
   const batch = next === 'batch';
@@ -126,7 +127,7 @@ function switchMode(next: Exclude<Mode, 'welcome'>, manual = false) {
     if (local) {
       Promise.resolve(loaded).then((ok) => {
         if (!ok || mode !== next) return;
-        if (manual) playSourceDial('library');
+        if (manual) void playSourceTransition('library');
         persist({ last_source: 'library' }).catch(() => {});
       });
     } else {
@@ -171,7 +172,7 @@ function enterGame() {
     mountFind(ctx, target);
   } else if (changed) resumeGame(target);
   switchMode('find');
-  if (changed) playSourceDial('game');
+  if (changed) void playSourceTransition('game');
 }
 
 async function applySetup(path: string, locale: string, root?: string) {
@@ -363,6 +364,7 @@ export function start() {
   return init();
 }
 export function dispose() {
+  clearSourceTransition();
   ++pendingSource;
   cancelChoice();
   stop();

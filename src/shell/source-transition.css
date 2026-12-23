@@ -1,0 +1,123 @@
+.source-transition {
+  --logo-size: min(29vw, 37vh, 254px);
+  --aura: #1adff6;
+  --gleam: #ffe596;
+  --flare: #76faff;
+  --caption: #fff0cb;
+  --veil: radial-gradient(ellipse 54% 73% at 50% 48%, #010915e0, #010a159e 53%, #01091354);
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+}
+body[data-theme='dark'] .source-transition {
+  --aura: #8368ff;
+  --gleam: #c4beff;
+  --flare: #64f7ff;
+  --caption: #f3f6ff;
+  --veil: radial-gradient(ellipse 55% 73% at 50% 48%, #090c22e8, #0a0d21a8 55%, #090b174a);
+}
+body[data-theme='light'] .source-transition {
+  --aura: #8581ff;
+  --gleam: #574ecf;
+  --flare: #336dee;
+  --caption: #202858;
+  --veil: radial-gradient(ellipse 55% 73% at 50% 48%, #f9fbfffb, #eaf0ffbc 54%, #e1e9ff69);
+}
+.source-transition::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--veil);
+  -webkit-backdrop-filter: blur(4px) saturate(.76);
+  backdrop-filter: blur(4px) saturate(.76);
+  animation: source-veil var(--duration) ease-in-out both;
+}
+.source-emblem {
+  position: relative;
+  width: var(--logo-size);
+  aspect-ratio: 1;
+  margin-bottom: calc(var(--logo-size) * .18 + 18px);
+}
+.source-artwork, .source-artwork svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.source-artwork {
+  position: relative;
+  isolation: isolate;
+  animation: source-logo var(--duration) ease-in-out both;
+}
+.source-artwork::before {
+  content: '';
+  position: absolute;
+  inset: -57%;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--aura) 24%, transparent), transparent);
+}
+.source-caption {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--caption);
+  font-size: clamp(16px, 2.7vh, 21px);
+  letter-spacing: .13em;
+  white-space: nowrap;
+  text-shadow: 0 1px 9px var(--bg-main), 0 0 20px var(--bg-main);
+  animation: source-wave-caption var(--duration) ease-in-out both;
+}
+.source-caption b { font-weight: 650; }
+html[lang='en'] .source-caption { letter-spacing: .04em; }
+.source-caption svg { color: var(--gleam); width: 1em; height: 1em; }
+.source-caption::before, .source-caption::after {
+  content: '';
+  width: clamp(28px, 4vw, 56px);
+  height: 7px;
+  background: linear-gradient(90deg, transparent, var(--gleam));
+  clip-path: polygon(0 3px, calc(100% - 6px) 3px, calc(100% - 3px) 0, 100% 50%,
+    calc(100% - 3px) 100%, calc(100% - 6px) 4px, 0 4px);
+  opacity: .82;
+}
+.source-caption::after { transform: rotate(180deg); }
+.source-transition[data-motion='flip'] .source-caption { animation-name: source-flip-caption; }
+
+@keyframes source-veil {
+  0%, 100% { opacity: 0; }
+  15%, 70% { opacity: 1; }
+}
+@keyframes source-logo {
+  0%, 100% { opacity: 0; }
+  11%, 76% { opacity: 1; }
+}
+@keyframes source-wave-caption {
+  0%, 14% { opacity: 0; transform: translateY(16px); }
+  29% { opacity: 1; transform: translateY(calc(var(--logo-size) * .05)); }
+  61%, 75% { opacity: 1; transform: translateY(0); }
+  95%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+/* 星环展开到正圆时，下缘低于最终文字位置。等它回收后再让文字跟上。 */
+@keyframes source-flip-caption {
+  0%, 34% { opacity: 0; transform: translateY(calc(var(--logo-size) * .18)); }
+  49% { opacity: 1; transform: translateY(calc(var(--logo-size) * .055)); }
+  56%, 75% { opacity: 1; transform: translateY(0); }
+  95%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+@media (max-width: 890px) {
+  .source-transition { --logo-size: min(48vw, 46vh, 232px); }
+}
+@media (max-height: 460px) {
+  .source-caption { top: 100%; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .source-transition { display: none; }
+}
