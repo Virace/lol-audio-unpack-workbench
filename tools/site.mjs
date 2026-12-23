@@ -65,6 +65,8 @@ assert.equal(resources.format, b.resources.format);
 assert.equal(resources.revision, b.resources.revision);
 assert(/^[a-f0-9]{64}$/.test(resources.revision));
 assets.set(b.resources.name, data);
+// 同一构建目录内保留后端依赖，旧页面展开关于时不会读到下一版的站点清单。
+assets.set('dependencies.json', Buffer.from(JSON.stringify(b.dependencies ?? {})));
 assets.set('start.js', readFileSync('site/start.js'));
 const template = readFileSync('site/index.html', 'utf8');
 const headers = readFileSync('site/_headers');

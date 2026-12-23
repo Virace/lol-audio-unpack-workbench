@@ -4,6 +4,7 @@ import { Icon, type IconName } from '../shared/Icon';
 import { copyText } from '../shared/dialog';
 import { t, useLanguage } from '../shared/i18n';
 import { capabilities, has } from '../shared/runtime';
+import { Locked, originalHint } from '../shared/Locked';
 
 type Options = {
   x: number;
@@ -124,6 +125,22 @@ function TrackMenu({ options }: { options: Options }) {
               checked ? 'checked' : 'square',
               checked ? t('取消勾选', 'Deselect') : t('勾选此条', 'Select'),
               options.choose,
+            )}
+          {!has('setup') && !capabilities.delivery.multiple && (
+            <Locked menu icon="square" label={t('勾选此条', 'Select')} />
+          )}
+          {!has('setup') && !has('favorites') && (
+            <Locked
+              menu
+              icon="heart"
+              label={t('收藏音频原件', 'Save original to favorites')}
+              hint={originalHint()}
+            />
+          )}
+          {!has('setup') &&
+            (!capabilities.delivery.targets.includes('task') ||
+              !capabilities.delivery.formats.includes('wav')) && (
+              <Locked menu icon="bolt" label={t('快速导出 WAV', 'Quick export WAV')} />
             )}
           {has('favorites') &&
             item(

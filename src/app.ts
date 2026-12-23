@@ -1,6 +1,5 @@
 import { capabilities, has, invalidateListing } from './shared/runtime';
-import { chooseAccess, cancelChoice } from './shell/source-access';
-import type { ChooseInput } from '../contract/v1';
+import { chooseWebSource, listenForDrops } from './shell/source-access';
 import { stop } from './player/player';
 import { deliverDirect } from './delivery/DirectExport';
 import { operations } from './shared/operations';
@@ -66,7 +65,7 @@ const ctx = Object.assign(host, tasks.commands);
 function render() {
   renderShell({
     mode,
-    access,
+    onboarding: !!boot?.onboarding,
     attach,
     source: ctx.source,
     connecting,
@@ -153,7 +152,7 @@ function attach(source: Source, manual = true) {
   ctx.source = source;
   setNameSource(source);
   setPortraitSource(source);
-  if (has('favorites')) archiveFavorites();
+  if (has('favorites') && !source.manifest) archiveFavorites();
   if (mode === 'batch') {
     suspendFind();
     switchMode('batch');
@@ -197,12 +196,8 @@ async function applySetup(path: string, locale: string, root?: string) {
 }
 
 let pendingSource = 0;
-function access(input: ChooseInput) {
-  if (!has('setup')) void chooseAccess(input, attach);
-}
-
 async function choose(): Promise<void> {
-  if (!has('setup')) return access({ kind: 'pick' });
+  if (!has('setup')) return chooseWebSource(ctx.source, attach);
   const token = ++pendingSource;
   try {
     const info = await operations.init();
@@ -361,12 +356,12 @@ window.addEventListener('languagechange', () => {
 window.addEventListener('language-save-error', (event) => toast((event as CustomEvent<string>).detail));
 
 export function start() {
+  listenForDrops(() => ctx.source, attach);
   return init();
 }
 export function dispose() {
   clearSourceTransition();
   ++pendingSource;
-  cancelChoice();
   stop();
   closeDialog();
 }

@@ -20,8 +20,11 @@ let listing = new AbortController();
 export let backend: Backend<Blob | Uint8Array>;
 export let capabilities: Capabilities;
 export let description: Description;
+export let directoryHandles = false;
 export const webVersion = import.meta.env.VITE_WEB_VERSION;
 export const has = (name: Feature) => capabilities.features?.includes(name) === true;
+// 仅有 GAME 清单时缺少大厅资产，不能直接沿用本机目录的大厅能力。
+export const hasLobby = (source: Source) => has('lobby') && (!source.manifest || !!source.metadata_locale);
 export const listingSignal = () => listing.signal;
 
 export function invalidateListing() {
@@ -103,6 +106,20 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     if (typeof provider[key] !== 'function') throw incompatible(value, key);
   }
   if (!enabled('setup') && typeof provider.chooseSource !== 'function') throw incompatible(value, 'chooseSource');
+  if (
+    caps.riotCdn !== undefined &&
+    (typeof provider.inspectManifest !== 'function' ||
+      !Array.isArray(caps.riotCdn?.manifests) ||
+      new Set(caps.riotCdn.manifests.map((row) => row?.manifest_id)).size !== caps.riotCdn.manifests.length ||
+      caps.riotCdn.manifests.some(
+        (row) =>
+          typeof row?.manifest_id !== 'string' ||
+          !/^[0-9A-F]{16}$/.test(row.manifest_id) ||
+          typeof row.version !== 'string' ||
+          !row.version.trim(),
+      ))
+  )
+    throw incompatible(value, 'riotCdn');
   for (const key of extensions) {
     if (enabled(features[key]) && typeof provider.extensions?.[methodName(key)] !== 'function')
       throw incompatible(value, methodName(key));
@@ -143,7 +160,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     throw incompatible(value, 'delivery.samples');
 }
 
-export async function connect(provider: Backend<Blob | Uint8Array>) {
+export async function connect(provider: Backend<Blob | Uint8Array>, handles = false) {
   if (typeof provider?.describe !== 'function') throw incompatible();
   const info = await provider.describe(context()).catch((error) => {
     if (error instanceof RequestFailure && (error.status === 404 || error.record.error_code === 'unknown_route'))
@@ -158,6 +175,7 @@ export async function connect(provider: Backend<Blob | Uint8Array>) {
   backend = provider;
   description = info;
   capabilities = info.capabilities;
+  directoryHandles = handles && has('browserPreferences') && !has('setup') && window.isSecureContext;
 }
 
 // 来源引用不转换为文件路径，显示名、客户端版本和实际输入凭据保持分离。

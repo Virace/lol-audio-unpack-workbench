@@ -15,7 +15,8 @@ import {
 import { entryMatcher, type SearchEntry } from '../shared/hero-search';
 import { revealChange } from '../shared/interaction';
 import { showLocationSearch } from './Locate';
-import { has } from '../shared/runtime';
+import { capabilities, has } from '../shared/runtime';
+import { Locked } from '../shared/Locked';
 import { GameNameToggle } from '../shared/GameNameToggle';
 import { gameLocales, nameFallback, nameLanguage, useGameNames } from '../shared/game-names';
 import type { TrackScope } from '../shared/track-types';
@@ -254,8 +255,13 @@ function Roster({
     box.current?.querySelector('.roster-item.active')?.scrollIntoView({ block: 'nearest' });
   }, [reveal]);
 
+  const lockedCategory = (key: string) =>
+    !has('setup') &&
+    ((key === 'map' && !capabilities.targets.includes('map')) ||
+      (key === 'item' && (!has('items') || !capabilities.targets.includes('item'))));
   const categories = Object.entries(sections).flatMap(([key, label]): [string, string][] => {
     const count = entries.filter((item) => section(item) === key).length;
+    if (!count && lockedCategory(key)) return [[key, t(label[0], label[1])]];
     if (!count) return [];
     return [
       [
@@ -297,6 +303,11 @@ function Roster({
           value={category}
           attribute="cat"
           className="cat-tab"
+          lockedHint={(key) =>
+            lockedCategory(key)
+              ? t('当前版本不支持此分类。', 'This category is unavailable in this version.')
+              : undefined
+          }
           onChange={(key) => onChoose(key === category ? entry : entries.find((e) => section(e) === key)!)}
         />
       </div>
@@ -328,6 +339,9 @@ function Roster({
             {missing ||
               t('部分名称缺少译名，已保留原名。', 'Some names lack translations. Original names are shown.')}
           </small>
+        )}
+        {!has('setup') && !has('locate') && !items && /^\d+$/.test(q) && (
+          <Locked className="id-hit" label={t('在此来源查找 ID', 'Find ID in this source')} />
         )}
         {canLocate && (
           <button className="id-hit" id="locate" onClick={locate}>

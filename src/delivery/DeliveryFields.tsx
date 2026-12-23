@@ -1,4 +1,5 @@
-import { capabilities } from '../shared/runtime';
+import { capabilities, has } from '../shared/runtime';
+import { Locked } from '../shared/Locked';
 import { formats, samples, type ExportFormat, type SampleFormat } from './formats';
 import { settings } from '../settings/preferences';
 import { t, useLanguage } from '../shared/i18n';
@@ -40,10 +41,11 @@ function SelectBox<K extends string>({ id, label, labels, value, disabled, onCha
         onChange={(event) => onChange(event.target.value as K)}
       >
         {Object.keys(labels)
-          .filter((key) => permitted(key))
+          .filter((key) => !has('setup') || permitted(key))
           .map((key) => (
-            <option key={key} value={key}>
+            <option key={key} value={key} disabled={!permitted(key)}>
               {labels[key as K]}
+              {!permitted(key) && t('（不支持）', ' (unavailable)')}
             </option>
           ))}
       </select>
@@ -113,6 +115,9 @@ export function DeliveryFields({
           {t('按事件', 'Event')}
         </label>
       </div>
+      {!has('setup') && !capabilities.delivery.targets.includes('task') && (
+        <Locked label={t('原件使用硬链接', 'Use hard links for originals')} />
+      )}
       {capabilities.delivery.targets.includes('task') && (
         <div id="link-option" hidden={values.format === 'wav' || alongside}>
           <label>

@@ -60,15 +60,25 @@ function hide() {
 }
 function paint() {
   if (!target?.isConnected || !target.dataset.tip || !target.offsetWidth) return hide();
+  tooltip.toggleAttribute('data-locked', target.getAttribute('aria-disabled') === 'true');
   tooltip.textContent = target.dataset.tip;
   if (!tooltip.matches(':popover-open')) tooltip.showPopover();
   const rect = target.getBoundingClientRect();
   const x = rect.left + (rect.width - tooltip.offsetWidth) / 2;
   const y = rect.top - tooltip.offsetHeight - 8;
   tooltip.style.left = Math.max(6, Math.min(innerWidth - tooltip.offsetWidth - 6, x)) + 'px';
-  tooltip.style.top = (y < 6 ? rect.bottom + 8 : y) + 'px';
+  tooltip.style.top =
+    Math.max(6, Math.min(innerHeight - tooltip.offsetHeight - 6, y < 6 ? rect.bottom + 8 : y)) + 'px';
   changed.observe(target, { attributes: true, attributeFilter: ['data-tip'] });
 }
+export function showControlTip(element: HTMLElement) {
+  hide();
+  target = element;
+  paint();
+}
+document.addEventListener('pointerdown', (e) => {
+  if (target && e.target instanceof Node && !target.contains(e.target)) hide();
+});
 function requestTip(event: PointerEvent | FocusEvent) {
   const next = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tip]') : null;
   if (target === next) return;

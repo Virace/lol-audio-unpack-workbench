@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { t, useLanguage } from '../shared/i18n';
 import { operations } from '../shared/operations';
 import { has } from '../shared/runtime';
+import { Locked } from '../shared/Locked';
 import { settings } from '../settings/preferences';
 import { rosterName } from '../shared/roster';
 import type { SearchEntry } from '../shared/hero-search';
@@ -266,6 +267,9 @@ function SkinPicker({
             resetRows();
           }}
         />
+        {!has('setup') && !music && !sharing && (
+          <Locked label={t('仅原皮和独立音频', 'Base & unique audio only')} />
+        )}
         {sharing && (
           <div className="line wrap">
             {classic && (
@@ -376,6 +380,9 @@ function SkinPicker({
                       'Click a name to browse, or check several skins to compare.',
                     )}
           </small>
+        )}
+        {!has('setup') && !multiple && (
+          <Locked className="btn btn-sec" label={t('多选皮肤', 'Select multiple skins')} />
         )}
         {multiple && (
           <button className="btn btn-primary" id="skin-apply" disabled={!picks.size} onClick={() => commit(picks)}>

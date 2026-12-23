@@ -61,7 +61,7 @@ uv run --locked lau-web
 aube run site release/lol-audio-unpack-workbench-1.1.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json
 ~~~
 
-终端打印 `release/site-<摘要>/`。用本机静态服务从该目录根路径打开，或运行 `wrangler dev --local --assets <该目录>`。核对 Server 与 Web 版本、同源框架、目录选择与撤权、真实检索、试听出声、单件和 ZIP 下载。站点清单 `versions.json` 保存两仓版本、来源提交、附件摘要、API、资源修订及文件列表。工作台接入文档不随站点发布。
+终端打印 `release/site-<摘要>/`。用本机静态服务从该目录根路径打开，或运行 `wrangler dev --local --assets <该目录>`。核对 Server 与 Web 版本、同源框架、目录选择与撤权、真实检索、试听出声、单件和 ZIP 下载。站点清单 `versions.json` 保存两仓版本、来源提交、附件摘要、API、资源修订及文件列表。构建目录中的 `dependencies.json` 来自同版后端发行清单，供关于弹窗列出依赖。完整声明见同一目录的 `backend/dist/NOTICE.txt` 和 `workbench/licenses/THIRD-PARTY.txt`。工作台接入文档不随站点发布。
 
 ### 发布、验证和回退
 

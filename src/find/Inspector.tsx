@@ -4,6 +4,7 @@ import { subjectName } from '../shared/labels';
 import { subjectText } from '../shared/game-names';
 import { trackContext, trackName } from '../shared/track-labels';
 import { Icon } from '../shared/Icon';
+import { Locked } from '../shared/Locked';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
@@ -125,6 +126,9 @@ function Details({ row, mixed }: { row: Row; mixed: boolean }) {
           {t.source}
         </Field>
         {has('ownership') && t.scope.champion && !t.scope.library && !t.lobby && <Ownership track={t} />}
+        {!has('setup') && !has('ownership') && t.scope.champion && !t.scope.library && !t.lobby && (
+          <Locked label={tr('核对皮肤归属', 'Check skin ownership')} />
+        )}
       </details>
       {!!t.events?.length && (
         <details>

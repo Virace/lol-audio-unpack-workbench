@@ -7,6 +7,7 @@ import { errorWithId } from '../shared/http';
 import { permissionError, permissionMessage, type Pending } from '../shared/permission';
 import { formats, samples } from './formats';
 import { DeliveryFields, deliveryPreferences } from './DeliveryFields';
+import { Locked } from '../shared/Locked';
 import { DownloadOptions, downloadOptions } from './DownloadOptions';
 import { ExportNames, exportSource, useExportNames } from './ExportNames';
 import { DownloadPaths, ExportPaths } from './ExportPaths';
@@ -170,6 +171,13 @@ function DirectExport({
         />
       )}
       {preview && <ExportPaths root="" files={files} error={error} />}
+      {!pending && !has('setup') && !has('gameNames') && <Locked label={t('游戏名称语言', 'Game names')} />}
+      {!pending && !has('setup') && !limits.zip && (
+        <Locked
+          label={t('打包 ZIP', 'Download as ZIP')}
+          hint={t('当前版本不支持打包下载。', 'ZIP downloads are unavailable in this version.')}
+        />
+      )}
       {!pending && limits.zip && (
         <DownloadOptions
           options={options}
@@ -181,7 +189,7 @@ function DirectExport({
           fallback={plan?.result?.files.some((file) => file.name_fallback)}
         />
       )}
-      {(limits.zip || limits.formats.length > 1 || format !== 'wem') && (
+      {(!has('setup') || limits.zip || limits.formats.length > 1 || format !== 'wem') && (
         <DeliveryFields
           values={preferences}
           onChange={setPreferences}
@@ -228,6 +236,9 @@ function DirectExport({
           </button>
         ) : (
           <>
+            {!has('setup') && !limits.targets.includes('directory') && (
+              <Locked className="btn btn-sec" label={t('保存到目录', 'Save to folder')} />
+            )}
             {limits.targets.includes('directory') && (
               <button
                 className="btn btn-primary"

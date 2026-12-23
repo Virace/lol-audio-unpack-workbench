@@ -2,7 +2,8 @@ import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { Icon } from '../shared/Icon';
 import { formatNumber, t, useLanguage } from '../shared/i18n';
-import { capabilities } from '../shared/runtime';
+import { capabilities, has } from '../shared/runtime';
+import { Locked } from '../shared/Locked';
 
 type Props = {
   warning: () => string;
@@ -52,6 +53,7 @@ function SelectionBar({
   return (
     <>
       {notice && createPortal(notice, document.getElementById('warning')!)}
+      {!multiple && !has('setup') && !review && <Locked label={t('全选结果', 'Select all')} />}
       {multiple && (
         <label className="line" hidden={review}>
           <input
@@ -79,6 +81,9 @@ function SelectionBar({
         {!review && busy && <span id="media-loading" aria-label={t('正在关联事件', 'Linking events')} />}
       </span>
       <div className="selection-tools">
+        {!multiple && !has('setup') && (
+          <Locked className="btn btn-ghost btn-xs" label={t('仅看已选', 'Selected')} />
+        )}
         {multiple && (
           <>
             <button

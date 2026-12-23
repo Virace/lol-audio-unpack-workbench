@@ -1,4 +1,5 @@
 import { capabilities, has } from '../shared/runtime';
+import { Locked } from '../shared/Locked';
 import { operations } from '../shared/operations';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { clearLibraryPortraits } from '../shared/common';
@@ -167,7 +168,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
   const pages = [
     ['general', t('工作台', 'Workbench')],
     ['player', t('播放器', 'Player')],
-    ['delivery', boot ? t('存储与导出', 'Storage & export') : t('导出', 'Export')],
+    ['delivery', t('存储与导出', 'Storage & export')],
   ] as const;
   const themes = { clean: t('清爽', 'Clean'), hextech: t('海克斯', 'Hextech') };
   const nameModes = { ui: t('跟随界面', 'Interface'), audio: t('跟随配音', 'Game audio') };
@@ -276,7 +277,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
       <nav aria-label={t('设置分类', 'Settings categories')}>
         <Segments
           options={pages.filter(
-            ([key]) => key !== 'player' || capabilities.preview.device || capabilities.preview.region,
+            ([key]) => !boot || key !== 'player' || capabilities.preview.device || capabilities.preview.region,
           )}
           value={page}
           attribute="page"
@@ -304,6 +305,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             {toggle('adaptive_color', 'adaptive-color', t('跟随英雄和地图配色', 'Use champion and map colors'))}
           </>
         )}
+        {!boot && !has('library') && <Locked label={t('启动时加载媒体库', 'Start with the library')} />}
         {boot && has('library') && (
           <Choice
             id="startup-source"
@@ -313,6 +315,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             onChange={(startup_source) => setDraft({ ...draft, startup_source })}
           />
         )}
+        {!boot && !has('gameNames') && <Locked label={t('游戏资料显示', 'Game names')} />}
         {has('gameNames') && (
           <>
             <Choice
@@ -328,6 +331,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
           </>
         )}
         {toggle('recent', 'show-recent', t('显示最近访问的 4 个对象', 'Show the four most recent entries'))}
+        {!boot && !has('skinArt') && <Locked label={t('显示皮肤预览栏', 'Show skin preview strip')} />}
         {has('skinArt') && (
           <>
             {toggle('skin_preview', 'skin-preview', t('显示皮肤预览栏', 'Show skin preview strip'))}
@@ -358,6 +362,12 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             'open-browser',
             t('下次启动时自动打开浏览器', 'Open the browser automatically on startup'),
           )}
+        {!boot && (
+          <>
+            <Locked label={t('启动时自动打开浏览器', 'Open the browser automatically on startup')} />
+            {!has('diagnostics') && <Locked label={t('日志等级与日志目录', 'Log level and folder')} />}
+          </>
+        )}
         {logs && (
           <div className="log-options">
             <Choice
@@ -391,12 +401,23 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
       </section>
       <section id="pref-player" hidden={page !== 'player'}>
         {page === 'player' && capabilities.preview.device && <OutputDevices />}
+        {!boot && !capabilities.preview.device && <Locked label={t('音频输出设备', 'Audio output device')} />}
+        {!boot && !capabilities.preview.region && (
+          <Locked label={t('显示 A/B 区间循环', 'Show A/B looping controls')} />
+        )}
         {capabilities.preview.region &&
           capabilities.preview.seek &&
           toggle('region', 'enable-region', t('显示 A/B 区间循环', 'Show A/B looping controls'))}
       </section>
       <section id="pref-delivery" hidden={page !== 'delivery'}>
         {boot && <OutputField boot={boot} value={root} onChange={setRoot} output={output} />}
+        {!boot && (
+          <>
+            <Locked label={t('存储目录与数据迁移', 'Storage folder and migration')} />
+            {!has('library') && <Locked label={t('打开已有媒体库', 'Open an existing library')} />}
+            {!has('autoSave') && <Locked label={t('自动保存到媒体库', 'Save originals to the library')} />}
+          </>
+        )}
         {boot && has('library') && (
           <button className="btn btn-sec btn-xs" id="switch-library" onClick={() => openLibrary(ctx)}>
             {t('打开已有媒体库…', 'Open existing library…')}
@@ -426,6 +447,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             </small>
           </div>
         )}
+        {!boot && !has('gameNames') && <Locked label={t('默认导出名称', 'Default export names')} />}
         {has('gameNames') && (
           <Choice
             id="export-names"
@@ -448,6 +470,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             'open-after-export',
             t('导出完成后打开所在文件夹', 'Open the containing folder after export'),
           )}
+        {!boot && <Locked label={t('导出后打开所在文件夹', 'Open the containing folder after export')} />}
         {boot ? (
           <div className="config-location">
             {t('配置与收藏', 'Settings and favorites')}

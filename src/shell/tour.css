@@ -1,0 +1,22 @@
+#tour {
+  position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+  margin:0; padding:0; border:0; overflow:hidden; background:none; color:var(--text);
+  transform:none; font: 13px/1.6 var(--font);
+}
+#tour::backdrop { background:transparent; }
+.tour-highlight {
+  position:absolute; border-radius:var(--picker-radius); outline:2px solid var(--primary);
+  box-shadow:0 0 0 100vmax #010916a8; pointer-events:none;
+}
+#tour section {
+  position:absolute; width:min(336px,100vw - 16px); padding:17px 18px; max-height:calc(100dvh - 16px);
+  overflow:auto; border:1px solid var(--border-strong); border-radius:var(--picker-radius);
+  background:var(--surface); box-shadow:var(--shadow);
+}
+#tour .line { justify-content:space-between; align-items:baseline; gap:10px; }
+#tour-title { font-size:15px; }
+#tour small { font-variant-numeric:tabular-nums; color:var(--primary); white-space:nowrap; }
+#tour p { margin:8px 0 16px; color:var(--text-2); user-select:text; }
+#tour footer { display:flex; align-items:center; justify-content:flex-end; gap:7px; flex-wrap:wrap; }
+#tour button { min-height:30px; }
+#tour .btn-ghost { margin-right:auto; padding-inline:4px; }

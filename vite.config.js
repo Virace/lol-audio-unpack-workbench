@@ -1,10 +1,16 @@
 import { defineConfig } from 'vite';
+import { productionPackages } from './tools/dependencies.mjs';
 import project from './package.json' with { type: 'json' };
 
 process.env.VITE_WEB_VERSION = project.version;
 
 export default defineConfig({
   base: './',
+  define: {
+    __LAU_PACKAGES__: JSON.stringify(
+      productionPackages().map(({ name, version, license }) => [name, version, license]),
+    ),
+  },
   build: {
     outDir: 'dist',
     // 本机服务只提供 dist 顶层的页面、脚本、样式和 SVG。

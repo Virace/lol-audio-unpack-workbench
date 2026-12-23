@@ -1,0 +1,32 @@
+
+.locked-control, .locked-icon { display: inline-flex; align-items:center; gap:5px; }
+.cat-tabs .locked-control { justify-content:center; }
+.web-player .player-controls .locked-control { display:flex; }
+.web-player .transport .locked-control { justify-content:center; }
+.source-view .door-title [data-icon=lock] { margin-left:5px; vertical-align:baseline; }
+.source-view .portal > .entry-option.locked-control { margin-top:16px; }
+.source-view .locked-control[aria-disabled=true] { color:var(--muted); }
+.source-view .locked-icon [data-icon=lock] { background:var(--field); }
+.source-view button.cta.locked-control[aria-disabled=true] { background:var(--field); color:var(--muted); border:1px solid var(--line); }
+.locked-icon { position:relative; justify-content:center; flex:none; }
+.locked-icon [data-icon=lock] { position:absolute; bottom:-4px; right:-5px; background:var(--bg-inspect); border-radius:4px; color:var(--text-2); }
+#track-menu .locked-icon [data-icon=lock] { background:var(--surface); }
+.sound-row .locked-icon [data-icon=lock] { background:var(--bg-main); }
+.locked-control[aria-disabled=true],.web-player .transport .locked-control[aria-disabled=true],#track-menu .locked-control[aria-disabled=true] {
+  color:var(--text-2); cursor:not-allowed; opacity:1; font-weight:400;
+}
+.locked-control[aria-disabled=true]:is(:hover,:focus-visible) { background:var(--hover); }
+.locked-control .ui-icon { flex:none; }
+.preferences section .locked-control { padding:6px 0; text-align:left; font-size:13px; }
+.preferences section .locked-control:not(.btn) { display:flex; width:100%; justify-content:space-between; }
+#control-tip[data-locked] { max-width:min(235px,90vw); padding:8px 11px; }
+#track-menu .locked-control { gap:10px; }
+.web-player .transport:has(:nth-child(6)) { gap:2px; }
+@container (max-width: 245px) {
+  .web-player .transport > button:not([data-ui=play]) { width:24px; }
+}
+@container listening (max-width:215px) {
+  .web-player .player-controls { flex-wrap:wrap; }
+  .web-player .player-controls :is([data-ui=speed], .locked-control) { justify-content:center; flex-basis:100%; }
+  .web-player .vol-slider { flex:1; }
+}

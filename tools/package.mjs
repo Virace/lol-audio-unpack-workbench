@@ -1,7 +1,8 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { aube, productionPackages } from './dependencies.mjs';
 import { hash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { relative, resolve, sep } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { zip } from './zip.mjs';
 
 process.chdir(resolve(import.meta.dirname, '..'));
@@ -81,45 +82,6 @@ function addContract(files, path = contract) {
   }
 }
 
-// 构建和读取锁文件都复用启动脚本的 aube。
-function aube(args, stdio) {
-  const cli = process.env.npm_execpath;
-  if (!cli || !process.env.npm_config_user_agent?.startsWith('aube/'))
-    throw new Error('请运行 aube run package 或 aube run package:dist');
-  return execFileSync(cli, args, {
-    encoding: 'utf8',
-    windowsHide: true,
-    stdio,
-  });
-}
-
-function productionPackages() {
-  // 从完整锁定树的生产入口遍历。--prod 会漏掉同时列在 devDependencies 的可选 peer。
-  const tree = aube(['list', '--lockfile-only', '--json', '--depth', 'Infinity']);
-  // 通过完整节点解析重复引用，按安装路径区分不同 peer 组合。
-  const expanded = new Map();
-  const [root] = JSON.parse(tree, (_, node) => {
-    if (node?.path && !node.deduped) expanded.set(node.path, node);
-    return node;
-  });
-  const packages = new Map();
-  function visit(node) {
-    for (const dep of Object.values({ ...node.dependencies, ...node.optionalDependencies })) {
-      const full = expanded.get(dep.path);
-      if (!full) throw new Error('依赖树不完整 ' + dep.from);
-      const dir = relative(process.cwd(), dep.path).split(sep).join('/');
-      if (packages.has(dir)) continue;
-      if (!dir.startsWith('node_modules/.aube/') || realpathSync(dir) !== resolve(dir))
-        throw new Error('无效的依赖目录 ' + dir);
-      packages.set(dir, full);
-      visit(full);
-    }
-  }
-  visit(root);
-  if (!packages.size) throw new Error('没有找到锁定的工作台依赖');
-  return [...packages].sort(([, a], [, b]) => compare(a.from, b.from) || compare(a.version, b.version));
-}
-
 function addLicenses(files) {
   files.set(license, read('LICENSE'));
   const notices = [
@@ -129,12 +91,9 @@ function addLicenses(files) {
     'npm package | version | license | files relative to licenses/',
   ];
   const packages = productionPackages();
-  for (const [dir, { from: name, version }] of packages) {
+  for (const { dir, name, version, license: licenseName } of packages) {
     const entries = children(dir);
-    const pkg = JSON.parse(read(dir + '/package.json'));
-    if (pkg.name !== name || pkg.version !== version)
-      throw new Error('请运行 aube install --frozen-lockfile 更新依赖 ' + name);
-    const multiple = packages.some(([, dep]) => dep.from === name && dep.version !== version);
+    const multiple = packages.some((dep) => dep.name === name && dep.version !== version);
     const folder = multiple ? name + '@' + version : name;
     checkPath(folder);
     const licenses = [];
@@ -145,10 +104,10 @@ function addLicenses(files) {
       files.set('licenses/' + target, read(dir + '/' + file));
     }
     // client-only 的默认浏览器入口为空，npm 包只附带 MIT 声明，没有单独的许可文件。
-    if (name === 'client-only' && pkg.version === '0.0.1' && !lstatSync(dir + '/index.js').size)
+    if (name === 'client-only' && version === '0.0.1' && !lstatSync(dir + '/index.js').size)
       licenses.push('empty browser entry');
     if (!licenses.length) throw new Error('依赖缺少许可文件 ' + name);
-    notices.push([name, pkg.version, pkg.license, licenses.join(', ')].join(' | '));
+    notices.push([name, version, licenseName, licenses.join(', ')].join(' | '));
   }
   files.set('licenses/THIRD-PARTY.txt', Buffer.from(notices.join('\n') + '\n'));
 }

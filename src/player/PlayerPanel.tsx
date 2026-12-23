@@ -9,6 +9,7 @@ import type { Region } from './preview-stream';
 import type { PreviewState } from '../../contract/v1/playback';
 import { capabilities, has } from '../shared/runtime';
 import { BookmarkButton } from '../find/Bookmarks';
+import { LockedFavorite, Locked } from '../shared/Locked';
 
 export const modes = [
   { id: 'once', zh: '单次播放', en: 'Play once' },
@@ -168,6 +169,7 @@ const Transport = memo(function Transport({ favorite, loading, playing, mode, ac
   return (
     <div className="transport">
       {has('bookmarks') && <BookmarkButton track={track} />}
+      {!has('setup') && !has('favorites') && <LockedFavorite />}
       {has('favorites') && (
         <PlayerButton
           name="favorite"
@@ -214,6 +216,7 @@ const Volume = memo(function Volume({ speed, volume, muted, actions }: VolumePro
   const percent = silent ? 0 : Math.round(volume * 100);
   return (
     <div className="player-controls">
+      {!has('setup') && !capabilities.preview.rate && <Locked label={t('播放速度', 'Playback speed')} />}
       {capabilities.preview.rate && (
         <div data-ui="speed" role="group" aria-label={t('播放速度', 'Playback speed')}>
           <Segments

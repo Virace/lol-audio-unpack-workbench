@@ -36,7 +36,7 @@ export function BookmarkButton({ track, event, title }: Target) {
     <button
       type="button"
       className={title === undefined ? undefined : 'quick-favorite'}
-      data-ui={title === undefined ? 'favorite' : undefined}
+      data-ui={title === undefined ? 'bookmark' : undefined}
       disabled={!item}
       aria-pressed={active}
       aria-label={title ? label + ' · ' + title : label}
@@ -46,7 +46,7 @@ export function BookmarkButton({ track, event, title }: Target) {
         if (item) changeBookmark(item, !active);
       }}
     >
-      <Icon name="heart" size={title === undefined ? 19 : 16} filled={active} />
+      <Icon name="bookmark" size={title === undefined ? 19 : 16} filled={active} />
     </button>
   );
 }
@@ -68,7 +68,7 @@ function Bookmarks({ source, locate }: Props) {
         )}
       </p>
       {!items.length && (
-        <p>{t('点击声音旁的心形按钮即可收藏位置。', 'Use the heart beside a sound to bookmark its location.')}</p>
+        <p>{t('点击声音旁的书签按钮即可收藏位置。', 'Use the bookmark beside a sound to save its location.')}</p>
       )}
       {items.map((item) => {
         const entry = source?.entries.find((row) => row.id === item.target);
@@ -112,7 +112,7 @@ function Bookmarks({ source, locate }: Props) {
               aria-label={t('移除 ', 'Remove ') + description}
               onClick={() => changeBookmark(item, false)}
             >
-              <Icon name="heart" filled />
+              <Icon name="bookmark" filled />
             </button>
           </div>
         );
@@ -125,11 +125,12 @@ export function BookmarkListButton(props: Props) {
   return (
     <button
       className="toolbar-icon"
+      id="bookmarks"
       aria-label={heading()}
       data-tip={heading()}
       onClick={() => showDialog(heading, <Bookmarks {...props} />)}
     >
-      <Icon name="heart" size={17} />
+      <Icon name="bookmark" size={17} />
     </button>
   );
 }

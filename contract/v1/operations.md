@@ -10,7 +10,7 @@
 
 1. 本机只监听 `127.0.0.1`。浏览器从服务给出的地址打开首页，向同源 `/api/{name}` 发 POST。`Host` 为该地址的主机和端口，`Origin` 为 `http://` 加该地址。使用 `Content-Type: application/json`、`X-Workbench: 1`、`X-LAU-Language: zh` 或 `en`。语言省略时用中文，音频语言单独由 `locale` 指定。正文为 UTF-8 JSON 对象，`Content-Length` 范围为 1 字节到 16 MiB（含）。
 2. 先只读调用 `describe({})` 和 `resources({revision})`。前者返回 `Description`，后者的 `revision` 必须来自前者的 `resources.revision`，成功得到 `Resources`。两项均为公共能力，允许迁移期间读取。请求多传键会得到 `invalid_workbench_request`。`resource_revision_changed` 时重新握手再取资源，不能传任意文件名。新增的这两个入口与原 47 个 POST 分开计数。
-3. 核对版本与 `capabilities`。表内的英文能力名通常属于 `features`，`sources`、`targets`、`preview`、`delivery` 等另标。没有宣告的能力不显示操作、不发后台请求。已宣告的能力缺少必要方法或依赖时，启动检查会报不兼容。公共能力由 `Backend` 的方法提供，本机的扩展方法把 `skin-family` 等线上的名称转成 `skinFamily` 等驼峰名。
+3. 核对版本与 `capabilities`。表内的英文能力名通常属于 `features`，`sources`、`targets`、`preview`、`delivery` 等另标。没有宣告的能力不启用操作、不发后台请求。网页版保留带锁的入口说明限制。已宣告的能力缺少必要方法或依赖时，启动检查会报不兼容。公共能力由 `Backend` 的方法提供，本机的扩展方法把 `skin-family` 等线上的名称转成 `skinFamily` 等驼峰名。
 4. 成功通常是 200。JSON 字符串、布尔值、`null`、二进制和 204 空体都有独立含义。图片的 204 在本机页面端映射为空 `Blob`。入口拒绝为 403，可无 JSON 和请求号。业务错误通常是 400，部分互斥和提交冲突是 409。读取 `X-Request-ID` 以及 JSON 的 `error`、`error_code`、`error_params`、递归 `cause` 和 `request_id`。缺少翻译或错误码时保留服务返回的说明。连接中断、非 JSON 和响应格式不符要单独处理。请求号只用于排查，不能代替提交标识。
 5. 下表中的「读」可以在相同身份有效时取消等待或重读。查询范围变化后丢弃旧响应。来源变化、授权丢失、任务已被替换时先重新确认对应身份。`warnings` 是展示文本，`warning_details` 保留原因。存在警告或单项错误时保留成功项，不能把不完整误报为零条或全部成功。
 6. 「写」「登记」「系统」操作只由明确选择、用户手势或已开启的偏好触发。中断等待不撤销已开始的写入。回包丢失时先查配置、媒体库、任务或历史，结果未知就保留未知状态，禁止自动补交、弹系统窗口或重复入库。跨请求的取消、释放和确认规则见各节。
@@ -71,7 +71,7 @@
 
 ### 游戏资料与导出名称
 
-可选能力 `gameNames` 沿用既有来源授权、请求取消、任务受理和版本凭据。只读取当前来源同一版本的可核实资料，离线仅读保存的快照。新增字段不进入媒体位置、去重、收藏或选择身份。未声明能力时隐藏新控件，不写入新偏好或导出选项。最低 API 仍为 1.0。
+可选能力 `gameNames` 沿用既有来源授权、请求取消、任务受理和版本凭据。只读取当前来源同一版本的可核实资料，离线仅读保存的快照。新增字段不进入媒体位置、去重、收藏或选择身份。未声明能力时不启用名称切换，不写入新偏好或导出选项。网页版在设置和导出对话框中保留带锁的提示。最低 API 仍为 1.0。
 
 - `open` 和 `setup` 返回的来源可含 `name_locales`，例如 `{"source":"ja_JP","zh":"zh_CN","en":"en_US"}`。其中 `source` 是来源原文语言，缺失时为 `null`。可选的 `zh/en` 指可用资料，与实际配音 `locale` 分开。原始 `metadata_locale` 可为 `default`。`name_stamp` 是可选的不透明资料修订标识，重新确认同源时用于发现资料包或名单变化，不替代 `source_stamp`，也不用作交付凭据。
 - [条目和皮肤](wire-catalog.ts)的 `localized` 以 `zh/en` 为键，对应名称和可选称号或模式。互动对象、装备、皮肤系列沿用各自结构。技能用 `details.ability_names[语言][键位]`。核对数字编号、别名、内容标识和父级等身份。缺失或冲突仅省略对应译名，保留原文或编号并提示。游戏专名不从搜索词推断。媒体库和收藏可带已保存的 `localized`、`name_locales` 与皮肤字典 `skin_localized`，旧库无需迁移。

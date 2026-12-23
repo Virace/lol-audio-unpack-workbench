@@ -4,6 +4,10 @@
 
 This is the V4 workbench for [LoL Audio Unpack](https://github.com/Virace/lol-audio-unpack). Choose a champion, map or item in the left column. Filter by ability, event or media ID in the middle, then listen, check the source and save from the right column. Choose Simplified Chinese or English and use the Clean theme in light or dark mode, or switch to Hextech.
 
+Select the record or title in the upper left to open **About** on either the source screen or the workbench. Check versions, components and licenses without losing your selection or playback. The GitHub icon opens the [LAU repository](https://github.com/Virace/lol-audio-unpack). **Download offline app** opens [Releases](https://github.com/Virace/lol-audio-unpack/releases). The offline app processes audio faster, keeps originals for offline playback and supports batch exports by champion or map.
+
+A tour highlights each area on first entry to the web workbench or after initial offline setup. Use **Next**, **Back** or the arrow keys. Select **Skip tour** or press Esc to exit. Use **Tour** to replay the guide for the current view. Hover over, focus or tap a locked control to learn why it is unavailable. On phones, the CDN form opens directly and the folder option is locked.
+
 **Web 1.1.0** remains compatible with API 1.0 and resource format 1. A compatible LAU service or same-origin host supplies game data and audio. The static ZIP alone cannot read a game installation.
 
 The [online workbench](https://lauw.oogoo.top/) uses the [LAU Web](https://github.com/Virace/lol-audio-unpack-web) WASM backend. Once the preview opens, select your installation in a browser that supports directory access. Game files stay on your device. The site updates independently of the bundled desktop UI. See [website delivery](RELEASING.md#handoff-in-english).
@@ -25,13 +29,13 @@ Open the skin picker to browse skins that share audio or select several at once.
 
 [Game names](contract/v1/README.md#english-quick-start) come from the current client or a saved library snapshot. A notice explains when the original names must be used. The preference resumes when the requested data is available. Older providers retain their existing behavior. In **Paste IDs**, use aliases or numeric IDs. Use `hero:11` or `map:11` to resolve an ambiguous number.
 
-**To use the local application**, download the `full` archive for your system from [LAU releases](https://github.com/Virace/lol-audio-unpack/releases). Extract the complete archive and run `lau-web`. Each full bundle uses its own embedded page, which may differ from this version. Check the [installation requirements](RELEASING.md#handoff-in-english) before using a standalone workbench. Access to game files is read-only. You can also open an existing V4 library without a game installation.
+**To use the offline app**, download the `full` archive for your system from [LAU releases](https://github.com/Virace/lol-audio-unpack/releases). Extract the complete archive and run `lau-web`. Each full bundle uses its own embedded page, which may differ from this version. Check the [installation requirements](RELEASING.md#handoff-in-english) before using a standalone workbench. Access to game files is read-only. You can also open an existing V4 library without a game installation.
 
 ### Browser downloads and bookmarks
 
 With a compatible [browser provider](contract/v1/README.md#english-quick-start), select sounds across champions, skins and maps in one session. Review the selection before exporting. Group by target, type or event, keep only unique sounds, or choose separate languages for game names and action labels. Grouping by event puts a copy in each linked event folder. You can name a single sound after a voice line. Multiple files or folders automatically produce a ZIP. Preview its paths before confirming and check the download in your browser.
 
-When enabled, site preferences remember the language, layout and playback settings in this browser. The heart bookmarks a location. Reopen the same game version and audio language, then use **Bookmarks** to locate it. Clearing site data removes these records. Download the files or use the local media library to keep the recordings.
+When enabled, site preferences remember the language, layout, playback settings and whether you finished or skipped the tour. Use the bookmark icon to save a sound’s location. Reopen the same game version and audio language, then use **Bookmarks** to locate it. Clearing site data removes these records. Download the files or select the heart in the offline app to keep originals in your library.
 
 ## Develop the interface
 

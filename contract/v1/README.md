@@ -1,8 +1,12 @@
 # 工作台接入指南 · API 1.0
 
-[业务接口](index.ts) · [挂载声明](browser.d.ts) · [基础示例](examples/basic.js) · [同源操作和示例](operations.md) · [试听](playback.md) · [兼容范围](compatibility.json)
+[业务接口](index.ts) · [挂载声明](browser.d.ts) · [基础示例](examples/basic.js) · [同源操作和示例](operations.md) · [试听](playback.md) · [Riot CDN 可选协议](riot-cdn.md) · [兼容范围](compatibility.json)
 
-工作台负责显示、筛选、勾选和操作反馈。接入方负责解释来源、核实原始位置、提供音频和交付文件。完整本机版直接访问 LAU 提供的首页。要在自己的页面接入另一种后端，请解压 `-contract.zip`，保留 `dist/` 与 `contract/v1/` 的相对位置。接入方无需安装 React、编译页面或提供 Python 路径。
+工作台负责显示、筛选、勾选和操作反馈。接入方负责解释来源、核实原始位置、提供音频和交付文件。离线版直接访问 LAU 提供的首页。要在自己的页面接入另一种后端，请解压 `-contract.zip`，保留 `dist/` 与 `contract/v1/` 的相对位置。接入方无需安装 React、编译页面或提供 Python 路径。
+
+## 后端接入与兼容性
+
+工作台要求 API 1.0 和资源格式 1。浏览器宿主注入 `Backend`，本机服务实现[同源 HTTP 操作](operations.md)。两种方式都通过握手声明能力。API 1.1 的 [Riot CDN 来源](riot-cdn.md)可选，未声明 `riotCdn` 时仍可使用目录来源。选取兼容版本见[选包规则](riot-cdn.md#下游选包)。
 
 ## 在宿主页面试用
 
@@ -62,15 +66,20 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ## 权限与恢复
 
+默认的两参数挂载保留后端选择器。确认后端能通过 `drop` 接收只读目录句柄时，同源宿主可调用 `mountWorkbench(container, backend, { directoryHandles: true })`。仅在安全上下文且声明 `browserPreferences`、没有本机 `setup` 时启用。点选和拖放先在页内确认，再用 `drop` 交给后端扫描。手机直接打开 CDN 表单，游戏目录入口带锁，不恢复目录或监听目录选择。
+
+“下次自动打开此目录”默认勾选。成功打开后仅将只读目录句柄和配音代码存入独立的 IndexedDB，取消勾选后成功打开会清除旧记录。启动只查询权限，允许时重新扫描并用仍可用的配音打开，需要授权时等待点击。失效时可重选或忘记。关闭站点存储或未启用此选项时仍可手动选择。句柄不会作为 `source_ref` 持久化，也不会进入偏好、位置收藏或 HTTP。
+
 - 能力说明提供方支持什么。当前授权由页面适配器管理。具体请求仍须检查目标、范围和权限是否有效。不要用授权状态代替能力声明或把句柄、私有路径发往 HTTP。只通过明确的操作发起选择、读取、写入或连接，不能在启动、轮询、重连或重试握手时弹窗。
 - 点击时，`chooseSource({kind:'pick'}, ctx)` 应立即发起[只读目录选择](https://developer.mozilla.org/en-US/docs/Web/API/Window/showDirectoryPicker)，例如 `showDirectoryPicker({mode:'read'})`，不要先等待一次后端调用。拖放由工作台在 drop 的同一轮事件里调用 [getAsFileSystemHandle](https://developer.mozilla.org/en-US/docs/Web/API/DataTransferItem/getAsFileSystemHandle)，传入 `{kind:'drop', handle}`。适配器再等待 handle，拒绝空值、文件和无效目录。已获允许只需复核，不重复请求。
+- 点选、拖入和恢复同一目录应返回相同的配音列表。处理来自同源子窗口的句柄时，缺少可选资料目录不影响基础包和配音包的识别。用户取消返回 `cancelled`，无权限、目录无效和实际读取失败分别报告。
 - 需要后续手势时返回 `{status:'needs_action', action:'read', request_ref}` 或写入的 `action:'write'`。为原请求保留短期引用，绑定原来源、范围、交付目标和取消信号。用户点击后 `continueAction` 同步发起所需的[权限请求](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemHandle/requestPermission)。验证后只继续原操作一次。取消、切源、关闭、过期或撤销时丢弃引用和迟到结果。不能把旧授权套在新文件上。未实现继续时直接返回可重选的结果。
 - 游戏目录始终只读。点击“保存到目录”时才选另一个写入位置，拒绝游戏目录及其内部位置。逐次确认实际可写性，拒绝或撤销后停止未开始的写入。下载不需要目录授权。部分完成保留逐项结果，用户确认后才再次尝试。
 - 明确取消返回 `cancelled`，明确拒绝返回 `denied`，授权丢失用 `revoked`，另有 `expired`、`invalid`、`unsupported` 和 `unavailable`。不能仅凭一种浏览器异常推断用户拒绝。原因不唯一时用 `unavailable` 并允许重选。正常系统确认框的位置和文案因环境而异。
 
 ## 可选能力
 
-每项只在声明且实现后启用。`extensions` 的具名方法见[操作对照](operations.md)。例如 `profile-update` 对应 `profileUpdate`。同时提供下列组合时检查它们的依赖。
+每项只在声明且实现后启用。网页版可显示带锁的占位入口。点击锁定项仅说明原因，不调用对应方法、不申请权限或写入偏好。`extensions` 的具名方法见[操作对照](operations.md)。例如 `profile-update` 对应 `profileUpdate`。同时提供下列组合时检查它们的依赖。
 
 | 能力 | 需要同时满足 |
 | --- | --- |
@@ -82,7 +91,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 | `preview`、`parameters`、`portraits`、`cover` | 波形、跳播、区间、速度、设备、参数和图像各自按需提供。区间依赖跳播 |
 | `skinArt` | [皮肤原画](operations.md#皮肤原画)扩展依赖 `cover`。沿用原来的读取权限和方法 |
 | `gameNames` | [资料与导出名称](operations.md#游戏资料与导出名称)扩展。沿用现有操作，实际路径预览依赖 `exportPreview` |
-| `browserPreferences` | 由工作台按站点保存界面、布局与播放偏好。与本机 `profile`、`setup` 互斥 |
+| `browserPreferences` | 由工作台按站点保存界面、布局、播放偏好和教程已完成或跳过的标记。与本机 `profile`、`setup` 互斥 |
 | `bookmarks` | 由工作台保存位置线索，要求可核实的版本、语言、对象和来源。与 `favorites`、`library` 互斥 |
 | `delivery.zip` | 要求 `download`、`exportPreview` 和 `previewDelivery`。多选另需 `delivery.multiple` |
 
@@ -106,9 +115,11 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ## English quick start
 
+The workbench requires API 1.0 and resource format 1. [Riot CDN](riot-cdn.md) is optional. Advertise `riotCdn` only when the provider supports manifest inspection and opening. Without it, directory access remains available and the workbench makes no CDN requests.
+
 The optional `delivery.zip` capability requires `download`, `exportPreview` and `previewDelivery`. Preview with the same selection, language, layout and filter options as the download, omitting only `submission`. Return ordered relative paths in `files`, a suggested ZIP name in `archive` when applicable, and the number of shared positions excluded in `skipped`. A ZIP counts as one started download. Reject stale positions and cancel before initiating a download if the source changes. Use `selection: 'session'` for selections across listings and `delivery.multiple` for multiple positions.
 
-Use `browserPreferences` without `profile` or `setup` to store preferences for this site. Use `bookmarks` without `favorites` or `library` to keep location hints. Revalidate each bookmark against the newly authorized source, build, locale and position. Never persist authorization handles, paths, session references or audio in a bookmark.
+Use `browserPreferences` without `profile` or `setup` to store site preferences, including whether the user finished or dismissed the tour. Use `bookmarks` without `favorites` or `library` to keep location hints. Revalidate each bookmark against the newly authorized source, build, locale and position. Never persist authorization handles, paths, session references or audio in a bookmark.
 
 Serve the extracted contract ZIP and your host document from the same trusted origin. Keep `dist/` and `contract/v1/` together. Supply the versioned JSON exported above or your own matching `Resources`. Use the HTML example with a short audio file you have permission to use. Choose the example folder, select Example, search for `id:101`, play the result and download the original. The example maps one file to a test listing. It never contacts a local LAU service.
 
@@ -122,4 +133,4 @@ For optional [skin images](operations.md#皮肤原画), advertise both `skinArt`
 
 Start a read-only picker from the click itself. On drop, await the handle already captured by the workbench and check it is a directory. Never write to the game folder. Ask for a separate target only when the user chooses to save. Return `needs_action` with a short-lived request reference when a fresh gesture is required. Resume once from `continueAction`. Invalidate pending requests on cancellation, revocation or source changes. Do not replay writes, infer a specific denial from an ambiguous error, or report a download as a completed disk write.
 
-Advertise `gameNames` to support independent display and export names. Keep the original names and expose verified translations from the same client in `name_locales`, `localized` and `ability_names`. Offline records use their own saved text. Preferences `display_names` and `export_names` each default to `ui` and can follow `audio`. Preview and deliver with the same `name_language` (`zh`, `en` or `audio`). Omission preserves the original names. Continue using `naming_language` for action labels. Without this capability, omit the new fields and controls. See [HTTP examples](examples/http.ts).
+Advertise `gameNames` to support independent display and export names. Keep the original names and expose verified translations from the same client in `name_locales`, `localized` and `ability_names`. Offline records use their own saved text. Preferences `display_names` and `export_names` each default to `ui` and can follow `audio`. Preview and deliver with the same `name_language` (`zh`, `en` or `audio`). Omission preserves the original names. Continue using `naming_language` for action labels. Without this capability, omit the new fields. The web UI can show locked controls without invoking unsupported operations. See [HTTP examples](examples/http.ts).

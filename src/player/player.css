@@ -131,7 +131,7 @@ body:not([data-theme='hextech']) .web-player {
   width: 30px;
   height: 30px;
 }
-.web-player .transport [data-ui='favorite'][aria-pressed='true'] {
+.web-player .transport :is([data-ui='favorite'],[data-ui='bookmark'])[aria-pressed='true'] {
   color: var(--favorite);
 }
 .web-player .transport [data-ui='mode']:not([data-mode='once']) {
