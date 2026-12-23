@@ -4,7 +4,7 @@
 
 This is the V4 workbench for [LoL Audio Unpack](https://github.com/Virace/lol-audio-unpack). Choose a champion, map or item in the left column. Filter by ability, event or media ID in the middle, then listen, check the source and save from the right column. Choose Simplified Chinese or English and use the Clean theme in light or dark mode, or switch to Hextech.
 
-**The 1.0 baseline** uses Web 1.0.0, API 1.0 and resource format 1. A compatible LAU service or same-origin host supplies game data and audio. The static ZIP alone cannot read a game installation.
+**Web 1.1.0** remains compatible with API 1.0 and resource format 1. A compatible LAU service or same-origin host supplies game data and audio. The static ZIP alone cannot read a game installation.
 
 Find sounds and Batch share one champion and map list for the current game. Library lists saved entries. Switch to **Library** in the top bar to see a wave of sound around the record. Switch back to **Game** and the ring flips over. With reduced motion enabled, the top bar highlights the active source without playing the animation.
 

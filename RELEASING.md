@@ -16,18 +16,18 @@ aube run package
 
 `aube run package` 会重新构建 `dist/`，再运行 [打包器](tools/package.mjs)。使用 `aube run watch` 时，等本轮构建完成后也可以在另一终端直接运行 `aube run package:dist`，复用当前 `dist/`。保留旧版本以备回退时，将同一版本的三个文件一起留存。再次构建相同版本会更新本地同名文件。
 
-以 Web 1.0.0 为例，三个文件都在 `release/` 下。
+以 Web 1.1.0 为例，三个文件都在 `release/` 下。
 
 | 文件 | 用途 |
 | --- | --- |
-| `lol-audio-unpack-workbench-1.0.0-static.zip` | 供 LAU 开发环境和 full 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
-| `lol-audio-unpack-workbench-1.0.0-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
-| `lol-audio-unpack-workbench-1.0.0-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
+| `lol-audio-unpack-workbench-1.1.0-static.zip` | 供 LAU 开发环境和 full 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
+| `lol-audio-unpack-workbench-1.1.0-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
+| `lol-audio-unpack-workbench-1.1.0-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
 
 将同次构建的清单与静态包放在一起。先确认 [LAU 主仓](https://github.com/Virace/lol-audio-unpack)的本地源码包含 `tools/workbench.py`，并支持清单指定的 API 和资源格式。早期 V4 版本自带页面，无法直接安装独立工作台。以下命令在支持独立安装的 LAU 源码根目录执行。先停止本机服务，再将示例路径替换为实际清单路径。
 
 ```sh
-uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.0.0-manifest.json
+uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.1.0-manifest.json
 uv run --locked python -B tools/workbench.py verify
 uv run --locked lau-web
 ```
