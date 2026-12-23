@@ -1,14 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ChooseInput, SourceChoice } from '../../contract/v1';
 import type { Source } from '../shared/game-source';
-import { backend, context, fromSource, directoryHandles } from '../shared/runtime';
+import { backend, context, directoryHandles } from '../shared/runtime';
 import { permissionMessage, permissionError, type Pending } from '../shared/permission';
 import { t, useLanguage } from '../shared/i18n';
-import { localeLabel } from '../shared/game-locales';
 import { dialogSignal, toast } from '../shared/dialog';
 import { Icon } from '../shared/Icon';
 import { Locked } from '../shared/Locked';
-import { canRemember, pickDirectory, savedDirectory, type Directory, type Remembered } from './directory';
+import {
+  canRemember,
+  pickDirectory,
+  rememberDirectory,
+  savedDirectory,
+  type Directory,
+  type Remembered,
+} from './directory';
+import { AudioLocales } from './AudioLocales';
+import { openSource } from './open-source';
 import { FolderArt } from './FolderArt';
 
 type Status = { error?: string; pending?: Pending; choice?: SourceChoice; busy?: boolean; ask?: boolean };
@@ -46,15 +54,10 @@ export function FolderAccess({ initial, managed, attach }: Props) {
     if (ctx.signal.aborted) return;
     show({ busy: true });
     try {
-      const result = await backend.open({ source_ref: choice.source_ref, locale: choice.locale }, ctx);
+      const source = await openSource({ source_ref: choice.source_ref, locale: choice.locale }, ctx);
       if (ctx.signal.aborted) return;
-      if (result.source_ref !== choice.source_ref || (choice.locale && result.locale !== choice.locale))
-        throw new Error(
-          t('来源或音频语言发生变化，请重新选择。', 'The source or audio language changed. Choose again.'),
-        );
-      const source = fromSource(result);
       if (dir && canSave)
-        void savedDirectory(remember ? { handle: dir, locale: source.locale } : null).catch(() =>
+        void (remember ? rememberDirectory(source, dir, initial?.saved) : savedDirectory(null)).catch(() =>
           toast(saveWarning()),
         );
       attach(source);
@@ -118,7 +121,7 @@ export function FolderAccess({ initial, managed, attach }: Props) {
       failed(ctx, error);
     }
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     setFolder(undefined);
     if (initial?.saved) void stage(Promise.resolve(initial.saved.handle), initial.saved);
     else if (initial?.drop) {
@@ -226,20 +229,10 @@ export function FolderAccess({ initial, managed, attach }: Props) {
           </button>
         </>
       ) : choice ? (
-        <>
-          <b>{t('选择游戏音频语言', 'Choose an audio language')}</b>
-          <div className="audio-choices">
-            {choice.locales!.map((locale) => (
-              <button
-                className="entry-option"
-                key={locale}
-                onClick={() => void open({ ...choice, locale }, folder, begin(true))}
-              >
-                {localeLabel(locale)}
-              </button>
-            ))}
-          </div>
-        </>
+        <AudioLocales
+          locales={choice.locales!}
+          onChange={(locale) => void open({ ...choice, locale }, folder, begin(true))}
+        />
       ) : !folder && !canPick ? (
         <Locked className="cta" label={t('选择游戏目录', 'Choose game folder')} hint={pickHint} />
       ) : (

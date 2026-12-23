@@ -198,7 +198,7 @@ function Header({
                   )}
             </p>
             <button className="btn btn-primary" id="choose" onClick={choose}>
-              {t('设置客户端', 'Set up client')}
+              {capabilities.riotCdn ? t('选择游戏来源', 'Choose game source') : t('设置客户端', 'Set up client')}
             </button>{' '}
             <button className="btn btn-sec" id="open-library" hidden={!has('library')} onClick={openLibrary}>
               {t('打开已有媒体库', 'Open existing library')}

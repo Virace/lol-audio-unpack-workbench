@@ -8,6 +8,8 @@
 
 工作台要求 API 1.0 和资源格式 1。浏览器宿主注入 `Backend`，本机服务实现[同源 HTTP 操作](operations.md)。两种方式都通过握手声明能力。API 1.1 的 [Riot CDN 来源](riot-cdn.md)可选，未声明 `riotCdn` 时仍可使用目录来源。选取兼容版本见[选包规则](riot-cdn.md#下游选包)。
 
+配音切换复用当前目录或清单提供的语言列表。使用 `source_ref` 的提供方应允许对当前引用使用所选 `locale` 再次 `open`，返回一致的引用及配音。切换失败时保留原会话。初次配置本机 CDN 存储沿用 [setup](operations.md)，清单历史仅在工作台侧记录 ID。
+
 ## 在宿主页面试用
 
 将下面的页面放在解压目录顶层，用同源的本地 HTTP 或 HTTPS 静态服务打开。页面和工作台必须来自同一可信来源，允许同源模块、样式、框架和本地音频。不要直接双击文件。此处的 iframe 用于隔离每次挂载的状态，宿主和工作台可以相互访问。请只加载已核对的页面与适配器。本机 LAU 服务只提供自己的界面和业务接口，不能作为这个示例的通用文件服务器。
@@ -68,7 +70,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 默认的两参数挂载保留后端选择器。确认后端能通过 `drop` 接收只读目录句柄时，同源宿主可调用 `mountWorkbench(container, backend, { directoryHandles: true })`。仅在安全上下文且声明 `browserPreferences`、没有本机 `setup` 时启用。点选和拖放先在页内确认，再用 `drop` 交给后端扫描。手机直接打开 CDN 表单，游戏目录入口带锁，不恢复目录或监听目录选择。
 
-“下次自动打开此目录”默认勾选。成功打开后仅将只读目录句柄和配音代码存入独立的 IndexedDB，取消勾选后成功打开会清除旧记录。启动只查询权限，允许时重新扫描并用仍可用的配音打开，需要授权时等待点击。失效时可重选或忘记。关闭站点存储或未启用此选项时仍可手动选择。句柄不会作为 `source_ref` 持久化，也不会进入偏好、位置收藏或 HTTP。
+“下次自动打开此目录”默认勾选。成功打开后将只读目录句柄、配音代码和用于区分不同保存记录的修订标识存入独立的 IndexedDB，取消勾选后成功打开会清除旧记录。启动只查询权限，允许时重新扫描并用仍可用的配音打开，需要授权时等待点击。失效时可重选或忘记。关闭站点存储或未启用此选项时仍可手动选择。只有保存记录的修订标识仍匹配时，工作台才更新配音。句柄不会作为 `source_ref` 持久化，也不会进入偏好或 HTTP。
 
 - 能力说明提供方支持什么。当前授权由页面适配器管理。具体请求仍须检查目标、范围和权限是否有效。不要用授权状态代替能力声明或把句柄、私有路径发往 HTTP。只通过明确的操作发起选择、读取、写入或连接，不能在启动、轮询、重连或重试握手时弹窗。
 - 点击时，`chooseSource({kind:'pick'}, ctx)` 应立即发起[只读目录选择](https://developer.mozilla.org/en-US/docs/Web/API/Window/showDirectoryPicker)，例如 `showDirectoryPicker({mode:'read'})`，不要先等待一次后端调用。拖放由工作台在 drop 的同一轮事件里调用 [getAsFileSystemHandle](https://developer.mozilla.org/en-US/docs/Web/API/DataTransferItem/getAsFileSystemHandle)，传入 `{kind:'drop', handle}`。适配器再等待 handle，拒绝空值、文件和无效目录。已获允许只需复核，不重复请求。

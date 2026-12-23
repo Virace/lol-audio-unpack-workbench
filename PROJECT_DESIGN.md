@@ -26,7 +26,7 @@
 
 ## 来源、检索与播放
 
-[网页来源页](src/source/SourcePage.tsx)复用主题、语言和全局控件。首次打开和[页内换源](src/shell/source-access.tsx)共用目录授权和清单表单。目录记忆仅由显式启用的同源宿主管理。清单检测结果和已打开来源按会话隔离，能力和传输见 [Riot CDN 接入约定](contract/v1/riot-cdn.md)。
+[网页来源页](src/source/SourcePage.tsx)复用主题、语言和全局控件。首次打开和[页内换源](src/shell/source-access.tsx)共用目录授权和清单表单。离线版的[客户端选择器](src/settings/setup.tsx)沿用客户端探测和首次存储配置，首次选择清单也可配置本机存储。两端复用[横排配音选项](src/source/AudioLocales.tsx)。[当前来源](src/source/CurrentSource.tsx)在切换前核对引用与配音，成功后更新选择和播放。目录记忆仅由显式启用的同源宿主管理。[清单历史](src/source/ManifestHistory.tsx)按站点保存成功打开的 ID，检测结果和来源引用限当前挂载使用。能力和传输见 [Riot CDN 接入约定](contract/v1/riot-cdn.md)。
 
 [来源切换](src/shell/source-transition.tsx)按目标选择动效。手动切入媒体库并成功列出目录后播放「声波跃迁」，从媒体库回到游戏目录时播放「星环翻面」。[星轨唱片](src/shell/source-orbit.ts)按需加载，复用当前主题的 Logo 图层。声波由动画生成，不读取试听数据。柔焦遮罩不拦截点击，来源图标和名称显示在唱片下方。再次切换、进入批量页或隐藏页面时取消动效。系统要求减少动态效果时只更新页面和顶栏选中状态。
 

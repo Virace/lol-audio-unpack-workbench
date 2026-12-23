@@ -6,6 +6,8 @@
 
 [`Operations<Binary>`](./operations.ts) 的键就是下面各行的 POST 名。`input` 对应请求对象，`output` 对应解码后的成功值。二进制默认为 `Uint8Array`，页面可改用 `Blob`。`?` 允许省略，`null` 只用于类型明确允许的位置。空对象传 `{}`，字段名和枚举区分大小写，无值时不要用空字符串代替未知编号或 `null`。下面补充随分支变化的必填条件。对新增的返回字段可以忽略，不能依赖服务忽略未知输入，更不能把整个返回对象当成下一次写请求。
 
+本页的 JSON 限制适用于既有操作。[CDN 检测与打开](riot-cdn.md#两个提供方的分工)随 `riotCdn` 单独启用，仅 `inspect-manifest` 的文件分支使用 multipart。目录来源仍使用 `client`，CDN 来源用 `source_ref + source_stamp + locale`，两者不得混传。
+
 ## 调用与失败
 
 1. 本机只监听 `127.0.0.1`。浏览器从服务给出的地址打开首页，向同源 `/api/{name}` 发 POST。`Host` 为该地址的主机和端口，`Origin` 为 `http://` 加该地址。使用 `Content-Type: application/json`、`X-Workbench: 1`、`X-LAU-Language: zh` 或 `en`。语言省略时用中文，音频语言单独由 `locale` 指定。正文为 UTF-8 JSON 对象，`Content-Length` 范围为 1 字节到 16 MiB（含）。
@@ -42,7 +44,9 @@
 
 **切换与迁移。** `setup.action=client` 传 `path` 与可选 `locale`。首次 `onboard` 还须给 `root`。`library` 给已有库的 `root`，只切换引用。`output` 给新 `root`，可用空字符串选择默认，必要时迁移媒体库，已交付文件仍留在原处。旧调用省略 `action` 时由已存客户端决定是首次设置还是切换。主任务、独立另存或试听保存未完成时切换会被拒绝。迁移运行或已暂停时停止常规目录、配置、库、试听和任务请求，仍能握手、查询迁移与诊断、释放凭据。只有待恢复的迁移才以 `setup({})` 继续。进度 `done/total` 按文件计，初始均可为 0。`message_code` 标识阶段，`message` 为当前语言说明。
 
-**偏好和收藏。** `Preferences` 枚举全部可写键。未写入的值由页面使用默认值，主题和颜色模式会从旧配置转换。开关必须为布尔值。`volume` 为 0 至 1，`speed` 为 0.5、0.75、1 或 1.5 倍，`left/right` 为正有限宽度（CSS 像素）或 `null`，`device` 是设备标识。`ui_language` 与声音语言互不影响。收藏的 `key/stamp/source` 是非空字符串，`scope` 保留实际客户端和音频语言，即使已有 `library` 也要保留。`id/asset_id` 是无符号 32 位编号，`bytes` 非负。`owner/context/title/object` 等只用于展示，`preferred` 记录选中的原始事件名。收藏和偏好采用白名单，未列出的字段不要提交。
+**首次使用本机清单。** 当 `init.onboarding` 为真且本次挂载尚未确认存储位置时，先打开清单，成功后调用 `setup({action:'output',root,onboarding:true,previous_root})`。`previous_root` 沿用 `init.custom` 的原值。服务在设置锁内校验，已有客户端、原位置已变或需迁移时拒绝。成功时只保存存储位置，不设置默认客户端。保存失败不切换来源。
+
+**偏好和收藏。** `Preferences` 枚举全部可写键。未写入的值由页面使用默认值，主题和颜色模式会从旧配置转换。开关必须为布尔值。`volume` 为 0 至 1，`speed` 为 0.5、0.75、1 或 1.5 倍，`left/right` 为正有限宽度（CSS 像素）或 `null`，`device` 是设备标识。`ui_language` 与声音语言互不影响。收藏的 `key/stamp/source` 是非空字符串。目录来源的 `scope` 保留 `client` 和 `locale`，即使已有 `library` 也要保留。清单收藏提交 `source_ref + source_stamp + locale`。服务入库后返回含 `library` 和 `locale` 的离线位置、原 `origin` 和稳定的 `key`，不持久化会话引用。取消收藏用服务返回的键。`id/asset_id` 是无符号 32 位编号，`bytes` 非负。`owner/context/title/object` 等只用于展示，`preferred` 记录选中的原始事件名。收藏和偏好采用白名单，未列出的字段不要提交。
 
 **页面错误。** `kind` 默认 `error`，异步拒绝用 `promise`。`page` 可为 `find/favorites/batch`，其他情况记录为 unknown。`name` 为 1 至 32 个 ASCII 字母，否则记为 Error。只检查 `frames` 前 10 项，保留匹配 `[\w-]{1,48}\.js:\d{1,8}:\d{1,8}` 的位置，禁止放入异常正文、路径和堆栈全文。
 

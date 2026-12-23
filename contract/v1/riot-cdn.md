@@ -15,17 +15,25 @@ riotCdn: {
 }
 ```
 
-下拉项使用后端提供的顺序。ID 是 16 位大写十六进制字符串，保留前导零。ID 唯一，版本可重复。仅接收输入或文件时给空数组。声明能力却缺少 `inspectManifest` 或列表格式错误，握手失败。不要在握手期间查询远端、下载清单或申请目录权限。
+版本列表使用后端提供的顺序。ID 是 16 位大写十六进制字符串，保留前导零。ID 唯一，版本可重复。仅接收输入或文件时给空数组。声明能力却缺少 `inspectManifest` 或列表格式错误，握手失败。不要在握手期间查询远端、下载清单或申请目录权限。
 
 随包索引来自 Riot 的 [EUW1](https://sieve.services.riotcdn.net/api/v1/products/lol/version-sets/EUW1) 和 [KR](https://sieve.services.riotcdn.net/api/v1/products/lol/version-sets/KR) 公开版本集。仅保留 `platform=windows`、`riot:artifact_type_id=lol-game-client` 的 GAME 记录，以 release.id 去重，从 `riot:artifact_version_id` 去掉 `+` 后的构建说明。它是候选快照，不承诺最新或一直可用。刷新时核对 RMAN 头及游戏元数据。网页版可在产出资源时生成小索引，由后端随握手返回。版本服务可能不允许网页跨域读取。
 
 ## 请求和状态
 
-1. 用户选版本、输入 ID 或选择文件，填写可选的 Bundle 目录 URL。选择下拉项和输入时不访问网络。点「检测版本」后调用一次 `inspectManifest(input, ctx)`。输入为 `{ manifest_id, bundle_url? }` 或 `{ file: Uint8Array, bundle_url? }`，二选一。手输 ID 修剪后转大写。文件只接受非空的 `.manifest`，当前上限 64 MiB。只在用户确认检测后读入。
+1. 用户选版本、输入 ID 或选择文件，填写可选的 Bundle 目录 URL。选择列表项和输入时不访问网络。点「检测版本」后调用一次 `inspectManifest(input, ctx)`。输入为 `{ manifest_id, bundle_url? }` 或 `{ file: Uint8Array, bundle_url? }`，二选一。手输 ID 修剪后转大写。文件只接受非空的 `.manifest`，当前上限 64 MiB。只在用户确认检测后读入。
 2. 返回 `{ manifest_id, version, source_ref, locales, locale? }`。按 RMAN 头确认 ID，校验请求 ID 一致、属于 GAME，读取根目录 `content-metadata.json` 的 `version` 并去掉 `+` 后的说明。没有元数据时才允许按需读取游戏可执行文件版本。不能用文件名、RMAN 格式号或列表文案代替检测。返回可用的配音代码，至少一个，默认值必须在列表中。无需单独查询配音。
 3. 检测产生会话内候选引用，保留当前来源。确认后调用一次 `open({kind:'cdn', source_ref, locale}, ctx)`，返回既有 [Opened](index.ts)。复用检测时打开的清单、缓存和在途请求。成功才切换和记录，按 `source_ref + source_stamp + locale` 约束后续检索、试听和交付。换配音沿用同一引用重新打开。选择新来源后不得沿用旧列表和媒体凭据。
-4. 同 ID 沿用会话内已打开记录，列表或手输命中时省去检测。文件必须先识别其真实 ID。不同 ID 即使游戏版本相同也不自动覆盖，用户可选已有项或另存并切换。列表只保留当前挂载内的成功记录。后端可回收未确认或空闲引用，已失效的引用返回 `expired`，工作台移除记录并允许重新检测。关闭挂载时释放全部资源。
+4. 同 ID 沿用会话内已打开记录，列表或手输命中时省去检测。文件必须先识别其真实 ID。不同 ID 即使游戏版本相同也不自动覆盖，用户可选已有项或另存并切换。已打开的引用和版本检测结果只在当前挂载内有效。后端可回收未确认或空闲引用，已失效的引用返回 `expired`，工作台移除会话引用并允许重新检测。关闭挂载时释放全部资源。
 5. 清单缺少 LCU 资料时，`metadata_locale` 为 `null`。工作台跳过大厅加载和批量大厅选项，保留 Common 原始事件。
+
+### 最近使用的清单
+
+声明 `riotCdn` 并启用本机 `setup` 或网页 `browserPreferences` 时，工作台以当前浏览器和来源（协议、主机、端口）为界，在 `localStorage` 的 `lau.manifests.v1` 中保存成功打开过的清单 ID。按最近使用顺序去重，只保存 16 位大写十六进制 ID。只检测、取消或打开失败都不新增历史。未启用持久化或无法访问站点存储时，记忆仅在当前挂载内有效。
+
+重新打开页面后，选一条历史记录可填回 ID，用户确认检测后获取新的会话引用。自定义 Bundle 地址需重新填写。工作台不会在此记录中保存地址、文件、版本、路径、授权或 `source_ref`。忘记一条历史不会中断正在使用的来源。
+
+### 数据分片
 
 `bundle_url` 只控制数据分片目录。默认从 `https://lol.secure.dyn.riotcdn.net/channels/public/` 的 `releases/{ID}.manifest` 和 `bundles/{ID}.bundle` 读取。自定义地址须为无凭据、查询或片段的 HTTPS 目录。提供方必须独立校验受信任的来源、路径及重定向目标，不允许任意代理或内网探测。清单文件不携带访问远端的授权。即使选择了文件，检测游戏版本也可能联网读取分片。
 

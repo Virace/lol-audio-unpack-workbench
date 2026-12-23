@@ -229,6 +229,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
         </div>
         <div className="right-scroll">
           <BatchDelivery
+            source={source}
             state={state}
             range={range}
             patch={patch}

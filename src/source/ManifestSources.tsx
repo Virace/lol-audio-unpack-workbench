@@ -1,11 +1,12 @@
 import { lazy, Suspense, useState } from 'react';
-import type { ManifestChoice } from '../../contract/v1';
 import { t, useLanguage } from '../shared/i18n';
 import { Icon } from '../shared/Icon';
 import { capabilities, has } from '../shared/runtime';
 import { Locked } from '../shared/Locked';
 import { phone } from './directory';
-import { opened, ManifestId, type SourceProps, type EntryProps } from './manifest-session';
+import { opened, type SourceProps, type EntryProps } from './manifest-session';
+import { ManifestHistory, useManifestHistory } from './ManifestHistory';
+import { CurrentSource } from './CurrentSource';
 
 const Form = lazy(() => import('./ManifestForm'));
 
@@ -39,8 +40,10 @@ export function ManifestSources({
   editing,
 }: SourceProps & { back?: () => void; editing?: (value: boolean) => void }) {
   useLanguage();
-  const [selection, setSelection] = useState<ManifestChoice | 'new'>();
-  function select(target?: ManifestChoice | 'new') {
+  const [selection, setSelection] = useState<string>();
+  const { ids, forget } = useManifestHistory();
+  const current = source?.manifest?.manifest_id;
+  function select(target?: string) {
     editing?.(!!target);
     setSelection(target);
   }
@@ -56,7 +59,8 @@ export function ManifestSources({
         </h2>
         <ManifestForm
           managed
-          existing={selection === 'new' ? undefined : selection}
+          existing={opened.get(selection)}
+          initialId={selection === 'new' ? undefined : selection}
           source={source}
           attach={attach}
           storage={storage}
@@ -65,14 +69,16 @@ export function ManifestSources({
     );
   return (
     <div className="manifest-history">
-      {[...opened.values()].map((row) => (
-        <button key={row.manifest_id} className="entry-option" onClick={() => select(row)}>
-          <Icon name="cdn" />
-          <strong>{row.version}</strong>
-          <ManifestId id={row.manifest_id} />
-          {source?.manifest?.source_ref === row.source_ref && <em>{t('使用中', 'Current')}</em>}
-        </button>
-      ))}
+      {source?.scope.source_ref && (
+        <CurrentSource
+          source={source}
+          attach={attach}
+          storage={storage}
+          forget={current && ids.includes(current) ? forget : undefined}
+          check={select}
+        />
+      )}
+      <ManifestHistory ids={ids.filter((id) => id !== current)} forget={forget} choose={select} />
       <div className="manifest-footer">
         {phone && !has('setup') && <PhoneFolder />}
         {back && (

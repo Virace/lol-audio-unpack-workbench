@@ -712,9 +712,6 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
       width: 30px;
       justify-content: center;
     }
-    .language-trigger span {
-      display: none;
-    }
     .intro.inside .cosmos {
       opacity: 0.23;
     }
@@ -962,10 +959,61 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   }
   .manifest-history {
     display: grid;
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
   }
   .entry-option code {
     margin-left: auto;
+  }
+  .current-source {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--gold);
+    border-radius: var(--curve);
+    background: var(--surface);
+  }
+  .current-source > .btn {
+    justify-self: end;
+  }
+  .current-source strong,
+  .recent-manifests strong {
+    overflow-wrap: anywhere;
+  }
+  .current-source .line .text-button,
+  .current-source .line small {
+    margin-left: auto;
+  }
+  .current-source code,
+  .recent-manifests code {
+    direction: ltr;
+  }
+  .current-source code {
+    user-select: text;
+  }
+  .recent-manifests > div {
+    margin-top: 5px;
+    max-height: min(185px, 34dvh);
+    overflow: auto;
+    padding: 5px;
+    margin-inline: -5px;
+  }
+  .recent-manifests .line + .line {
+    margin-top: 6px;
+  }
+  .recent-manifests .entry-option {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 4px 9px;
+    padding: 8px 10px;
+  }
+  .recent-manifests svg + code {
+    margin-left: 0;
+  }
+  .recent-manifests .btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
   }
   .editor .field:disabled {
     opacity: 0.72;
@@ -983,13 +1031,13 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   .minor span {
     display: flex;
   }
-  .audio-choices {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
   .audio-choices button {
-    padding: 8px 10px;
+    height: auto;
+    min-height: 30px;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-block: 4px;
   }
   .manifest-footer {
     display: flex;

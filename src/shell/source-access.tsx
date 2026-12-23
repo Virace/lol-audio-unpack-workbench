@@ -55,6 +55,8 @@ export function SourceAccess({ source, attach, managed = false, initial }: Props
   const [view, setView] = useState<View>(initial ? 'folder' : phone && !managed ? 'cdn' : 'home');
   const [input, setInput] = useState(initial);
   const [over, drag] = useState(false);
+  const [editingManifest, setEditingManifest] = useState(false);
+  const acceptsDirectory = !phone && view !== 'cdn' && !editingManifest;
   const [saved, setSaved] = useState<Remembered>();
   const restore = useRef(!managed && !phone);
   useEffect(() => {
@@ -83,7 +85,7 @@ export function SourceAccess({ source, attach, managed = false, initial }: Props
     drag(false);
   }
   function drop(e: DragEvent) {
-    if (phone || view === 'cdn') return;
+    if (!acceptsDirectory) return;
     e.preventDefault();
     e.stopPropagation();
     change('folder');
@@ -95,9 +97,9 @@ export function SourceAccess({ source, attach, managed = false, initial }: Props
       className="text-button"
       onClick={async () => {
         try {
+          if (input?.saved) change('home');
           await savedDirectory(null);
           setSaved(undefined);
-          if (input?.saved) change('home');
         } catch {
           toast(saveWarning());
         }
@@ -120,7 +122,7 @@ export function SourceAccess({ source, attach, managed = false, initial }: Props
     <div
       className="source-view"
       onDragOver={(e) => {
-        if (!phone && view !== 'cdn' && e.dataTransfer.types.includes('Files')) {
+        if (acceptsDirectory && e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
           drag(true);
         }
@@ -147,13 +149,13 @@ export function SourceAccess({ source, attach, managed = false, initial }: Props
         </>
       ) : (
         <>
-          {source && !source.manifest && (
-            <p>
-              {source.label} · {t('使用中', 'Current')}
-            </p>
-          )}
-          <ManifestSources source={source} attach={attach} back={phone ? undefined : () => change('folder')} />
-          {forget}
+          <ManifestSources
+            source={source}
+            attach={attach}
+            back={phone ? undefined : () => change('folder')}
+            editing={setEditingManifest}
+          />
+          {!editingManifest && forget}
         </>
       )}
     </div>

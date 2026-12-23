@@ -14,7 +14,7 @@ import type { Source } from './shared/game-source';
 import type { SelectionItem } from './shared/track-types';
 import type { ExportFormat } from './delivery/formats';
 import type { Boot } from './settings/setup';
-import { closeDialog } from './shared/dialog';
+import { closeDialog, dialogSignal } from './shared/dialog';
 import { appearance } from './shell/Studio';
 import { $, problem, setPortraitSource, toast } from './shared/common';
 import { chooseClient, migrationView } from './settings/setup';
@@ -177,6 +177,7 @@ function enterGame() {
 async function applySetup(path: string, locale: string, root?: string) {
   const result = await operations.setup(
     root === undefined ? { action: 'client', path, locale } : { action: 'onboard', path, locale, root },
+    dialogSignal(),
   );
   if (result.moving) {
     migrationView(() => preferences('delivery'));
@@ -205,7 +206,7 @@ async function choose(): Promise<void> {
     if (info.moving) return migrationView(() => preferences('delivery'));
     boot = info;
     if (!boot.onboarding && boot.outputError) return preferences('delivery');
-    chooseClient(boot, applySetup);
+    chooseClient(boot, applySetup, ctx.source, attach);
   } catch (error) {
     if (token === pendingSource) problem(error);
   }

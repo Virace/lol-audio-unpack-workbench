@@ -1,8 +1,19 @@
-import type { CallContext, Operations, Description, Resources, Operation } from '../../contract/v1';
+import type {
+  CallContext,
+  Operations,
+  Description,
+  Resources,
+  Operation,
+  ManifestChoice,
+  Opened,
+} from '../../contract/v1';
 import { connection, failure, RequestFailure, ServiceDisconnected } from '../shared/http';
 import { t } from '../shared/i18n';
+import { expireManifest } from '../shared/game-source';
 
 interface Wire extends Operations<Blob> {
+  'inspect-manifest': Operation<{ manifest_id: string; bundle_url?: string } | FormData, ManifestChoice>;
+  'open-manifest': Operation<{ source_ref: string; locale?: string }, Opened>;
   describe: Operation<Record<string, never>, Description>;
   resources: Operation<{ revision: string }, Resources>;
 }
@@ -13,7 +24,8 @@ export async function post<K extends keyof Wire>(
   context: CallContext,
 ): Promise<Wire[K]['output']> {
   const signal = context.signal as AbortSignal;
-  const body = JSON.stringify(data);
+  const upload = route === 'inspect-manifest' && data instanceof FormData;
+  const body = upload ? data : JSON.stringify(data);
   let response;
   try {
     response = await fetch('/api/' + route, {
@@ -21,7 +33,11 @@ export async function post<K extends keyof Wire>(
       keepalive: route === 'release',
       signal,
       body,
-      headers: { 'Content-Type': 'application/json', 'X-Workbench': '1', 'X-LAU-Language': context.language },
+      headers: {
+        ...(!upload && { 'Content-Type': 'application/json' }),
+        'X-Workbench': '1',
+        'X-LAU-Language': context.language,
+      },
     });
   } catch (err) {
     if ((err instanceof Error && err.name === 'AbortError') || signal?.aborted) throw err;
@@ -52,6 +68,10 @@ export async function post<K extends keyof Wire>(
   }
   connection(true);
   if (!response.ok) {
+    if (result?.error_code === 'expired') {
+      const input = 'favorite' in data ? data.favorite : 'item' in data ? data.item : data;
+      expireManifest(input);
+    }
     throw new RequestFailure(
       result?.error
         ? result

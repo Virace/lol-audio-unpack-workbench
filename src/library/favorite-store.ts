@@ -1,4 +1,4 @@
-import type { Favorite } from '../../contract/v1';
+import type { Favorite, FavoriteScope, TrackScope } from '../../contract/v1';
 import { operations } from '../shared/operations';
 import { ServiceDisconnected } from '../shared/http';
 import { t as text } from '../shared/i18n';
@@ -17,6 +17,14 @@ export type FavoriteGroup = { key: string; label: string; count: number };
 export function savedTrack(item: Favorite): Track {
   return { ...item, type: item.type ?? 'other', context: item.context ?? item.owner ?? '' };
 }
+
+function favoriteScope(scope: TrackScope): scope is FavoriteScope {
+  if (!scope.locale) return false;
+  if ('source_ref' in scope || 'source_stamp' in scope)
+    return !!scope.source_ref && !!scope.source_stamp && !('client' in scope || 'library' in scope);
+  return !!(scope.client || scope.library);
+}
+
 function favoriteRecord(track: Track): Favorite {
   const {
     key,
@@ -42,11 +50,11 @@ function favoriteRecord(track: Track): Favorite {
     mode,
     event,
   } = track;
-  if (!scope.client || !scope.locale || !stamp || type === 'ALL')
+  if (!favoriteScope(scope) || !stamp || type === 'ALL')
     throw new Error(text('请刷新来源后重试。', 'Refresh the source and try again.'));
   return {
     key,
-    scope: { ...scope, client: scope.client, locale: scope.locale },
+    scope,
     stamp,
     id,
     source,
@@ -115,7 +123,8 @@ export class Favorites {
           'Restart lau-web to enable saving favorites to the library.',
         ),
       );
-    const rest = this.items.filter((item) => item.key !== track.key);
+    // 清单来源入库后改用服务端返回的稳定键，取消收藏也按该键定位。
+    const rest = this.items.filter((item) => item.key !== track.key && item.key !== result.favorite?.key);
     this.replace(active && result.favorite ? [savedTrack(result.favorite), ...rest] : rest);
   }
 

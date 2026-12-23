@@ -1,35 +1,36 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { ManifestInput } from '../../contract/v1';
-import { backend, capabilities, context, fromSource } from '../shared/runtime';
-import { opened, sameBuild, ManifestId, type EntryProps } from './manifest-session';
+import { backend, capabilities, context } from '../shared/runtime';
+import { expired, opened, sameBuild, ManifestId, withManifest, type EntryProps } from './manifest-session';
 import { expireManifest } from '../shared/game-source';
 import { dialogSignal } from '../shared/dialog';
 import { Icon } from '../shared/Icon';
 import { Locked } from '../shared/Locked';
 import { t, useLanguage } from '../shared/i18n';
 import { permissionError } from '../shared/permission';
-import { localeLabel } from '../shared/game-locales';
-import { RequestFailure } from '../shared/http';
 import { useTaskBlocked } from '../tasks/ExportButton';
 import { ManifestMenu } from './ManifestMenu';
+import { AudioLocales } from './AudioLocales';
+import { ManifestHistory, rememberManifest, useManifestHistory, validId } from './ManifestHistory';
+import { openSource } from './open-source';
 
 // 旧后端仅展示随包的 Windows GAME 索引。来源与更新方法见 contract/v1/riot-cdn.md。
 const bundled = [
   { version: '16.24.8469498', manifest_id: '71598DE0893FA296' },
   { version: '16.24.8451217', manifest_id: '07080F7B5263FD9B' },
 ];
-const validId = (id: string) => typeof id === 'string' && /^[0-9A-F]{16}$/.test(id);
 const invalid = () => t('清单信息无效，请重新检测。', 'Invalid manifest information. Check it again.');
 type Mode = 'list' | 'id' | 'file';
-export default function ManifestForm({ attach, managed, source, existing, storage }: EntryProps) {
+export default function ManifestForm({ attach, managed, source, existing, initialId, storage }: EntryProps) {
   useLanguage();
   const supported = capabilities.riotCdn;
   const blocked = useTaskBlocked();
   const rows = supported?.manifests ?? bundled;
-  const [mode, setMode] = useState<Mode>(rows.length ? 'list' : 'id');
+  const history = useManifestHistory();
+  const [mode, setMode] = useState<Mode>(!initialId && rows.length ? 'list' : 'id');
   const [index, setIndex] = useState(0);
   const [bundle, setBundle] = useState('');
-  const [id, setId] = useState('');
+  const [id, setId] = useState(initialId ?? '');
   const [file, setFile] = useState<File>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -134,26 +135,16 @@ export default function ManifestForm({ attach, managed, source, existing, storag
     setBusy(true);
     try {
       if (!result) return await inspect(ctx);
-      const value = await backend.open({ kind: 'cdn', source_ref: result.source_ref, locale }, ctx);
+      const next = await openSource({ kind: 'cdn', source_ref: result.source_ref, locale }, ctx);
       if (ctx.signal.aborted) return;
-      if (value.source_ref !== result.source_ref || value.locale !== locale) throw new Error(invalid());
-      const next = fromSource(value);
       // 首次使用本机清单时，只有来源和存储位置均已确认，才挂载并记入本次会话。
       if (storage) await storage.save(signal);
       if (ctx.signal.aborted) return;
-      const manifest = { ...result, locale };
-      opened.set(manifest.manifest_id, manifest);
-      attach({ ...next, manifest });
+      rememberManifest(result.manifest_id);
+      attach(withManifest(next, result));
     } catch (reason) {
       if (!ctx.signal.aborted) {
-        const issue = reason instanceof RequestFailure ? reason.record : reason;
-        if (
-          result &&
-          issue &&
-          typeof issue === 'object' &&
-          'error_code' in issue &&
-          issue.error_code === 'expired'
-        ) {
+        if (result && expired(reason)) {
           setMode('id');
           setId(result.manifest_id);
           expireManifest(result);
@@ -318,18 +309,7 @@ export default function ManifestForm({ attach, managed, source, existing, storag
           </>
         )}
       </div>
-      {result && result.locales.length > 1 && (
-        <label>
-          {t('游戏配音', 'Game audio')}
-          <select className="field" disabled={busy} value={locale} onChange={(e) => pick(e.target.value)}>
-            {result.locales.map((l) => (
-              <option key={l} value={l}>
-                {localeLabel(l)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      {result && <AudioLocales locales={result.locales} value={locale} disabled={busy} onChange={pick} />}
       {result && storage?.field(busy)}
       {other && (
         <button
@@ -380,6 +360,17 @@ export default function ManifestForm({ attach, managed, source, existing, storag
                       : t('进入工作台', 'Open workbench')}
           <Icon name="forward" />
         </button>
+      )}
+      {!managed && !result && (
+        <ManifestHistory
+          {...history}
+          choose={(value) => {
+            change('id');
+            setId(value);
+            setBundle('');
+            setFile(undefined);
+          }}
+        />
       )}
     </form>
   );

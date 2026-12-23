@@ -1,35 +1,21 @@
-import { has } from '../shared/runtime';
+import { capabilities, has } from '../shared/runtime';
 import { operations } from '../shared/operations';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { errorText, errorWithId, type ErrorRecord } from '../shared/http';
+import { errorText, errorWithId } from '../shared/http';
 import { t, useLanguage } from '../shared/i18n';
 import { sourceLabel } from '../shared/track-labels';
-import { localeLabel } from '../shared/game-locales';
+import { AudioLocales } from '../source/AudioLocales';
+import { Icon } from '../shared/Icon';
 import { cleanPath, directories } from '../shared/paths';
 import { clearProblem, closeDialog, DialogFooter, PathField, problem, showDialog } from '../shared/dialog';
 import { useTaskBlocked } from '../tasks/ExportButton';
-import { versionLabel } from './preferences';
-import type { Task } from '../tasks/task-types';
+import { settings, versionLabel } from './preferences';
+import type { Boot, RememberedClient as Client } from '../../contract/v1';
+import type { Source } from '../shared/game-source';
+import { ManifestSources } from '../source/ManifestSources';
 export { migrationView } from './Migration';
 
-type Client = { path: string; edition: string; version: string; locales: string[]; locale?: string };
-export type Boot = {
-  directories: typeof directories;
-  clients: Client[];
-  client: Client | null;
-  gamePath: string | null;
-  explicitGame: boolean;
-  locale: string | null;
-  onboarding: boolean;
-  configured: boolean;
-  paths: { root: string; library: string; output: string };
-  default: string;
-  custom: string;
-  outputError: string;
-  output_error?: ErrorRecord | null;
-  stored: boolean;
-  task: Task | null;
-};
+export type { Boot };
 type Apply = (path: string, locale: string, root?: string) => Promise<void>;
 
 type Preview = { value: string; paths?: Boot['paths']; moving?: boolean; error?: unknown };
@@ -92,7 +78,7 @@ type OutputProps = {
   output: ReturnType<typeof useOutput>;
 };
 
-export function OutputField({ boot, value, onChange, output }: OutputProps) {
+export function OutputField({ boot, value, onChange, output, busy }: OutputProps & { busy?: boolean }) {
   const blocked = useTaskBlocked();
   return (
     <div className="storage-paths">
@@ -101,7 +87,7 @@ export function OutputField({ boot, value, onChange, output }: OutputProps) {
         id="output"
         value={value}
         hint={boot.default}
-        disabled={blocked}
+        disabled={blocked || busy}
         onChange={onChange}
       />
       <small id="output-note">{output.note}</small>
@@ -164,47 +150,33 @@ function ClientOption({ client, index, active, locale, choose }: OptionProps) {
         </b>
         <small className="mono">{client.path}</small>
       </button>
-      <div className="line wrap">
-        <span className="muted">{t('游戏配音', 'Game audio')}</span>
-        {client.locales.length ? (
-          client.locales.map((code) => {
-            const selected = current && code === locale;
-            return (
-              <button
-                type="button"
-                key={code}
-                className={selected ? 'fchip active' : 'fchip'}
-                aria-pressed={selected}
-                data-client={index}
-                data-locale={code}
-                onClick={() => choose(select(client, code))}
-              >
-                {localeLabel(code)}
-              </button>
-            );
-          })
-        ) : (
-          <small>{t('未找到音频语言包', 'No audio packs found')}</small>
-        )}
-      </div>
+      <AudioLocales
+        locales={client.locales}
+        value={current ? locale : ''}
+        client={index}
+        onChange={(code) => choose(select(client, code))}
+      />
     </div>
   );
 }
 
-function ClientPicker({ boot, apply }: { boot: Boot; apply: Apply }) {
+function ClientPicker({
+  apply,
+  loading,
+  setLoading,
+  ...storage
+}: OutputProps & { apply: Apply; loading: boolean; setLoading: (value: boolean) => void }) {
+  const { boot, output } = storage;
   useLanguage();
   const [clients, setClients] = useState(boot.clients);
   const [selection, setSelection] = useState(() => initialClient(boot));
-  const [root, setRoot] = useState(boot.custom);
   const [path, setPath] = useState('');
   const [status, setStatus] = useState<Inspection>('idle');
-  const [loading, setLoading] = useState(false);
   const usable = clients.some((client) => client.locales.length);
   const [manual, setManual] = useState(!usable);
   const field = useRef<HTMLDivElement>(null);
   const focusPath = useRef(false);
   const blocked = useTaskBlocked();
-  const output = useOutput(boot, root);
   const { active, locale } = selection;
   const disabled = blocked || !active || !locale || loading || (boot.onboarding && output.invalid);
 
@@ -281,13 +253,19 @@ function ClientPicker({ boot, apply }: { boot: Boot; apply: Apply }) {
     <>
       <div className="line space">
         <b>{t('游戏客户端', 'Game client')}</b>
-        <button className="btn btn-ghost btn-sm" id="manual" hidden={!usable && manual} onClick={expand}>
+        <button
+          className="btn btn-ghost btn-sm"
+          id="manual"
+          disabled={loading}
+          hidden={!usable && manual}
+          onClick={expand}
+        >
           {has('picker') && directories.desktop
             ? t('选择其他目录…', 'Browse for another folder…')
             : t('输入其他目录…', 'Enter another folder…')}
         </button>
       </div>
-      <div id="clients">
+      <div id="clients" inert={loading}>
         {clients.map((client, index) => (
           <ClientOption key={client.path} client={client} index={index} {...selection} choose={choose} />
         ))}
@@ -297,6 +275,7 @@ function ClientPicker({ boot, apply }: { boot: Boot; apply: Apply }) {
           label={t('游戏客户端目录', 'Game client folder')}
           id="path"
           kind="client"
+          disabled={loading}
           value={path}
           onChange={inspect}
           hint={t('输入客户端根目录或 Game 目录的完整路径', 'Full path to the client or its Game folder')}
@@ -311,7 +290,7 @@ function ClientPicker({ boot, apply }: { boot: Boot; apply: Apply }) {
               'Switching sources stops playback and reloads the tracks. The interface language stays the same.',
             ))}
       </small>
-      {boot.onboarding && <OutputField boot={boot} value={root} onChange={setRoot} output={output} />}
+      {boot.onboarding && <OutputField {...storage} busy={loading} />}
       <DialogFooter>
         <button id="cancel-client" className="btn btn-sec" onClick={closeDialog}>
           {t('取消', 'Cancel')}
@@ -334,7 +313,87 @@ function ClientPicker({ boot, apply }: { boot: Boot; apply: Apply }) {
   );
 }
 
-export function chooseClient(boot: Boot, apply: Apply, message = '') {
+function ClientSources({
+  boot,
+  apply,
+  source,
+  attach,
+}: {
+  boot: Boot;
+  apply: Apply;
+  source: Source | null;
+  attach: (source: Source) => void;
+}) {
+  useLanguage();
+  const [editing, setEditing] = useState(false);
+  const [clients, setClients] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [root, setRoot] = useState(boot.custom);
+  const output = useOutput(boot, root);
+  const storage = { boot, value: root, onChange: setRoot, output };
+  const changed = t('存储位置已变化，请重新打开来源选择。', 'Storage changed. Reopen the source picker.');
+  async function saveStorage(signal: AbortSignal) {
+    const result = await operations.setup(
+      { action: 'output', root: output.value, onboarding: true, previous_root: boot.custom },
+      signal,
+    );
+    if (result.moving) throw new Error(changed);
+    Object.assign(settings, result.paths);
+  }
+  return (
+    <>
+      {clients && (
+        <div className="source-view">
+          <button
+            type="button"
+            className="back"
+            disabled={loading}
+            onClick={() => {
+              clearProblem();
+              setClients(false);
+            }}
+          >
+            <Icon name="back" />
+            {t('返回来源列表', 'Back to sources')}
+          </button>
+        </div>
+      )}
+      {!editing && (!source?.manifest || clients) && (
+        <ClientPicker {...storage} apply={apply} loading={loading} setLoading={setLoading} />
+      )}
+      {!clients && (!boot.onboarding || capabilities.riotCdn) && (
+        <div className="source-view native-manifests" inert={loading}>
+          <ManifestSources
+            source={source}
+            attach={attach}
+            back={source?.manifest ? () => setClients(true) : undefined}
+            storage={
+              boot.onboarding && (!source || !!boot.outputError || boot.paths.root !== settings.root)
+                ? {
+                    invalid: output.invalid || output.moving,
+                    field: (busy) => (
+                      <OutputField
+                        {...storage}
+                        output={output.moving ? { ...output, note: changed } : output}
+                        busy={busy}
+                      />
+                    ),
+                    save: saveStorage,
+                  }
+                : undefined
+            }
+            editing={(value) => {
+              clearProblem();
+              setEditing(value);
+            }}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+export function chooseClient(boot: Boot, apply: Apply, source: Source | null, attach: (source: Source) => void) {
   if (typeof boot.onboarding !== 'boolean') {
     showDialog(
       () => t('请重启本机服务', 'Restart the local service'),
@@ -349,10 +408,11 @@ export function chooseClient(boot: Boot, apply: Apply, message = '') {
   }
   showDialog(
     () =>
-      boot.onboarding
-        ? t('连接游戏目录', 'Connect a game client')
-        : t('选择客户端与游戏配音', 'Choose a client and game audio'),
-    <ClientPicker boot={boot} apply={apply} />,
+      boot.onboarding && !source
+        ? capabilities.riotCdn
+          ? t('选择游戏来源', 'Choose game source')
+          : t('连接游戏目录', 'Connect a game client')
+        : t('切换游戏来源', 'Switch game source'),
+    <ClientSources boot={boot} apply={apply} source={source} attach={attach} />,
   );
-  if (message) problem(new Error(message));
 }
