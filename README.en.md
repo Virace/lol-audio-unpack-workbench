@@ -18,12 +18,18 @@ Open the skin picker to browse skins that share audio or select several at once.
 
 - **Interface language** starts with your browser preference. Use the globe to choose English or 简体中文. Confirm to save your choice. Change game audio separately in the client menu. The list shows installed audio packs and their locale codes so you can distinguish regional variants.
 - **Game names** follow the interface by default. Use the language button beside roster search or **Settings → Workbench** to follow game audio instead. Champion, skin, ability, map and item names change together. The shortcut disappears when both choices use the same names.
-- **Default export names** in **Settings → Storage & export** independently follow the interface or game audio. Override this for one export and check the path or batch example before confirming. Action labels follow the interface. Typed file names, locale folders, existing files and running jobs stay intact.
+- **Default export names** in the export settings independently follow the interface or game audio. Override this for one export and check the path or batch example before confirming. Action labels follow the interface by default. Typed file names, locale folders, existing files and running jobs stay intact.
 - With Japanese audio and Japanese names on screen, a Chinese interface can still export to `ja_JP/亚索/西部牛仔 亚索/`. Exporting again in another language may create a second copy.
 
 [Game names](contract/v1/README.md#english-quick-start) come from the current client or a saved library snapshot. A notice explains when the original names must be used. The preference resumes when the requested data is available. Older providers retain their existing behavior. In **Paste IDs**, use aliases or numeric IDs. Use `hero:11` or `map:11` to resolve an ambiguous number.
 
 **To use the local application**, download the `full` archive for your system from [LAU releases](https://github.com/Virace/lol-audio-unpack/releases). Extract the complete archive and run `lau-web`. Each full bundle uses its own embedded page, which may differ from this version. Check the [installation requirements](RELEASING.md#handoff-in-english) before using a standalone workbench. Access to game files is read-only. You can also open an existing V4 library without a game installation.
+
+### Browser downloads and bookmarks
+
+With a compatible [browser provider](contract/v1/README.md#english-quick-start), select sounds across champions, skins and maps in one session. Review the selection before exporting. Group by target, type or event, keep only unique sounds, or choose separate languages for game names and action labels. Grouping by event puts a copy in each linked event folder. You can name a single sound after a voice line. Multiple files or folders automatically produce a ZIP. Preview its paths before confirming and check the download in your browser.
+
+When enabled, site preferences remember the language, layout and playback settings in this browser. The heart bookmarks a location. Reopen the same game version and audio language, then use **Bookmarks** to locate it. Clearing site data removes these records. Download the files or use the local media library to keep the recordings.
 
 ## Develop the interface
 

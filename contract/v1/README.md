@@ -106,6 +106,10 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ## English quick start
 
+The optional `delivery.zip` capability requires `download`, `exportPreview` and `previewDelivery`. Preview with the same selection, language, layout and filter options as the download, omitting only `submission`. Return ordered relative paths in `files`, a suggested ZIP name in `archive` when applicable, and the number of shared positions excluded in `skipped`. A ZIP counts as one started download. Reject stale positions and cancel before initiating a download if the source changes. Use `selection: 'session'` for selections across listings and `delivery.multiple` for multiple positions.
+
+Use `browserPreferences` without `profile` or `setup` to store preferences for this site. Use `bookmarks` without `favorites` or `library` to keep location hints. Revalidate each bookmark against the newly authorized source, build, locale and position. Never persist authorization handles, paths, session references or audio in a bookmark.
+
 Serve the extracted contract ZIP and your host document from the same trusted origin. Keep `dist/` and `contract/v1/` together. Supply the versioned JSON exported above or your own matching `Resources`. Use the HTML example with a short audio file you have permission to use. Choose the example folder, select Example, search for `id:101`, play the result and download the original. The example maps one file to a test listing. It never contacts a local LAU service.
 
 Implement [Backend](index.ts) and pass a fresh instance to `mountWorkbench`. Wait for `ready` and call `close()` on unmount. Start with `game`, `champion`, listing-scoped selection, a [preview session](playback.md) and single-file download. Keep the exact scope, stamps, ID and source for each position. Validate these again before playback or delivery. Optional [local operations](operations.md) require explicit capabilities. Unsupported combinations stop at startup.
