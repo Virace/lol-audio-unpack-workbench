@@ -58,7 +58,10 @@ export function DownloadPaths({ result, error }: { result?: DeliveryPreview; err
     <div className="export-paths" id="export-path" role="status">
       {skipped > 0 && (
         <small>
-          {t(`已排除 ${formatNumber(skipped)} 条共用音频。`, `Excluded ${formatNumber(skipped)} shared sounds.`)}
+          {t(
+            `已排除 ${formatNumber(skipped)} 条共用音频。`,
+            skipped === 1 ? 'Excluded one shared sound.' : `Excluded ${formatNumber(skipped)} shared sounds.`,
+          )}
         </small>
       )}
       {!files.length ? (
@@ -68,7 +71,10 @@ export function DownloadPaths({ result, error }: { result?: DeliveryPreview; err
           <small className="line">
             <Icon name="folder" size={14} />
             {archive
-              ? t(`ZIP 内路径（${count} 个文件）`, `ZIP contents (${count} files)`)
+              ? t(
+                  `ZIP 内路径（${count} 个文件）`,
+                  files.length === 1 ? 'ZIP contents (1 file)' : `ZIP contents (${count} files)`,
+                )
               : t('建议文件名', 'Suggested file name')}
           </small>
           {archive && <strong className="mono">{archive}</strong>}

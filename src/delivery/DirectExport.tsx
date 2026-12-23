@@ -130,7 +130,9 @@ function DirectExport({
         toast(
           t(
             `已发起 ${result.count} 项下载，请在浏览器中查看。`,
-            `Started ${result.count} download(s). Check your browser.`,
+            result.count === 1
+              ? 'Download started. Check your browser.'
+              : `Started ${result.count} downloads. Check your browser.`,
           ),
         );
       } else if (result.status === 'written') {
