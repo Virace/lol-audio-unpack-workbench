@@ -1,8 +1,9 @@
 import { operations } from '../shared/operations';
-import { has } from '../shared/runtime';
+import { capabilities, has } from '../shared/runtime';
 import { errorText } from '../shared/http';
 import { toast } from '../shared/common';
 import { t } from '../shared/i18n';
+import { saveBrowserPreferences } from './browser-preferences';
 import type { Preferences as ProfilePreferences } from '../../contract/v1';
 type Preferences = Required<Omit<ProfilePreferences, 'collapsed' | 'ui_language'>>;
 
@@ -50,11 +51,17 @@ let ready = false;
 let queue = Promise.resolve();
 export function loadSettings(values: Partial<Preferences>) {
   Object.assign(settings, defaults, values);
-  saved = { ...defaults, ...values };
+  if (has('browserPreferences')) {
+    const { formats, samples } = capabilities.delivery;
+    if (!formats.includes(settings.format)) settings.format = formats[0];
+    if (samples?.length && !samples.includes(settings.sample_format)) settings.sample_format = samples[0];
+  }
+  saved = { ...defaults, ...values, format: settings.format, sample_format: settings.sample_format };
   ready = true;
 }
 function write(changes: Partial<Preferences>) {
   return queue.then(async () => {
+    if (has('browserPreferences')) return saveBrowserPreferences(changes);
     await operations.profileUpdate({ settings: changes });
   });
 }

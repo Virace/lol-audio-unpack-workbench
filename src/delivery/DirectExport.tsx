@@ -1,14 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { DirectDelivery, ExportFormat, Position, SampleFormat, SelectionItem } from '../../contract/v1';
+import type { DirectDelivery, DirectPreview, ExportFormat, Position, SelectionItem } from '../../contract/v1';
 import { backend, capabilities, context, has, listingSignal } from '../shared/runtime';
-import { t, language } from '../shared/i18n';
+import { t, useLanguage } from '../shared/i18n';
 import { closeDialog, dialogSignal, DialogFooter, showDialog, toast } from '../shared/dialog';
 import { errorWithId } from '../shared/http';
 import { permissionError, permissionMessage, type Pending } from '../shared/permission';
 import { formats, samples } from './formats';
+import { DeliveryFields, deliveryPreferences } from './DeliveryFields';
+import { DownloadOptions, downloadOptions } from './DownloadOptions';
 import { ExportNames, exportSource, useExportNames } from './ExportNames';
-import { ExportPaths } from './ExportPaths';
-import { useExportPreview } from './preview';
+import { DownloadPaths, ExportPaths } from './ExportPaths';
+import { useDownloadPreview, useExportPreview } from './preview';
 
 function DirectExport({
   items,
@@ -20,11 +22,19 @@ function DirectExport({
   source: ReturnType<typeof exportSource>;
 }) {
   const names = useExportNames(source);
+  const lang = useLanguage();
   const limits = capabilities.delivery;
-  const choices = limits.formats.filter((k) => Object.hasOwn(formats, k));
-  const depths = (limits.samples ?? []).filter((k) => Object.hasOwn(samples, k));
-  const [format, setFormat] = useState(choices.includes(initial) ? initial : choices[0]);
-  const [sample, setSample] = useState(depths[0]);
+  const single = items.length === 1;
+  const [preferences, setPreferences] = useState(() => {
+    const choices = limits.formats.filter((k) => Object.hasOwn(formats, k));
+    const depths = (limits.samples ?? []).filter((k) => Object.hasOwn(samples, k));
+    const values = deliveryPreferences(choices.includes(initial) ? initial : choices[0]);
+    if (depths.length && (!has('browserPreferences') || !depths.includes(values.sample_format)))
+      values.sample_format = depths[0];
+    return values;
+  });
+  const { format, sample_format, group_type, group_event } = preferences;
+  const [options, setOptions] = useState(() => downloadOptions(!single));
   const [pending, setPending] = useState<Pending>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -33,12 +43,35 @@ function DirectExport({
   const [request] = useState(dialogSignal);
   const preview = useMemo(
     () =>
-      has('gameNames') && has('exportPreview') && !pending
+      !limits.zip && has('gameNames') && has('exportPreview') && !pending
         ? { item: items[0], format, ...names.options }
         : undefined,
-    [items, format, names.options, pending],
+    [items, format, names.options, pending, limits.zip],
   );
   const { files, error } = useExportPreview(preview);
+  // 同一份清单用于预览和下载。提交时只增加幂等标识，避免名称、筛选或顺序与预览不同。
+  const download = useMemo<DirectPreview>(
+    () => ({
+      target: 'download',
+      format,
+      items,
+      sample_format: format === 'wem' ? undefined : sample_format,
+      naming_language: lang,
+      ...names.options,
+      ...(limits.zip && {
+        organized: options.organized,
+        group_type: options.organized && group_type,
+        group_event: options.organized && group_event,
+        zip: options.zip,
+        unique_only: options.unique_only,
+        filename: single && options.filename ? options.filename : undefined,
+        naming_language: options.labels === 'ui' ? lang : options.labels,
+        name_language: !has('gameNames') ? undefined : options.names === 'ui' ? lang : options.names,
+      }),
+    }),
+    [items, format, sample_format, group_type, group_event, lang, limits.zip, names.options, options, single],
+  );
+  const plan = useDownloadPreview(limits.zip && !pending ? download : undefined, listing, request);
   useLayoutEffect(() => {
     listing.addEventListener('abort', closeDialog, { once: true });
     return () => {
@@ -46,9 +79,9 @@ function DirectExport({
     };
   }, [listing]);
   const disabled = busy || listing.aborted || request.aborted;
-  const checking = !!preview && !files;
+  const checking = limits.zip ? !plan?.result?.files.length : !!preview && !files;
   async function send(target: DirectDelivery['target'], resume?: Pending) {
-    if (disabled || checking || running.current || (resume && pending !== resume)) return;
+    if (disabled || (!resume && checking) || running.current || (resume && pending !== resume)) return;
     running.current = true;
     setBusy(true);
     setPending(undefined);
@@ -60,12 +93,8 @@ function DirectExport({
         ? backend.continueAction?.({ action: 'write', request_ref: resume.request_ref }, ctx)
         : backend.deliver(
             {
+              ...download,
               target,
-              format,
-              items,
-              sample_format: format === 'wem' ? undefined : sample,
-              naming_language: language(),
-              ...names.options,
               submission: crypto.randomUUID(),
             },
             ctx,
@@ -130,7 +159,7 @@ function DirectExport({
   }
   return (
     <div className="export-form">
-      {!pending && (
+      {!pending && !limits.zip && (
         <ExportNames
           names={names}
           source={source}
@@ -139,38 +168,35 @@ function DirectExport({
         />
       )}
       {preview && <ExportPaths root="" files={files} error={error} />}
-      {choices.length > 1 && (
-        <label className="field">
-          {t('格式', 'Format')}
-          <select
-            value={format}
-            disabled={disabled || !!pending}
-            onChange={(e) => setFormat(e.target.value as ExportFormat)}
-          >
-            {choices.map((k) => (
-              <option key={k} value={k}>
-                {formats[k]}
-              </option>
-            ))}
-          </select>
-        </label>
+      {!pending && limits.zip && (
+        <DownloadOptions
+          options={options}
+          onChange={setOptions}
+          single={single}
+          champion={items.some(({ scope }) => !!scope.champion)}
+          disabled={disabled}
+          forceZip={options.organized || format === 'both' || (plan?.result?.files.length ?? 0) > 1}
+          fallback={plan?.result?.files.some((file) => file.name_fallback)}
+        />
       )}
-      {format !== 'wem' && (
-        <label className="field">
-          {t('采样格式', 'Sample format')}
-          <select
-            value={sample}
-            disabled={disabled || !!pending}
-            onChange={(e) => setSample(e.target.value as SampleFormat)}
-          >
-            {depths.map((k) => (
-              <option key={k} value={k}>
-                {samples[k]}
-              </option>
-            ))}
-          </select>
-        </label>
+      {(limits.zip || limits.formats.length > 1 || format !== 'wem') && (
+        <DeliveryFields
+          values={preferences}
+          onChange={setPreferences}
+          exporting
+          organized={!!limits.zip && options.organized}
+          disabled={disabled || !!pending}
+        />
       )}
+      {limits.zip && options.organized && group_event && (
+        <small>
+          {t(
+            '同一声音关联多个事件时，每个事件目录各保留一份。',
+            'A sound linked to several events is included in each event folder.',
+          )}
+        </small>
+      )}
+      {!pending && limits.zip && <DownloadPaths result={plan?.result} error={plan?.error} />}
       <p>
         {formats[format]} ·{' '}
         {items.length === 1 ? String(items[0].id) : t(`${items.length} 条`, `${items.length} sounds`)}
@@ -217,7 +243,7 @@ function DirectExport({
                 id="download"
                 onClick={() => void send('download')}
               >
-                {t('下载', 'Download')}
+                {plan?.result?.archive ? t('下载 ZIP', 'Download ZIP') : t('下载', 'Download')}
               </button>
             )}
           </>

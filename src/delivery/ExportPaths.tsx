@@ -1,4 +1,5 @@
-import type { Filename } from '../../contract/v1';
+import { useState } from 'react';
+import type { DeliveryPreview, Filename } from '../../contract/v1';
 import { CopyNumber } from '../shared/dialog';
 import { errorText } from '../shared/http';
 import { formatNumber, t } from '../shared/i18n';
@@ -6,6 +7,77 @@ import { Icon } from '../shared/Icon';
 import { displayFolder } from '../shared/paths';
 import { has } from '../shared/runtime';
 import { fileLabel } from './preview';
+
+function DownloadFiles({ files }: { files: Filename[] }) {
+  const [page, setPage] = useState(0);
+  const size = 10;
+  const pages = Math.ceil(files.length / size);
+  return (
+    <>
+      <div className="download-files" key={page}>
+        {files.slice(page * size, (page + 1) * size).map(({ folder, stem, suffix }) => (
+          <span className="mono" key={[folder, stem, suffix].join('/')}>
+            {folder && <strong>{folder}/</strong>}
+            {stem}
+            {suffix}
+          </span>
+        ))}
+      </div>
+      {pages > 1 && (
+        <div className="line space">
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            disabled={!page}
+            onClick={() => setPage(page - 1)}
+          >
+            {t('上一页', 'Previous')}
+          </button>
+          <small>
+            {formatNumber(page + 1)} / {formatNumber(pages)}
+          </small>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            disabled={page + 1 >= pages}
+            onClick={() => setPage(page + 1)}
+          >
+            {t('下一页', 'Next')}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function DownloadPaths({ result, error }: { result?: DeliveryPreview; error?: unknown }) {
+  if (!result) return <ExportPaths root="" error={error} />;
+  const { archive, files, skipped } = result;
+  const count = formatNumber(files.length);
+  return (
+    <div className="export-paths" id="export-path" role="status">
+      {skipped > 0 && (
+        <small>
+          {t(`已排除 ${formatNumber(skipped)} 条共用音频。`, `Excluded ${formatNumber(skipped)} shared sounds.`)}
+        </small>
+      )}
+      {!files.length ? (
+        <small>{t('没有符合条件的音频。', 'No matching sounds.')}</small>
+      ) : (
+        <>
+          <small className="line">
+            <Icon name="folder" size={14} />
+            {archive
+              ? t(`ZIP 内路径（${count} 个文件）`, `ZIP contents (${count} files)`)
+              : t('建议文件名', 'Suggested file name')}
+          </small>
+          {archive && <strong className="mono">{archive}</strong>}
+          <DownloadFiles files={files} />
+        </>
+      )}
+    </div>
+  );
+}
 
 type Props = {
   root: string;

@@ -93,6 +93,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     !Array.isArray(delivery.formats) ||
     !delivery.formats.includes('wem') ||
     (delivery.multiple !== undefined && typeof delivery.multiple !== 'boolean') ||
+    (delivery.zip !== undefined && typeof delivery.zip !== 'boolean') ||
     (caps.features !== undefined && !Array.isArray(caps.features))
   )
     throw incompatible(value);
@@ -110,6 +111,14 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     if (active) for (const key of required) if (!enabled(key)) throw incompatible(value, key);
   };
   need(enabled('favorites'), 'profile', 'library');
+  if (enabled('browserPreferences') && (enabled('profile') || enabled('setup')))
+    throw incompatible(value, 'browserPreferences');
+  if (enabled('bookmarks') && (enabled('favorites') || enabled('library'))) throw incompatible(value, 'bookmarks');
+  if (delivery.zip) {
+    need(true, 'exportPreview');
+    if (!delivery.targets.includes('download') || typeof provider.previewDelivery !== 'function')
+      throw incompatible(value, 'previewDelivery');
+  }
   need(enabled('skinArt'), 'cover');
   need(enabled('autoSave'), 'library');
   if ((enabled('batch') || enabled('saveSingle')) && !delivery.targets.includes('task'))

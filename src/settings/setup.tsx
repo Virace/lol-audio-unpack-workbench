@@ -35,10 +35,10 @@ type Apply = (path: string, locale: string, root?: string) => Promise<void>;
 type Preview = { value: string; paths?: Boot['paths']; moving?: boolean; error?: unknown };
 
 // 仅在输入改变后查询。旧请求返回时不能用旧库路径或迁移提示确认新选择。
-export function useOutput(boot: Boot, input: string) {
+export function useOutput(boot: Boot | undefined, input: string) {
   const value = cleanPath(input);
   const [checked, setChecked] = useState<Preview>();
-  const original = value === boot.custom && !boot.outputError;
+  const original = !boot || (value === boot.custom && !boot.outputError);
   useEffect(() => {
     if (original) return;
     const controller = new AbortController();
@@ -57,6 +57,7 @@ export function useOutput(boot: Boot, input: string) {
     };
   }, [original, value]);
 
+  if (!boot) return { value, invalid: false, moving: false, paths: undefined, note: '' };
   const preview: Preview | undefined = original
     ? { value, paths: boot.paths }
     : checked?.value === value

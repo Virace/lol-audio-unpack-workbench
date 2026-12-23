@@ -89,7 +89,9 @@ export function trackActions(
     const { targets, formats, multiple } = capabilities.delivery;
     if (!tracks.length || !formats.length || (!multiple && tracks.length > 1)) return;
     const format =
-      targets.includes('task') && formats.includes(ctx.settings.format) ? ctx.settings.format : formats[0];
+      (targets.includes('task') || has('browserPreferences')) && formats.includes(ctx.settings.format)
+        ? ctx.settings.format
+        : formats[0];
     ctx.deliver(tracks, format, picked, library);
   }
   const deliverFavorites = (tracks: SelectionItem[]) => deliver(tracks, true, true);

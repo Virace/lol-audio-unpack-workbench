@@ -4,8 +4,8 @@ import { onReconnect, ServiceDisconnected } from '../shared/http';
 import { formatNumber, language, t, useLanguage, type Language } from '../shared/i18n';
 import { displayFolder } from '../shared/paths';
 
-import type { ExportPreview, Filename as FileName } from '../../contract/v1';
-import { has } from '../shared/runtime';
+import type { DeliveryPreview, DirectPreview, ExportPreview, Filename as FileName } from '../../contract/v1';
+import { backend, context, has } from '../shared/runtime';
 type Preview = { payload: ExportPreview; lang: Language; files: FileName[]; error?: unknown };
 
 // 单条和批量都使用服务端规划的路径。调用方只在选择或布局改变时替换 payload。
@@ -34,6 +34,32 @@ export function useExportPreview(payload: ExportPreview | undefined): { files?: 
 
   // 在下一次 effect 启动前就让旧语言、旧格式的结果失效。
   return preview && preview.payload === payload && preview.lang === lang ? preview : {};
+}
+
+// 下载要对整张清单去重和分配文件名。预览只属于发起它的那一份参数，编辑后立即禁用旧结果。
+export function useDownloadPreview(payload: DirectPreview | undefined, listing: AbortSignal, dialog: AbortSignal) {
+  const [state, setState] = useState<{ payload: DirectPreview; result?: DeliveryPreview; error?: unknown }>();
+  useEffect(() => {
+    if (!payload) return;
+    const controller = new AbortController();
+    const ctx = context(AbortSignal.any([controller.signal, listing, dialog]));
+    const load = async () => {
+      if (ctx.signal.aborted) return;
+      try {
+        const result = await backend.previewDelivery!(payload, ctx);
+        if (!ctx.signal.aborted) setState({ payload, result });
+      } catch (error) {
+        if (!ctx.signal.aborted) setState({ payload, error });
+      }
+    };
+    // 连续输入台词时合并查询，避免每个字符都请求一次跨对象比对。
+    const timer = window.setTimeout(load, payload.filename ? 180 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [payload, listing, dialog]);
+  return state?.payload === payload ? state : undefined;
 }
 
 export function fileLabel(root: string, filename: string, files?: FileName[]) {

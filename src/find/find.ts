@@ -18,12 +18,13 @@ import { renderSelectionBar } from './SelectionBar';
 import { filterResults, type Selection } from './filter-results';
 import { searchCatalog, scopeFor, readSource, clearSources } from './find-source';
 import { renderResults, reveal } from './Results';
-import { $ } from '../shared/common';
+import { $, toast } from '../shared/common';
+import { acceptsBookmark, bookmarkRow, setBookmarkSource, type Bookmark } from './bookmark-store';
 import { available, choice, selectionGroups, syncFamilyChoices } from './sound-selection';
 import { flattenGroups, retainFocus, trackTitle } from './find-rows';
 import { bindNavigation } from './playback-navigation';
 import { watchParameters } from './parameters';
-import { revealChange } from '../shared/interaction';
+import { locationHighlight, revealChange } from '../shared/interaction';
 import { type PlaybackState, stop, toggle, refreshFavorite } from '../player/player';
 import {
   openFavorites,
@@ -122,6 +123,7 @@ export function mountFind(context: FindContext, target: Entry | null = null) {
   clearSources();
   cart.reset();
   catalog = searchCatalog(ctx.source);
+  if (has('bookmarks')) setBookmarkSource(ctx.source);
   showHints = false;
   recent = [];
   resumeGame(target, true);
@@ -212,7 +214,24 @@ function recentEntries() {
   roster();
 }
 
-async function enter(entry: CatalogEntry, number?: Choice, keep = false, mediaId = '', reloading = false) {
+export function locateBookmark(item: Bookmark) {
+  if (!has('bookmarks') || !ctx?.source || !acceptsBookmark(item, ctx.source)) return;
+  const entry = catalog.entries.find((e) => e.id === item.target);
+  if (!entry)
+    return toast(t('当前目录中没有收藏的对象。', 'The bookmarked entry is missing from this game folder.'));
+  rosterQuery = '';
+  revealEntry++;
+  void enter(entry, item.lobby ? [0] : item.skins, false, '', false, item);
+}
+
+async function enter(
+  entry: CatalogEntry,
+  number?: Choice,
+  keep = false,
+  mediaId = '',
+  reloading = false,
+  bookmark?: Bookmark,
+) {
   if (lifetime.aborted) return;
   const initial = !$('results').childElementCount;
   const signal = leaveListing(true);
@@ -238,9 +257,30 @@ async function enter(entry: CatalogEntry, number?: Choice, keep = false, mediaId
       previousSharing,
       hideBase: ctx.settings.hide_base,
     },
-    present,
+    () => {
+      if (!bookmark) present();
+    },
   );
   if (signal.aborted) return;
+  if (bookmark) {
+    const locate = await bookmarkRow(bookmark, bookmark.lobby ? current.lobbyTracks : current.tracks);
+    if (signal.aborted) return;
+    current.view = bookmark.event ? 'events' : 'media';
+    current.hideShared = false;
+    current.showFragments = true;
+    recentEntries();
+    refresh({ locate });
+    finishTransition();
+    const hit = selected;
+    if (!hit)
+      return toast(
+        t('无法在当前目录中唯一确认收藏位置。', 'Could not uniquely match the bookmark in this game folder.'),
+      );
+    requestAnimationFrame(() => {
+      if (!signal.aborted && selected === hit) reveal(hit.index, locationHighlight());
+    });
+    return;
+  }
   if (current.interrupted && !current.tracks.length) {
     onReconnect(signal, () => {
       if (searchMode === 'find' && !current.review) void enter(entry, number, true, mediaId, true);
@@ -290,7 +330,11 @@ function header() {
   return results.selected;
 }
 
-function refresh({ restore, offset = 0 }: { restore?: Review; offset?: number } = {}) {
+function refresh({
+  restore,
+  offset = 0,
+  locate,
+}: { restore?: Review; offset?: number; locate?: (rows: Row[]) => Row | undefined } = {}) {
   const m = model;
   const before = m.filters;
   const previous = selected;
@@ -308,7 +352,7 @@ function refresh({ restore, offset = 0 }: { restore?: Review; offset?: number } 
   rows = result.rows;
   const target = restore && !restore.changed ? restore.selected : previous;
   const keep = !favoriteFocus && (restore?.changed || audio?.playing || audio?.loading || audio?.progress);
-  selected = retainFocus(rows, target, !!keep);
+  selected = locate ? locate(rows) : retainFocus(rows, target, !!keep);
   m.available = result.available;
   m.summary = result.summary;
   m.empty = result.empty;
@@ -491,7 +535,10 @@ function renderSelection() {
         t.scope.locale === scope.locale &&
         t.scope.champion === scope.champion &&
         t.scope.map === scope.map &&
-        t.stamp !== stamp,
+        // 会话中的大厅、不同皮肤和重新打开的目录各有凭据。提交时由后端核验原目录和位置。
+        (capabilities.selection === 'session' && scope.source_ref
+          ? t.scope.source_stamp !== scope.source_stamp
+          : t.stamp !== stamp),
     );
   const { warning: sourceWarning, lobbyWarning } = model;
   const warning = () =>

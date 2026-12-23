@@ -155,7 +155,7 @@ type Toggle = { [K in keyof Draft]: Draft[K] extends boolean ? K : never }[keyof
 
 type Props = {
   ctx: SettingsContext;
-  boot: Boot;
+  boot?: Boot;
   logs: Diagnostics | undefined;
   profileDirectory: string;
   initialPage: Page;
@@ -167,7 +167,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
   const pages = [
     ['general', t('工作台', 'Workbench')],
     ['player', t('播放器', 'Player')],
-    ['delivery', t('存储与导出', 'Storage & export')],
+    ['delivery', boot ? t('存储与导出', 'Storage & export') : t('导出', 'Export')],
   ] as const;
   const themes = { clean: t('清爽', 'Clean'), hextech: t('海克斯', 'Hextech') };
   const nameModes = { ui: t('跟随界面', 'Interface'), audio: t('跟随配音', 'Game audio') };
@@ -195,10 +195,10 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
     browse: t('浏览', 'Browsing'),
     both: t('试听＋浏览', 'Both'),
   };
-  const [root, setRoot] = useState(boot.custom);
+  const [root, setRoot] = useState(boot?.custom ?? '');
   const output = useOutput(boot, root);
   const { value, invalid, moving } = output;
-  const [page, setPage] = useState<Page>(invalid || boot.outputError ? 'delivery' : initialPage);
+  const [page, setPage] = useState<Page>(invalid || boot?.outputError ? 'delivery' : initialPage);
   const [draft, setDraft] = useState(editablePreferences);
   const [delivery, setDelivery] = useState(deliveryPreferences);
   const [level, setLevel] = useState(logs?.level ?? 'warning');
@@ -243,7 +243,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
   }
 
   async function save() {
-    if (ctx.blocked() && value !== boot.custom)
+    if (boot && ctx.blocked() && value !== boot.custom)
       return problem(
         new Error(
           t('请等当前任务结束后再更改存储位置', 'Wait for the current task to finish before changing storage.'),
@@ -256,7 +256,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
       await commitPreferences({ ...draft, ...delivery });
       if (changedNames) refreshText();
       if (!submit.current) appearance(settings);
-      if (value !== boot.custom || boot.outputError) {
+      if (boot && (value !== boot.custom || boot.outputError)) {
         const result = await operations.setup({ action: 'output', root: value });
         if (result.moving) return migrationView(() => ctx.refresh('delivery'));
         if (settings.library !== result.paths.library) clearLibraryPortraits();
@@ -275,7 +275,9 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
     <div className="preferences">
       <nav aria-label={t('设置分类', 'Settings categories')}>
         <Segments
-          options={pages}
+          options={pages.filter(
+            ([key]) => key !== 'player' || capabilities.preview.device || capabilities.preview.region,
+          )}
           value={page}
           attribute="page"
           onChange={setPage}
@@ -302,7 +304,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             {toggle('adaptive_color', 'adaptive-color', t('跟随英雄和地图配色', 'Use champion and map colors'))}
           </>
         )}
-        {has('library') && (
+        {boot && has('library') && (
           <Choice
             id="startup-source"
             label={t('启动时加载', 'Start with')}
@@ -350,11 +352,12 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
           t('默认隐藏与原皮共用的声音', 'Hide sounds shared with the base skin by default'),
         )}
         {toggle('ignore_revision', 'ignore-revision', t('忽略游戏版本修订号', 'Hide game revision numbers'))}
-        {toggle(
-          'open_browser',
-          'open-browser',
-          t('下次启动时自动打开浏览器', 'Open the browser automatically on startup'),
-        )}
+        {boot &&
+          toggle(
+            'open_browser',
+            'open-browser',
+            t('下次启动时自动打开浏览器', 'Open the browser automatically on startup'),
+          )}
         {logs && (
           <div className="log-options">
             <Choice
@@ -393,13 +396,13 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
           toggle('region', 'enable-region', t('显示 A/B 区间循环', 'Show A/B looping controls'))}
       </section>
       <section id="pref-delivery" hidden={page !== 'delivery'}>
-        <OutputField boot={boot} value={root} onChange={setRoot} output={output} />
-        {has('library') && (
+        {boot && <OutputField boot={boot} value={root} onChange={setRoot} output={output} />}
+        {boot && has('library') && (
           <button className="btn btn-sec btn-xs" id="switch-library" onClick={() => openLibrary(ctx)}>
             {t('打开已有媒体库…', 'Open existing library…')}
           </button>
         )}
-        {has('autoSave') && (
+        {boot && has('autoSave') && (
           <div>
             <Choice
               id="auto-save"
@@ -432,18 +435,29 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             onChange={(export_names) => setDraft({ ...draft, export_names })}
           />
         )}
-        <DeliveryFields values={delivery} onChange={setDelivery} />
-        {has('folder') &&
+        <DeliveryFields
+          values={delivery}
+          onChange={setDelivery}
+          organized={!!boot || !!capabilities.delivery.zip}
+        />
+        {boot &&
+          has('folder') &&
           directories.desktop &&
           toggle(
             'open_after_export',
             'open-after-export',
             t('导出完成后打开所在文件夹', 'Open the containing folder after export'),
           )}
-        <div className="config-location">
-          {t('配置与收藏', 'Settings and favorites')}
-          <small className="mono">{profileDirectory}</small>
-        </div>
+        {boot ? (
+          <div className="config-location">
+            {t('配置与收藏', 'Settings and favorites')}
+            <small className="mono">{profileDirectory}</small>
+          </div>
+        ) : (
+          <small className="pref-note">
+            {t('偏好保存在当前浏览器的本站数据中。', 'Preferences are saved in this browser for this site.')}
+          </small>
+        )}
       </section>
       <DialogFooter>
         <button className="btn btn-sec" id="cancel-settings" onClick={closeDialog}>
@@ -459,7 +473,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
 
 export function openSettings(
   ctx: SettingsContext,
-  boot: Boot,
+  boot: Boot | undefined,
   logs: Diagnostics | undefined,
   profileDirectory: string,
   page: Page,

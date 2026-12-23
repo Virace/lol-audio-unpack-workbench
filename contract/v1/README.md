@@ -80,8 +80,21 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 | `cancel`、`retry`、`history`、`reports` | 依赖任务查询。失联后先按提交或任务编号恢复，只重试明确失败的部分 |
 | `items`、`multiSkin`、`lobby`、`family`、`sharing` | 按实际目标、皮肤和来源分别开放。装备还需 `item` 目标及对应地图资料 |
 | `preview`、`parameters`、`portraits`、`cover` | 波形、跳播、区间、速度、设备、参数和图像各自按需提供。区间依赖跳播 |
-| `skinArt` | [皮肤原画](operations.md#皮肤原画)扩展依赖 `cover`。沿用原来的读取权限和方法。保存预览偏好还需 `profile` |
-| `gameNames` | [资料与导出名称](operations.md#游戏资料与导出名称)扩展。沿用现有操作，偏好持久化依赖 `profile`，实际路径预览依赖 `exportPreview` |
+| `skinArt` | [皮肤原画](operations.md#皮肤原画)扩展依赖 `cover`。沿用原来的读取权限和方法 |
+| `gameNames` | [资料与导出名称](operations.md#游戏资料与导出名称)扩展。沿用现有操作，实际路径预览依赖 `exportPreview` |
+| `browserPreferences` | 由工作台按站点保存界面、布局与播放偏好。与本机 `profile`、`setup` 互斥 |
+| `bookmarks` | 由工作台保存位置线索，要求可核实的版本、语言、对象和来源。与 `favorites`、`library` 互斥 |
+| `delivery.zip` | 要求 `download`、`exportPreview` 和 `previewDelivery`。多选另需 `delivery.multiple` |
+
+### 浏览器位置与直接下载
+
+这些可选项沿用 API 1.0。未声明时保留既有交付和设置流程。工作台只在相应能力开启时使用站点存储。位置线索不包含游戏目录、原件、授权、来源引用或目录凭据。重新授权后以当前 `builds`、语言、英雄或地图、款式、媒体号和来源复核，不能唯一匹配时禁止直接试听和导出。
+
+`previewDelivery(input, context)` 接收去掉 `submission` 的下载参数。它使用和提交相同的完整选择，返回 `files`（按输出顺序的相对目录、文件名和扩展名）、可选 `archive`（ZIP 建议文件名）和 `skipped`（被独有筛选排除的位置数）。`folder` 使用正斜线，平铺为空。预览不触发下载或写入，不预占提交号。详情和冲突避让以同一输入、同一源版本为准。浏览器仍可改变保存名。
+
+- 选择按首次出现的范围与 `stamp` 分组，组内相同 ID 和来源沿用第一次的 `preferred`。自定义 `filename` 只允许单位置文件名，不能带路径。`naming_language` 固定标签语言，`name_language` 决定游戏专名。
+- `organized` 启用对象目录后可按 `group_type`、`group_event` 分组。一个位置的不同关联事件分别保留。`unique_only` 只剔除已证实共用的内容。多文件或有目录时自动打包，`zip` 可强制单文件打包。这些开关默认关闭。
+- 无匹配时返回空列表，不提交。范围过期、来源变化、歧义或无法生成完整结果时拒绝操作。取消信号、切源和关闭应阻止迟到的下载。提交仍需唯一的 `submission`，一个包计一次 `download_started`，不代表已写入磁盘。
 
 ### 英雄和地图名单的双语约定
 

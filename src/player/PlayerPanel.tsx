@@ -8,6 +8,7 @@ import type { Track } from '../shared/track-types';
 import type { Region } from './preview-stream';
 import type { PreviewState } from '../../contract/v1/playback';
 import { capabilities, has } from '../shared/runtime';
+import { BookmarkButton } from '../find/Bookmarks';
 
 export const modes = [
   { id: 'once', zh: '单次播放', en: 'Play once' },
@@ -158,11 +159,15 @@ function Waveform({ state, region, actions }: PlayerProps) {
   );
 }
 
-type TransportProps = Pick<PlayerProps, 'favorite' | 'mode' | 'actions'> & { loading: boolean; playing: boolean };
-const Transport = memo(function Transport({ favorite, loading, playing, mode, actions }: TransportProps) {
+type TransportProps = Pick<PlayerProps, 'favorite' | 'mode' | 'actions' | 'track'> & {
+  loading: boolean;
+  playing: boolean;
+};
+const Transport = memo(function Transport({ favorite, loading, playing, mode, actions, track }: TransportProps) {
   const lang = useLanguage();
   return (
     <div className="transport">
+      {has('bookmarks') && <BookmarkButton track={track} />}
       {has('favorites') && (
         <PlayerButton
           name="favorite"
@@ -275,7 +280,7 @@ export function PlayerPanel(props: PlayerProps) {
         </PlayerButton>
       </div>
       <Waveform {...props} />
-      <Transport {...{ favorite, loading, playing, mode, actions }} />
+      <Transport {...{ favorite, loading, playing, mode, actions, track }} />
       <Volume {...{ speed, volume, muted, actions }} />
       {capabilities.preview.seek && capabilities.preview.region && (
         <div className="ab-controls" data-ui="regionControls" hidden={!props.showRegion}>

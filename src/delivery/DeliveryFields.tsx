@@ -21,17 +21,24 @@ type SelectProps<K extends string> = {
   label: string;
   labels: Record<K, string>;
   value: K;
+  disabled?: boolean;
   onChange: (value: K) => void;
 };
 
-function SelectBox<K extends string>({ id, label, labels, value, onChange }: SelectProps<K>) {
+function SelectBox<K extends string>({ id, label, labels, value, disabled, onChange }: SelectProps<K>) {
   const choices: readonly string[] =
     id === 'format' ? capabilities.delivery.formats : (capabilities.delivery.samples ?? []);
   const permitted = (key: string) => choices.includes(key);
   return (
     <div className="line space">
       <label htmlFor={id}>{label}</label>
-      <select className="input" id={id} value={value} onChange={(event) => onChange(event.target.value as K)}>
+      <select
+        className="input"
+        id={id}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value as K)}
+      >
         {Object.keys(labels)
           .filter((key) => permitted(key))
           .map((key) => (
@@ -50,6 +57,7 @@ type Props = {
   exporting?: boolean;
   organized?: boolean;
   alongside?: boolean;
+  disabled?: boolean;
 };
 
 // 平铺或批量期间另存只限制本次可用的选项，保留用户在设置中选择的默认分组和硬链接偏好。
@@ -59,6 +67,7 @@ export function DeliveryFields({
   exporting = false,
   organized = true,
   alongside = false,
+  disabled,
 }: Props) {
   useLanguage();
   return (
@@ -68,6 +77,7 @@ export function DeliveryFields({
         label={exporting ? t('保存格式', 'Format') : t('默认导出格式', 'Default export format')}
         labels={formats}
         value={values.format}
+        disabled={disabled}
         onChange={(format) => onChange({ ...values, format })}
       />
       <div id="samples" hidden={values.format === 'wem'}>
@@ -76,6 +86,7 @@ export function DeliveryFields({
           label={t('WAV 采样格式', 'WAV sample format')}
           labels={samples}
           value={values.sample_format}
+          disabled={disabled}
           onChange={(sample_format) => onChange({ ...values, sample_format })}
         />
       </div>
@@ -86,7 +97,7 @@ export function DeliveryFields({
             type="checkbox"
             id="group_type"
             checked={values.group_type}
-            disabled={!organized}
+            disabled={disabled || !organized}
             onChange={(event) => onChange({ ...values, group_type: event.target.checked })}
           />
           {t('按音频类型', 'Audio type')}
@@ -96,29 +107,32 @@ export function DeliveryFields({
             type="checkbox"
             id="group_event"
             checked={values.group_event}
-            disabled={!organized || alongside}
+            disabled={disabled || !organized || alongside}
             onChange={(event) => onChange({ ...values, group_event: event.target.checked })}
           />
           {t('按事件', 'Event')}
         </label>
       </div>
-      <div id="link-option" hidden={values.format === 'wav' || alongside}>
-        <label>
-          <input
-            type="checkbox"
-            id="hardlink"
-            checked={values.hardlink}
-            onChange={(event) => onChange({ ...values, hardlink: event.target.checked })}
-          />
-          {t('原件使用硬链接', 'Use hard links for originals')}
-        </label>
-        <small>
-          {t(
-            '仅限同一卷。原地修改会同时改动库内原件，WAV 始终独立保存。',
-            'Both folders must be on the same volume. Editing a linked file in place also changes the library original. WAV files are always separate.',
-          )}
-        </small>
-      </div>
+      {capabilities.delivery.targets.includes('task') && (
+        <div id="link-option" hidden={values.format === 'wav' || alongside}>
+          <label>
+            <input
+              type="checkbox"
+              id="hardlink"
+              checked={values.hardlink}
+              disabled={disabled}
+              onChange={(event) => onChange({ ...values, hardlink: event.target.checked })}
+            />
+            {t('原件使用硬链接', 'Use hard links for originals')}
+          </label>
+          <small>
+            {t(
+              '仅限同一卷。原地修改会同时改动库内原件，WAV 始终独立保存。',
+              'Both folders must be on the same volume. Editing a linked file in place also changes the library original. WAV files are always separate.',
+            )}
+          </small>
+        </div>
+      )}
     </div>
   );
 }

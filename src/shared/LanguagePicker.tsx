@@ -9,6 +9,7 @@ import { localeName } from './game-locales';
 import { audioLocale, gameLocales, nameFallback } from './game-names';
 import { mode } from './navigation';
 import { settings } from '../settings/preferences';
+import { saveBrowserPreferences } from '../settings/browser-preferences';
 
 // 与音量等即时设置分开排队，避免连点时旧请求最后写回，或其他标签页保存无关设置时覆盖语言。
 let pending = Promise.resolve();
@@ -90,9 +91,10 @@ export function LanguagePicker({ id }: { id: string }) {
   function select(value: Language) {
     const request = ++revision;
     setLanguage(value);
-    if (!has('profile')) return;
+    if (!has('profile') && !has('browserPreferences')) return;
     pending = pending
       .then(async () => {
+        if (has('browserPreferences')) return saveBrowserPreferences({ ui_language: value });
         await operations.profileUpdate({ settings: { ui_language: value } });
       })
       .catch((error) => {

@@ -21,3 +21,10 @@
 .export-paths .error { padding: 0; }
 .export-paths .mono { overflow-wrap: anywhere; }
 .export-paths .mono strong { color: var(--primary); }
+.export-paths .download-files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  max-height: 10rem;
+  overflow: auto;
+}

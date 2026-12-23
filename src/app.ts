@@ -25,9 +25,10 @@ import { renderShell } from './shell/Shell';
 import { changePage, mode, searchMode, type Mode } from './shared/navigation';
 import { taskController } from './tasks/task-controller';
 import { mountBatch, leaveBatch, showHistory } from './batch/batch';
-import { mountFind, showFavorites, gameEntry, resumeGame, suspendFind } from './find/find';
+import { mountFind, showFavorites, gameEntry, resumeGame, suspendFind, locateBookmark } from './find/find';
 import { playSourceDial } from './shell/source-dial';
 import { settings, loadSettings, persist } from './settings/preferences';
+import { browserPreferences } from './settings/browser-preferences';
 import { setFavorites, archiveFavorites, refreshLibrary, prepareLibrary, libraryEntry } from './library/favorites';
 import { revealChange } from './shared/interaction';
 import './shared/controls';
@@ -71,6 +72,7 @@ function render() {
     connecting,
     message,
     save,
+    locateBookmark,
     choose,
     preferences,
     openLibrary: () => openLibrary(ctx),
@@ -239,6 +241,7 @@ async function connectGame() {
 }
 
 async function preferences(page: 'general' | 'player' | 'delivery' = 'general'): Promise<void> {
+  if (has('browserPreferences')) return openSettings(ctx, undefined, undefined, '', page, settingsChanged);
   if (!has('setup') || !has('profile') || (!ctx.source && !profileDirectory)) return;
   let logs;
   try {
@@ -252,13 +255,14 @@ async function preferences(page: 'general' | 'player' | 'delivery' = 'general'):
   } catch (error) {
     return problem(error);
   }
-  openSettings(ctx, boot, logs, profileDirectory, page, () => {
-    render();
-    window.dispatchEvent(new Event('preferences'));
-    if (mode === 'welcome') return init();
-    if (mode === 'batch') switchMode(mode);
-    if (mode === 'favorites') refreshLibrary();
-  });
+  openSettings(ctx, boot, logs, profileDirectory, page, settingsChanged);
+}
+function settingsChanged() {
+  render();
+  window.dispatchEvent(new Event('preferences'));
+  if (mode === 'welcome' && has('setup')) return init();
+  if (mode === 'batch') switchMode(mode);
+  if (mode === 'favorites') refreshLibrary();
 }
 function openLibrarySource() {
   ++pendingSource;
@@ -288,6 +292,10 @@ async function init(): Promise<void> {
       restoreLanguage(ui_language);
       loadSettings(savedSettings);
       if (has('favorites')) setFavorites(profile.favorites);
+    } else if (has('browserPreferences')) {
+      const { ui_language, ...savedSettings } = browserPreferences();
+      restoreLanguage(ui_language);
+      loadSettings(savedSettings);
     }
     appearance(settings);
     document.body.classList.toggle('dense', settings.dense);

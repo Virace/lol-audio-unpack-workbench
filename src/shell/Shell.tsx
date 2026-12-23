@@ -9,6 +9,8 @@ import { localeName } from '../shared/game-locales';
 import { directories } from '../shared/paths';
 import { useTaskBlocked } from '../tasks/ExportButton';
 import { Tools } from './Studio';
+import { BookmarkListButton } from '../find/Bookmarks';
+import type { Bookmark } from '../find/bookmark-store';
 import { settings, versionLabel } from '../settings/preferences';
 import { Segments } from '../shared/Segments';
 import { showDialog } from '../shared/dialog';
@@ -36,6 +38,22 @@ function Guide() {
             {t(
               '切换对象或皮肤后，请从新列表重新选择声音。',
               'Choose sounds again after changing champion or skin.',
+            )}
+          </p>
+        )}
+        {has('bookmarks') && (
+          <p>
+            {t(
+              '点击声音旁的心形按钮收藏位置。重新打开同版本、同配音的游戏目录后，从顶部的“位置收藏”找回声音。本站不会保存音频原件。',
+              'Select the heart beside a sound to bookmark it. Reopen the same game version and audio language, then use Bookmarks in the toolbar to find it again. This site does not save the audio.',
+            )}
+          </p>
+        )}
+        {has('browserPreferences') && (
+          <p>
+            {t(
+              '语言、布局和播放偏好保存在此浏览器的本站数据中。',
+              'Language, layout and playback preferences are saved in this browser for this site.',
             )}
           </p>
         )}
@@ -180,6 +198,7 @@ type ShellProps = {
   source: Source | null;
   choose: () => void;
   preferences: () => void;
+  locateBookmark: (item: Bookmark) => void;
   openLibrary: () => void;
   retry: () => void;
   openFind: () => void;
@@ -198,6 +217,7 @@ function Header({
   message,
   choose,
   preferences,
+  locateBookmark,
   openLibrary,
   retry,
   openFind,
@@ -271,6 +291,7 @@ function Header({
           <Icon name="chevronDown" />
         </button>
         <LanguagePicker id="language" />
+        {has('bookmarks') && !batch && <BookmarkListButton source={source} locate={locateBookmark} />}
         <div id="appearance">
           <Tools dense={settings.dense} save={save} />
         </div>
@@ -280,7 +301,7 @@ function Header({
         <button
           className="btn btn-sec btn-sm"
           id="settings"
-          hidden={!has('setup') || !has('profile')}
+          hidden={!has('browserPreferences') && (!has('setup') || !has('profile'))}
           aria-label={t('设置', 'Settings')}
           onClick={() => preferences()}
         >
