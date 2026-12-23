@@ -1,0 +1,2 @@
+# 工作台打包需要仓内依赖路径，Motion 的类型解析也依赖本地 React 类型。
+enableGlobalVirtualStore: false

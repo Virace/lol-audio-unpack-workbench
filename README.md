@@ -25,17 +25,19 @@
 
 ## 开发工作台
 
-使用 Node.js 24 和 [package.json](package.json) 的 `packageManager` 指定的 pnpm 版本。以下命令在本仓根目录运行。若未配置 `pnpm` 命令，可将下文的 `pnpm` 换成 `corepack pnpm`。构建无需 Python、游戏文件或其他源码仓库。
+使用 Node.js 24 和 [package.json](package.json) 的 `devEngines.packageManager` 指定的 aube 版本。在仓库根目录运行以下命令。构建无需 Python、游戏文件或其他源码仓库。
+
+mise 可读取 `.node-version` 选择 Node.js。[aube-workspace.yaml](aube-workspace.yaml) 将虚拟依赖目录留在 `node_modules/.aube/`，供 TypeScript 解析 React 类型和打包器核对许可证。依赖变更时同步提交 `aube-lock.yaml`。
 
 ~~~sh
-pnpm install --frozen-lockfile
-pnpm run check
-pnpm run build
+aube install --frozen-lockfile
+aube run check
+aube run build
 ~~~
 
-`pnpm run check` 检查页面、协议、示例和挂载入口的类型，并用 Prettier 检查脚本格式。`pnpm run build` 生成本仓 `dist/`。`pnpm run watch` 监听文件并重新构建。预览时按[本地交接步骤](RELEASING.md#本地交接)把成品装到 LAU，再打开 `lau-web` 打印的地址。检索词、技能词、标签和业务错误由后端随握手提供，更新数据无需复制 JSON 到本仓。
+`aube run check` 检查页面、协议、示例和挂载入口的类型，并用 Prettier 检查脚本格式。`aube run build` 生成本仓 `dist/`。`aube run watch` 监听文件并重新构建。预览时按[本地交接步骤](RELEASING.md#本地交接)把成品装到 LAU，再打开 `lau-web` 打印的地址。检索词、技能词、标签和业务错误由后端随握手提供，更新数据无需复制 JSON 到本仓。
 
-- **接入 LAU**　运行 `pnpm run package`，将 `release/` 中同版清单和静态包交给主仓的 `tools/workbench.py install`，重启 `lau-web`。改动后先完成新构建再换包，按[交接说明](RELEASING.md)核对 Server 和 Web 版本及回退。普通使用和打包 LAU 无需安装 Node.js。
+- **接入 LAU**　运行 `aube run package`，将 `release/` 中同版清单和静态包交给主仓的 `tools/workbench.py install`，重启 `lau-web`。改动后先完成新构建再换包，按[交接说明](RELEASING.md)核对 Server 和 Web 版本及回退。普通使用和打包 LAU 无需安装 Node.js。
 - **接入其他实现**　解压 `-contract.zip`，由同源宿主导入 `dist/workbench.js` 中的 `mountWorkbench`。从[单文件音频示例](contract/v1/examples/basic.js)开始，参照[最小接口和授权流程](contract/v1/README.md)实现来源、检索、试听和交付。按需开启[其他操作](contract/v1/operations.md)。使用注入入口时，工作台不会主动连接本机服务。
 - **验证实际操作**　用独立配置和输出打开同一版客户端，核对原事件、同号多来源、快速切条、离线取回和完整导出。用独立宿主关闭可选能力，检查菜单、键盘、自动保存和后台请求。权限模拟与系统弹窗分开记录。
 

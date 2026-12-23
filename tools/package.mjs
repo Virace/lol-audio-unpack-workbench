@@ -26,7 +26,7 @@ function checkPath(path) {
 }
 
 function inspect(path) {
-  checkPath(path.replace(/^node_modules\/\.pnpm\//, ''));
+  checkPath(path.replace(/^node_modules\/\.aube\//, ''));
   return lstatSync(path);
 }
 
@@ -81,12 +81,12 @@ function addContract(files, path = contract) {
   }
 }
 
-// 复用启动脚本的 pnpm，避免子进程从 PATH 选中另一个版本。
-function pnpm(args, stdio) {
+// 构建和读取锁文件都复用启动脚本的 aube。
+function aube(args, stdio) {
   const cli = process.env.npm_execpath;
-  if (!cli) throw new Error('请运行 pnpm run package 或 pnpm run package:dist');
-  const script = /\.[cm]?js$/.test(cli);
-  return execFileSync(script ? process.execPath : cli, script ? [cli, ...args] : args, {
+  if (!cli || !process.env.npm_config_user_agent?.startsWith('aube/'))
+    throw new Error('请运行 aube run package 或 aube run package:dist');
+  return execFileSync(cli, args, {
     encoding: 'utf8',
     windowsHide: true,
     stdio,
@@ -95,8 +95,8 @@ function pnpm(args, stdio) {
 
 function productionPackages() {
   // 从完整锁定树的生产入口遍历。--prod 会漏掉同时列在 devDependencies 的可选 peer。
-  const tree = pnpm(['list', '--lockfile-only', '--json', '--depth', 'Infinity']);
-  // pnpm 只在一处展开重复依赖，完整节点可能位于开发依赖下。
+  const tree = aube(['list', '--lockfile-only', '--json', '--depth', 'Infinity']);
+  // 通过完整节点解析重复引用，按安装路径区分不同 peer 组合。
   const expanded = new Map();
   const [root] = JSON.parse(tree, (_, node) => {
     if (node?.path && !node.deduped) expanded.set(node.path, node);
@@ -109,7 +109,7 @@ function productionPackages() {
       if (!full) throw new Error('依赖树不完整 ' + dep.from);
       const dir = relative(process.cwd(), dep.path).split(sep).join('/');
       if (packages.has(dir)) continue;
-      if (!dir.startsWith('node_modules/.pnpm/') || realpathSync(dir) !== resolve(dir))
+      if (!dir.startsWith('node_modules/.aube/') || realpathSync(dir) !== resolve(dir))
         throw new Error('无效的依赖目录 ' + dir);
       packages.set(dir, full);
       visit(full);
@@ -133,7 +133,7 @@ function addLicenses(files) {
     const entries = children(dir);
     const pkg = JSON.parse(read(dir + '/package.json'));
     if (pkg.name !== name || pkg.version !== version)
-      throw new Error('请运行 pnpm install --frozen-lockfile 更新依赖 ' + name);
+      throw new Error('请运行 aube install --frozen-lockfile 更新依赖 ' + name);
     const multiple = packages.some(([, dep]) => dep.from === name && dep.version !== version);
     const folder = multiple ? name + '@' + version : name;
     checkPath(folder);
@@ -200,7 +200,7 @@ function archive(name, files) {
 
 const { version: web } = JSON.parse(read('package.json'));
 if (typeof web !== 'string') throw new Error('package.json 缺少工作台版本');
-if (process.argv.includes('--build')) pnpm(['run', 'build'], 'inherit');
+if (process.argv.includes('--build')) aube(['run', 'build'], 'inherit');
 const commit = sourceCommit();
 validateVersion(web, commit);
 const files = pages(web);

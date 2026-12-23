@@ -25,17 +25,17 @@ Open the skin picker to browse skins that share audio or select several at once.
 
 ## Develop the interface
 
-Use Node.js 24 and the pnpm version pinned in [package.json](package.json). If `pnpm` is unavailable, use `corepack pnpm` in its place. Run these commands at the workbench repository root. No Python environment, game data or other source checkout is required.
+Use Node.js 24 and the aube version pinned by `devEngines.packageManager` in [package.json](package.json). Run these commands at the repository root. No Python environment, game data or other checkout is required. Keep the local virtual store setting in [aube-workspace.yaml](aube-workspace.yaml) for React type resolution and license collection. Include `aube-lock.yaml` with dependency changes.
 
 ~~~sh
-pnpm install --frozen-lockfile
-pnpm run check
-pnpm run build
+aube install --frozen-lockfile
+aube run check
+aube run build
 ~~~
 
-The checks cover the UI, contract, examples and public entry point. Vite writes the page to `dist/`. Use `pnpm run watch` to rebuild on changes. To preview the result, install the package in LAU as described below and open the URL printed by `lau-web`. The provider supplies current aliases, ability terms, labels and business messages at startup.
+The checks cover the UI, contract, examples and public entry point. Vite writes the page to `dist/`. Use `aube run watch` to rebuild on changes. To preview the result, install the package in LAU as described below and open the URL printed by `lau-web`. The provider supplies current aliases, ability terms, labels and business messages at startup.
 
-- For local LAU, run `pnpm run package`. Pass the matching manifest and static ZIP under `release/` to `tools/workbench.py install` in the LAU checkout. Restart `lau-web` and check both version numbers. See [handoff instructions](RELEASING.md).
+- For local LAU, run `aube run package`. Pass the matching manifest and static ZIP under `release/` to `tools/workbench.py install` in the LAU checkout. Restart `lau-web` and check both version numbers. See [handoff instructions](RELEASING.md).
 - For your own provider, extract the contract ZIP and import `mountWorkbench` from `dist/workbench.js` in a same-origin host. Try the [one-file example](contract/v1/examples/basic.js) and implement the [public backend interface](contract/v1/index.ts). Optional features are enabled individually.
 - Check the actual event, source and exported bytes with an isolated local profile. Test keyboard controls, playback, autosave and background requests under a minimal provider. Keep simulated permissions separate from native picker results.
 

@@ -6,15 +6,15 @@
 
 ## 本地交接
 
-在工作台仓库根目录使用 Node.js 24 和 `package.json` 指定的 pnpm 版本。以下步骤只在本地产生文件。
+在工作台仓库根目录使用 Node.js 24 和 `package.json` 指定的 aube 版本。以下步骤只在本地产生文件。
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm run check
-pnpm run package
+aube install --frozen-lockfile
+aube run check
+aube run package
 ```
 
-`pnpm run package` 会重新构建 `dist/`，再运行 [打包器](tools/package.mjs)。使用 `pnpm run watch` 时，等本轮构建完成后也可以在另一终端直接运行 `pnpm run package:dist`，复用当前 `dist/`。保留旧版本以备回退时，将同一版本的三个文件一起留存。再次构建相同版本会更新本地同名文件。
+`aube run package` 会重新构建 `dist/`，再运行 [打包器](tools/package.mjs)。使用 `aube run watch` 时，等本轮构建完成后也可以在另一终端直接运行 `aube run package:dist`，复用当前 `dist/`。保留旧版本以备回退时，将同一版本的三个文件一起留存。再次构建相同版本会更新本地同名文件。
 
 以 Web 1.0.0 为例，三个文件都在 `release/` 下。
 
@@ -36,7 +36,7 @@ uv run --locked lau-web
 
 ## 清单与复核
 
-- `schema: 1` 的 `web` 必须与页面 `data-web` 和 `package.json` 的 `version` 相同。Web 版本使用三段数字，可带 `-pre.1` 这样的预发布标识。依赖变更时同步更新 `pnpm-lock.yaml`。打包器从锁定的生产依赖树收集许可，并核对安装版本。
+- `schema: 1` 的 `web` 必须与页面 `data-web` 和 `package.json` 的 `version` 相同。Web 版本使用三段数字，可带 `-pre.1` 这样的预发布标识。依赖变更时同步更新 `aube-lock.yaml`。打包器从锁定的生产依赖树收集许可，并核对安装版本。
 - `repository` 标明来源仓库，`commit` 是干净工作树的 Git 提交号。尚无提交、有本地修改或没有 Git 元数据时，此值为 `null`，仅供本地交接。公开附件应来自本仓的[正式发布渠道](https://github.com/Virace/lol-audio-unpack-workbench/releases)。摘要用于核实内容，下载前仍须核对来源。
 - `api.major` 必须相同，Server 的次版本不得低于 `api.min_minor`。`resource_format` 必须相同。前端包不固定某次会话的业务词表修订号。
 - `entry` 是默认同源页面，`module` 是公开装配模块，`license` 是项目许可。`types` 只在接入包中提供，TypeScript 宿主可直接从 `dist/workbench.js` 导入，保留旁边的 `workbench.d.ts` 和同级目录下的 `contract/v1/`。`static` 和 `contract` 都有 `name`、`size`、`sha256` 和 `files`。各文件项以 `path` 标识 ZIP 内的相对路径，大小以字节计，摘要按实际文件字节计算。
@@ -51,7 +51,7 @@ uv run --locked lau-web
 
 ## Handoff in English
 
-Use Node.js 24 and the pnpm version pinned in `package.json` in this repository. Run `pnpm install --frozen-lockfile`, `pnpm run check`, then `pnpm run package`. The three files under `release/` share a versioned prefix. Keep the manifest and static ZIP together for local LAU installation. The contract ZIP also carries the public entry point, declarations and [integration guide](contract/v1/README.md). The backend provides the current search and message resources. Local installation requires an LAU checkout with `tools/workbench.py` and a compatible API. Earlier full bundles use their own embedded page.
+Use Node.js 24 and the aube version pinned in `package.json` in this repository. Run `aube install --frozen-lockfile`, `aube run check`, then `aube run package`. The three files under `release/` share a versioned prefix. Keep the manifest and static ZIP together for local LAU installation. The contract ZIP also carries the public entry point, declarations and [integration guide](contract/v1/README.md). The backend provides the current search and message resources. Local installation requires an LAU checkout with `tools/workbench.py` and a compatible API. Earlier full bundles use their own embedded page.
 
 Check the source, ZIP sizes and SHA-256 values against the manifest. The API major and resource format must match, and the server must support at least the specified API minor. A null commit identifies a local build without a verified clean checkout. Preserve older matching sets before rebuilding the same version.
 

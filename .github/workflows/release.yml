@@ -24,12 +24,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version-file: .node-version
           package-manager-cache: false
-      - run: corepack enable pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run check
-      - run: pnpm run package
+      - uses: jdx/aube-action@da06c8ebd91a8ac9be3e7a397a631b61cb91063c # v1
+        with:
+          version: auto
+      - run: aube install --frozen-lockfile
+      - run: aube run check
+      - run: aube run package
       - name: 回读两份 ZIP
         run: |
           for file in release/*.zip; do unzip -tq "$file"; done

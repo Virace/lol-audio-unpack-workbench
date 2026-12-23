@@ -3,7 +3,12 @@
   "version": "1.0.0",
   "license": "AGPL-3.0-only",
   "private": true,
-  "packageManager": "pnpm@12.30.1",
+  "devEngines": {
+    "packageManager": {
+      "name": "aube",
+      "version": "2.13.0"
+    }
+  },
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit && prettier --check \"src/**/*.{js,jsx,ts,tsx}\" \"contract/**/*.{js,ts}\" \"tools/*.mjs\" public/workbench.js vite.config.js",
