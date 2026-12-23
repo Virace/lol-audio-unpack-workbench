@@ -49,7 +49,31 @@ uv run --locked lau-web
 
 获得发布授权后，由维护者核对三份附件和接入说明，再公开草稿。只有公开版本可供 LAU 自动选取。首次自动选包前，工作台需要至少一个已公开且兼容的版本。无需向 LAU 或其他仓库写入，也不需要在页面中放置发行凭据。
 
+## 在线工作台
+
+本仓的 [deploy-site](.github/workflows/deploy-site.yml) 从本仓和 [LAU Web](https://github.com/Virace/lol-audio-unpack-web) 的公开发行附件组装 [lauw.oogoo.top](https://lauw.oogoo.top/)。[宿主页](site/start.js) 在同一来源加载 `mountWorkbench`、`createBackend` 和后端配套资源。启动时不探测本机服务，未授权时不读游戏目录。这里不更新 LAU 本体或文档站。
+
+### 本地装配
+
+工作台清单旁放同版 `-contract.zip`。浏览器后端清单旁放同版 `-backend.zip` 与 `lau-resources-v1.json`。在本仓装好依赖后执行以下命令，按实际位置替换路径。
+
+~~~sh
+aube run site release/lol-audio-unpack-workbench-1.1.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json
+~~~
+
+终端打印 `release/site-<摘要>/`。用本机静态服务从该目录根路径打开，或运行 `wrangler dev --local --assets <该目录>`。核对 Server 与 Web 版本、同源框架、目录选择与撤权、真实检索、试听出声、单件和 ZIP 下载。站点清单 `versions.json` 保存两仓版本、来源提交、附件摘要、API、资源修订及文件列表。工作台接入文档不随站点发布。
+
+### 发布、验证和回退
+
+- 从两个仓库任一方将发行草稿公开时，`release.published` 通知工作台在 `main` 重新选包。普通提交、创建标签或保存草稿不会部署。先于工作流创建的标签可能没有通知入口，首次配齐附件后可手动运行 `sync`。若用自动化公开草稿，GitHub 默认令牌发出的发布事件可能不会触发下游任务，需显式调度。
+- 默认 `preview` 同时接收公开正式版及预发布版。将本仓 Actions 仓库变量 `SITE_CHANNEL` 设为 `stable` 后排除预发布标记和预发布版本号。选取版本号最高且有兼容后端的工作台，再选能搭配它的最高后端版本。后端须满足最低 API 次版本，双方 API 主版本、资源格式须一致，工作台须满足后端指定的最低版本。无匹配、附件缺失、提交或摘要不一致均中止。
+- 在 Actions 选择 **deploy-site**，分支选 `main`。默认 `verify` 只读取 Worker 部署记录并访问域名。`build` 只生成 `lauw-site` 站点附件，可同时指定两个完整标签。`sync` 自动选包并发布。`deploy` 必须同时指定两个公开标签，使用当前宿主重新装配。两种发布串行执行，相同组合跳过重复上传。
+- `production` 环境变量 `CLOUDFLARE_ACCOUNT_ID` 和环境密钥 `CLOUDFLARE_API_TOKEN` 仅用于既有 Worker `lauw`。授权单个 Worker 的 Editor 即可。自定义域名由 Cloudflare 单独维护。[Wrangler 配置](wrangler.jsonc) 不修改域名。建议环境仅允许 `main`。
+- 每次上线保留上版的延迟加载资源，入口和清单禁用缓存，按摘要分目录缓存模块。上线后核验域名、清单、入口与 WASM。若线上检查失败，立即检查 Worker 的部署记录，在 Cloudflare 控制台将 `lauw` 回退到上一个通过验收的版本，核对 `versions.json` 和实际操作。需要连同旧宿主一起恢复时使用 Worker 版本回退。
+
 ## Handoff in English
+
+For the website, run `aube run site <workbench-manifest> <backend-manifest>` with the contract ZIP next to the first manifest and the backend ZIP and pinned resource JSON next to the second. Serve the printed directory over localhost. The [site workflow](.github/workflows/deploy-site.yml) runs on main. Both repositories can trigger a sync when a release is published. Preview mode includes prereleases. Set the repository variable `SITE_CHANNEL` to `stable` to exclude them. Use `verify` for read-only Cloudflare checks, `build` for an artifact, `sync` for automatic deployment, or `deploy` for two explicit tags. Restore the previous Worker version to roll back the entire site.
 
 Use Node.js 24 and the aube version pinned in `package.json` in this repository. Run `aube install --frozen-lockfile`, `aube run check`, then `aube run package`. The three files under `release/` share a versioned prefix. Keep the manifest and static ZIP together for local LAU installation. The contract ZIP also carries the public entry point, declarations and [integration guide](contract/v1/README.md). The backend provides the current search and message resources. Local installation requires an LAU checkout with `tools/workbench.py` and a compatible API. Earlier full bundles use their own embedded page.
 

@@ -6,6 +6,8 @@ This is the V4 workbench for [LoL Audio Unpack](https://github.com/Virace/lol-au
 
 **Web 1.1.0** remains compatible with API 1.0 and resource format 1. A compatible LAU service or same-origin host supplies game data and audio. The static ZIP alone cannot read a game installation.
 
+The [online workbench](https://lauw.oogoo.top/) uses the [LAU Web](https://github.com/Virace/lol-audio-unpack-web) WASM backend. Once the preview opens, select your installation in a browser that supports directory access. Game files stay on your device. The site updates independently of the bundled desktop UI. See [website delivery](RELEASING.md#handoff-in-english).
+
 Find sounds and Batch share one champion and map list for the current game. Library lists saved entries. Switch to **Library** in the top bar to see a wave of sound around the record. Switch back to **Game** and the ring flips over. With reduced motion enabled, the top bar highlights the active source without playing the animation.
 
 Switching the interface language updates the results and sort order while keeping the query, selections and audio pack. Search for `Wukong`, `the Monkey King`, `MonkeyKing` or `62` to find the same champion. The Chinese interface also matches local names, titles, nicknames and pinyin.

@@ -1,0 +1,26 @@
+// 宿主只从同一个版本目录装配。挂载失败时不回退到本机服务。
+const container = document.getElementById('workbench');
+const zh = navigator.language.toLowerCase().startsWith('zh');
+document.documentElement.lang = zh ? 'zh-CN' : 'en';
+let instance;
+try {
+  const [{ mountWorkbench }, { createBackend }, response] = await Promise.all([
+    import('./workbench/dist/workbench.js'),
+    import('./backend/dist/backend.js'),
+    fetch(new URL('./lau-resources-v1.json', import.meta.url)),
+  ]);
+  if (!response.ok) throw new Error('Resource bundle unavailable');
+  const backend = createBackend(await response.json());
+  instance = mountWorkbench(container, backend);
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) instance.close();
+  });
+  await instance.ready;
+  container.dataset.ready = 'true';
+} catch {
+  instance?.close();
+  container.setAttribute('role', 'alert');
+  container.textContent = zh
+    ? '工作台加载失败。请刷新页面重试，或使用本机版 LAU。'
+    : 'The workbench could not load. Reload this page or use the local LAU app.';
+}

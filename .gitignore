@@ -1,6 +1,8 @@
 /node_modules/
 /dist/
 /release/
+/site-dist/
+/.wrangler/
 /.temp/
 /.cache/
 /.images/
