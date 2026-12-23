@@ -12,6 +12,7 @@ import { Filters } from './Filters';
 import type { filterResults, Selection } from './filter-results';
 import type { CatalogEntry } from './FindRoster';
 import { types } from '../shared/track-types';
+import { openPanel, useMobileFind } from './MobileFind';
 
 type Props = {
   filters: ReturnType<typeof filterResults>['props'];
@@ -45,7 +46,10 @@ function Header({
   onView,
 }: Props) {
   const lang = useLanguage();
+  const mobile = useMobileFind();
   const name = rosterName(entry, lang);
+  const suffix = ' · ' + label('classic');
+  const shortName = mobile && entry.special && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
   const subtitle = rosterSubtitle(entry, lang);
   const { numbers, tracks, lobbyTracks, q, view, type } = filters.m;
   const skin = skins.find((s) => s.skin === numbers[0]);
@@ -79,15 +83,67 @@ function Header({
   const present = types.filter(
     (k) => k === 'ALL' || tracks.some((t) => t.type === k) || lobbyTracks.some((t) => t.type === k),
   );
+  const views = (
+    <div className="seg" id="views">
+      <Segments
+        options={[
+          ['events', mobile ? t('事件', 'Events') : t('按事件', 'Events')],
+          ['media', mobile ? t('媒体', 'Media') : t('按媒体', 'Media')],
+        ]}
+        value={view}
+        attribute="view"
+        onChange={onView}
+      />
+    </div>
+  );
+  const audioTypes = (
+    <div className="seg" id="types" hidden={present.length < 3 && !present.includes('MUS')}>
+      <Segments
+        options={present.map((key) => [key, key === 'SFX' ? t('音效', 'SFX') : label(key)] as const)}
+        value={type}
+        attribute="type"
+        onChange={(key) => {
+          if (key !== type || key === 'MUS') onApply({ type: key });
+        }}
+      />
+    </div>
+  );
+  const panel = (
+    <div id="filters">
+      <Filters {...filters} mobile={mobile} apply={onApply} />
+    </div>
+  );
+  const identity = (
+    <>
+      <Portrait entry={entry} size={mobile ? 28 : 36} />
+      <span className="object-title">
+        <b title={name}>{mobile ? <span key={shortName}>{shortName}</span> : shortName}</b>
+        {mobile && entry.special ? (
+          <small className="classic-mode">{label('classic')}</small>
+        ) : (
+          subtitle && <small title={subtitle}>{subtitle}</small>
+        )}
+      </span>
+    </>
+  );
   return (
     <>
       <div className="hero-row">
         <div className="hero-id" id="hero">
-          <Portrait entry={entry} size={36} />
-          <div className="object-title">
-            <b title={name}>{name}</b>
-            {subtitle && <small title={subtitle}>{subtitle}</small>}
-          </div>
+          {mobile ? (
+            <button
+              id="open-roster"
+              aria-label={t('切换对象', 'Choose an entry') + ' · ' + name}
+              aria-haspopup="dialog"
+              aria-controls="roster-dialog"
+              onClick={() => openPanel('roster-dialog')}
+            >
+              {identity}
+              <Icon name="chevronDown" />
+            </button>
+          ) : (
+            identity
+          )}
           {skin || classic ? (
             <button
               className="skin-inline-btn"
@@ -96,25 +152,19 @@ function Header({
               aria-label={[t('选择皮肤', 'Choose skins'), text, mode].filter(Boolean).join(' · ')}
               onClick={onSkins}
             >
-              <span title={text}>{text || t('选择皮肤', 'Choose skins')}</span>
-              <small>{mode || (classic ? t('含经典', 'Incl. Classic') : '(' + skins.length + ')')}</small>
+              <span title={text}>
+                {mobile && skin && numbers.length === 1 ? nameOf(skin) : text || t('选择皮肤', 'Choose skins')}
+              </span>
+              {(!mobile || mode) && (
+                <small>{mode || (classic ? t('含经典', 'Incl. Classic') : '(' + skins.length + ')')}</small>
+              )}
               <Icon name="chevronDown" />
             </button>
           ) : entry.group === 'champion' && busy ? (
             <span className="skin-loading" />
           ) : null}
         </div>
-        <div className="seg" id="views">
-          <Segments
-            options={[
-              ['events', t('按事件', 'Events')],
-              ['media', t('按媒体', 'Media')],
-            ]}
-            value={view}
-            attribute="view"
-            onChange={onView}
-          />
-        </div>
+        {!mobile && views}
       </div>
       {partial && (
         <small className="names-note">
@@ -135,20 +185,16 @@ function Header({
           value={q}
           onChange={(event) => onQuery(event.target.value)}
         />
-        <div className="seg" id="types" hidden={present.length < 3 && !present.includes('MUS')}>
-          <Segments
-            options={present.map((key) => [key, key === 'SFX' ? t('音效', 'SFX') : label(key)] as const)}
-            value={type}
-            attribute="type"
-            onChange={(key) => {
-              if (key !== type || key === 'MUS') onApply({ type: key });
-            }}
-          />
+        {mobile ? panel : audioTypes}
+      </div>
+      {mobile ? (
+        <div className="mobile-views">
+          {audioTypes}
+          {views}
         </div>
-      </div>
-      <div id="filters">
-        <Filters {...filters} apply={onApply} />
-      </div>
+      ) : (
+        panel
+      )}
     </>
   );
 }

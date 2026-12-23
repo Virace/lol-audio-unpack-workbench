@@ -130,7 +130,6 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
   need(enabled('favorites'), 'profile', 'library');
   if (enabled('browserPreferences') && (enabled('profile') || enabled('setup')))
     throw incompatible(value, 'browserPreferences');
-  if (enabled('bookmarks') && (enabled('favorites') || enabled('library'))) throw incompatible(value, 'bookmarks');
   if (delivery.zip) {
     need(true, 'exportPreview');
     if (!delivery.targets.includes('download') || typeof provider.previewDelivery !== 'function')

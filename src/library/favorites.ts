@@ -55,7 +55,7 @@ let actions: Table['actions'];
 let changed: (() => void) | undefined;
 let storage: () => void;
 
-const visible = () => mode === 'favorites';
+const visible = () => mode === 'favorites' && has('library');
 
 export function openFavorites(
   play: Table['actions']['play'],

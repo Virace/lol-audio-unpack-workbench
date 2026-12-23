@@ -1,41 +1,11 @@
 import { has } from '../shared/runtime';
 import type { CoverQuery } from '../../contract/v1/operations';
 import { operations } from '../shared/operations';
-import { Icon } from '../shared/Icon';
-import { t } from '../shared/i18n';
-import { portraitUrl, toast } from '../shared/common';
+import { portraitUrl } from '../shared/common';
 import { artworkColor } from './palette';
-import { settings as local, persist } from '../settings/preferences';
+import { commitPreferences, settings as local, persist } from '../settings/preferences';
 
 type Appearance = Pick<typeof local, 'theme' | 'color_mode' | 'adaptive_color'>;
-export function Tools({ dense, save }: { dense: boolean; save: (patch: { dense: boolean }) => void }) {
-  return (
-    <>
-      <button
-        className="toolbar-icon"
-        aria-label={t('紧凑列表', 'Compact list')}
-        aria-pressed={dense}
-        data-tip={dense ? t('切换标准行高', 'Use standard rows') : t('切换紧凑行高', 'Use compact rows')}
-        onClick={() => {
-          save({ dense: !dense });
-          window.dispatchEvent(new Event('density'));
-        }}
-      >
-        <Icon name={dense ? 'dense' : 'rows'} size={17} />
-      </button>
-      <button
-        id="restore-layout"
-        className="toolbar-icon"
-        aria-label={t('恢复布局', 'Reset layout')}
-        aria-controls="find batch"
-        data-tip={t('恢复布局', 'Reset layout')}
-        onClick={restoreLayout}
-      >
-        <Icon name="columns" size={17} />
-      </button>
-    </>
-  );
-}
 function themeMode(settings: Appearance) {
   return settings.theme === 'hextech' ? 'hextech' : settings.color_mode;
 }
@@ -66,11 +36,10 @@ export function appearance(settings: Appearance) {
 }
 
 const layout = document.body;
-function restoreLayout() {
+export async function restoreLayout() {
+  await commitPreferences({ left: null, right: null });
   layout.style.removeProperty('--left');
   layout.style.removeProperty('--right');
-  persist({ left: null, right: null });
-  toast(t('已恢复默认栏宽', 'Column widths reset'));
 }
 
 for (const side of ['left', 'right'] as const) {

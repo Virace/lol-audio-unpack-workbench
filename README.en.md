@@ -4,9 +4,11 @@
 
 This is the V4 workbench for [LoL Audio Unpack](https://github.com/Virace/lol-audio-unpack). Choose a champion, map or item in the left column. Filter by ability, event or media ID in the middle, then listen, check the source and save from the right column. Choose Simplified Chinese or English and use the Clean theme in light or dark mode, or switch to Hextech.
 
-Select the record or title in the upper left to open **About** on either the source screen or the workbench. Check versions, components and licenses without losing your selection or playback. The GitHub icon opens the [LAU repository](https://github.com/Virace/lol-audio-unpack). **Download offline app** opens [Releases](https://github.com/Virace/lol-audio-unpack/releases). The offline app processes audio faster, keeps originals for offline playback and supports batch exports by champion or map.
+Select the record or title in the upper left to open **About** on either the source screen or the workbench. Check versions, components and licenses without losing your selection or playback. The three icons beside Virace open the author's GitHub profile, blog and Bilibili page. The GitHub icon in the workbench header opens the [LAU repository](https://github.com/Virace/lol-audio-unpack). **Download offline app** opens [Releases](https://github.com/Virace/lol-audio-unpack/releases). The offline app processes audio faster, keeps originals for offline playback and supports batch exports by champion or map.
 
-A tour highlights each area on first entry to the web workbench or after initial offline setup. Use **Next**, **Back** or the arrow keys. Select **Skip tour** or press Esc to exit. Use **Tour** to replay the guide for the current view. Hover over, focus or tap a locked control to learn why it is unavailable. On phones, the CDN form opens directly and the folder option is locked.
+The tour starts the first time you enter the web workbench or complete offline setup. It covers search and playback, favorites and the library, batch processing and job history. Use **Next**, **Back** or the arrow keys. Select **Skip tour** or press Esc to exit. In **Settings → Help**, choose a chapter or select **Restart tour** to replay the full guide. On the web, open **Library** or **Batch** to see what each feature does and where to download the offline app. The tour marks unavailable steps **Offline app only**.
+
+On a phone, switch workspaces in the top bar. Tap the current name to open the directory, or the skin name to change skins. Tap the track title at the bottom to expand the player and details. Collapse it to keep listening, skip tracks or export while browsing. In **Settings → Appearance & layout**, enable **Compact rows** and choose **Save settings** to return to the workbench. **Reset column widths** closes Settings immediately and discards other unsaved changes.
 
 **Web 1.1.0** remains compatible with API 1.0 and resource format 1. A compatible LAU service or same-origin host supplies game data and audio. The static ZIP alone cannot read a game installation.
 
@@ -18,12 +20,12 @@ Switching the interface language updates the results and sort order while keepin
 
 When browsing one skin, hover over the right cover to reveal the arrows. Touch devices keep them visible. Click an arrow to switch skins and load the matching sounds. You can also focus an arrow and use the left and right keys. The arrows favor the base skin and skins with unique audio. The player shows a row of dots that expands into a waveform when you start listening. The cover, player and export controls stay in place while you scroll through the event, audio details and source.
 
-Open the skin picker to browse skins that share audio or select several at once. When the backend supports [skin images](contract/v1/operations.md#皮肤原画), both Find sounds and Batch show artwork from the current source. Click a card or use the arrow keys to browse. Badges flag unique voice lines and sound effects. Choose **Browse audio** or **Only this skin** for one skin, or tick the upper-right boxes and choose **Apply** for several. In **Settings → Workbench**, switch from loading portraits to square icons or turn off **Show skin preview strip** for a larger slideshow.
+Open the skin picker to browse skins that share audio or select several at once. When the backend supports [skin images](contract/v1/operations.md#皮肤原画), both Find sounds and Batch show artwork from the current source. Click a card or use the arrow keys to browse. Badges flag unique voice lines and sound effects. Choose **Browse audio** or **Only this skin** for one skin, or tick the upper-right boxes and choose **Apply** for several. In **Settings → Appearance & layout**, switch from loading portraits to square icons or turn off **Show skin preview strip** for a larger slideshow.
 
 ## Interface, audio, game names and exports
 
-- **Interface language** starts with your browser preference. Use the globe to choose English or 简体中文. Confirm to save your choice. Change game audio separately in the client menu. The list shows installed audio packs and their locale codes so you can distinguish regional variants.
-- **Game names** follow the interface by default. Use the language button beside roster search or **Settings → Workbench** to follow game audio instead. Champion, skin, ability, map and item names change together. The shortcut disappears when both choices use the same names.
+- **Interface language** starts with your browser preference. Use the globe to choose English or 简体中文. Confirm to save your choice. Changing the interface language keeps your selection and playback.
+- **Game names** follow the interface by default. Use the language button beside roster search or **Settings → General** to follow game audio instead. Champion, skin, ability, map and item names change together. The shortcut disappears when both choices use the same names.
 - **Default export names** in the export settings independently follow the interface or game audio. Override this for one export and check the path or batch example before confirming. Action labels follow the interface by default. Typed file names, locale folders, existing files and running jobs stay intact.
 - With Japanese audio and Japanese names on screen, a Chinese interface can still export to `ja_JP/亚索/西部牛仔 亚索/`. Exporting again in another language may create a second copy.
 
@@ -31,11 +33,21 @@ Open the skin picker to browse skins that share audio or select several at once.
 
 **To use the offline app**, download the `full` archive for your system from [LAU releases](https://github.com/Virace/lol-audio-unpack/releases). Extract the complete archive and run `lau-web`. Each full bundle uses its own embedded page, which may differ from this version. Check the [installation requirements](RELEASING.md#handoff-in-english) before using a standalone workbench. Access to game files is read-only. You can also open an existing V4 library without a game installation.
 
-### Browser downloads and bookmarks
+### Game sources and audio languages
 
-With a compatible [browser provider](contract/v1/README.md#english-quick-start), select sounds across champions, skins and maps in one session. Review the selection before exporting. Group by target, type or event, keep only unique sounds, or choose separate languages for game names and action labels. Grouping by event puts a copy in each linked event folder. You can name a single sound after a voice line. Multiple files or folders automatically produce a ZIP. Preview its paths before confirming and check the download in your browser.
+Select a game folder or Riot CDN on the browser start screen. On phones, the CDN form opens directly and the folder option is locked. With site storage enabled, you can remember a read-only folder handle and your audio language. The browser checks for permission when you return. Use **Forget folder** in the source selector to remove the saved entry.
 
-When enabled, site preferences remember the language, layout, playback settings and whether you finished or skipped the tour. Use the bookmark icon to save a sound’s location. Reopen the same game version and audio language, then use **Bookmarks** to locate it. Clearing site data removes these records. Download the files or select the heart in the offline app to keep originals in your library.
+Open the game source selector in the top right. Choose an available audio language under the current folder or manifest, using its locale code to distinguish regional variants. A successful change of source or audio language stops playback and clears the selection. If the change fails, you can keep using the current list.
+
+With [Riot CDN support](contract/v1/riot-cdn.md), choose a version, enter a 16-digit manifest ID or select a `.manifest` file. The bundle URL is optional. The offline app and web hosts with site preferences enabled remember successfully opened IDs in the current browser for this site. Different IDs for the same version can coexist. Select a recent ID to check it again and reenter any custom URL. **Forget this ID** removes the history entry and leaves the current source open.
+
+### Browser selection and downloads
+
+With a compatible [browser provider](contract/v1/README.md#english-quick-start), select sounds across champions, skins and maps with the same source and audio language. The web workbench allows **500 distinct audio positions** at once. If adding a group would exceed the limit, the entire addition is declined and your previous selection stays intact. Choose fewer sounds, download in smaller groups or use the offline app for larger jobs.
+
+Review the selection before exporting. Group by target, type or event, keep only unique sounds, or choose separate languages for game names and action labels. Grouping by event puts a copy in each linked event folder. You can name a single sound after a voice line. Multiple files or folders automatically produce a ZIP. Preview its paths before confirming and check the download in your browser.
+
+When enabled, site preferences remember the language, layout, playback settings and whether you finished or skipped the tour. Clearing site data removes these records. Download files on the web or select the heart in a row or the offline player to save the original to your library. Removing a favorite keeps its audio in **All saved**.
 
 ## Develop the interface
 

@@ -17,6 +17,7 @@ import {
 import { mountPlayer, stop, type PlaybackState } from '../player/player';
 import type { Track, Row, SelectionItem } from '../shared/track-types';
 import type { Search } from './search-session';
+import { showSelectionLimit } from './SelectionLimit';
 import { SoundSelection } from './sound-selection';
 import type { watchParameters } from './parameters';
 import type { ExportFormat } from '../delivery/formats';
@@ -51,7 +52,7 @@ export function trackActions(
   changeSkin: (skin: number) => void,
   onAudio: (state: PlaybackState) => void,
 ) {
-  const cart = new SoundSelection(favoriteTrack, selectionChanged);
+  const cart = new SoundSelection(favoriteTrack, selectionChanged, showSelectionLimit);
   const chosen = cart.chosen;
   function favoriteTrack(row: Pick<Row, 't' | 'e'>): Track {
     const { model, label } = view();

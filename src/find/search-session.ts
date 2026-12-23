@@ -22,18 +22,13 @@ export type Search = SourceModel & {
   offset: number;
 };
 export type Choice = number | number[] | Map<string, number[]>;
+export type LoadReason = 'source' | 'entry' | 'skin' | 'reload';
 
-type Enter = (
-  entry: CatalogEntry,
-  number?: Choice,
-  keep?: boolean,
-  mediaId?: string,
-  reloading?: boolean,
-) => Promise<void>;
+type Enter = (entry: CatalogEntry, number?: Choice, reason?: LoadReason, mediaId?: string) => Promise<void>;
 
 export function openSkins(model: Search, catalog: SearchCatalog, enter: Enter) {
   const { entry, classic, selection, numbers, signal } = model;
-  if (!classic) return chooseSkin(model, (ids) => enter(entry, ids, true));
+  if (!classic) return chooseSkin(model, (ids) => enter(entry, ids, 'skin'));
   const scope = { ...catalog.source.scope, champion: entry.id };
   chooseFamily(
     { scope, entry, classic: classic.id, signal, selected: selection || new Map([[entry.id, numbers]]) },
@@ -41,7 +36,7 @@ export function openSkins(model: Search, catalog: SearchCatalog, enter: Enter) {
       // 单次查找始终列出实际选择，批量模式才用 null 指代全部皮肤。
       const picks = new Map<string, number[]>();
       for (const [alias, skins] of ids) if (skins) picks.set(alias, skins);
-      if (picks.size) void enter(entry, picks, true);
+      if (picks.size) void enter(entry, picks, 'skin');
     },
   ).catch((err) => {
     if (err.name !== 'AbortError') toast(errorText(err));
@@ -71,7 +66,7 @@ export async function checkSource(m: Search, enter: Enter, renderSelection: () =
         return;
       }
     }
-    await enter(m.entry, m.selection || m.numbers, true, '', true);
+    await enter(m.entry, m.selection || m.numbers, 'reload');
   } catch (err) {
     if (!m.signal.aborted) toast(errorText(err));
   } finally {
@@ -91,7 +86,7 @@ export function startTransition(current: Search, initial: boolean) {
   find.classList.toggle('loading-source', initial);
   find.classList.remove('source-wait');
   find.setAttribute('aria-busy', 'true');
-  const skinButton = document.querySelector<HTMLButtonElement>('#cover-controls button:focus');
+  const opener = document.querySelector<HTMLButtonElement>('#cover-controls button:focus, #open-roster:focus');
   document.querySelector<HTMLElement>('#find .col-mid')!.inert = true;
   $('inspector').inert = true;
   // 快速切换保留已排好的页面。慢请求才给进度反馈。
@@ -104,7 +99,7 @@ export function startTransition(current: Search, initial: boolean) {
     find.removeAttribute('aria-busy');
     document.querySelector<HTMLElement>('#find .col-mid')!.inert = false;
     $('inspector').inert = false;
-    if (skinButton && document.activeElement === document.body) skinButton.focus({ preventScroll: true });
+    if (opener && document.activeElement === document.body) opener.focus({ preventScroll: true });
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     for (const id of ['hero', 'results', 'details']) {
       document

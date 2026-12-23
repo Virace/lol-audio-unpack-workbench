@@ -2,6 +2,7 @@ import { errorText, useOnline } from '../shared/http';
 import { has } from '../shared/runtime';
 import { t, useLanguage, useTextRevision } from '../shared/i18n';
 import { sourceLabel } from '../shared/track-labels';
+import { Segments } from '../shared/Segments';
 import { Icon } from '../shared/Icon';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { BatchTargets } from './BatchTargets';
@@ -109,6 +110,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
   const { state, patch, resetKey } = useDraft(draft, closeHistory);
   const [dialog, setDialog] = useState<'paste' | Confirmation | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const [panel, setPanel] = useState('targets');
   const lang = useLanguage();
   const revision = useTextRevision();
   const groups = useMemo(() => groupEntries(source.entries), [source]);
@@ -198,7 +200,23 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
     .filter(Boolean)
     .join(' ');
   return (
-    <div className={'tri-layout batch ' + style}>
+    <div className={'tri-layout batch ' + style} data-panel={history ? 'history' : panel}>
+      <nav className="seg batch-navigation" aria-label={t('批量处理步骤', 'Batch sections')}>
+        <Segments
+          options={[
+            ['scope', t('范围', 'Scope')],
+            ['targets', t('对象', 'Targets') + (range.selected.length ? ' · ' + range.selected.length : '')],
+            ['task', t('任务', 'Task')],
+            ...(has('history') ? [['history', t('记录', 'History')] as const] : []),
+          ]}
+          value={history ? 'history' : panel}
+          onChange={(key) => {
+            if (key === 'history') return showHistory();
+            setPanel(key);
+            if (history) closeHistory();
+          }}
+        />
+      </nav>
       <BatchTargets
         draft={draft}
         state={state}
@@ -241,7 +259,13 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
           />
         </div>
       </aside>
-      <History {...page} />
+      <History
+        {...page}
+        closeHistory={() => {
+          setPanel('targets');
+          closeHistory();
+        }}
+      />
       {dialog === 'paste' ? (
         <PasteTargets entries={source.entries} add={add} dismiss={dismiss} />
       ) : (
@@ -264,7 +288,7 @@ export function BatchPanel(page: BatchPage) {
   useLanguage();
   if (page.selection) return <SelectionPanel page={page} selection={page.selection} />;
   return (
-    <div className="tri-layout batch show-records">
+    <div className="tri-layout batch show-records no-client">
       <aside className="col col-left">
         <div className="right-hd">
           <b>{t('批量处理', 'Batch')}</b>

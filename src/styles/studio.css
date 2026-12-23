@@ -98,9 +98,6 @@ body:not([data-theme='hextech']) .input:focus {
 #find.show-favorites {
   grid-template-columns: minmax(0,1fr) var(--panel-width);
 }
-body:has(#find[hidden]):has(#batch[hidden]) #restore-layout {
-  display: none;
-}
 #find .col-mid {
   overflow: visible;
   min-width: 0;
@@ -124,16 +121,12 @@ body:has(#find[hidden]):has(#batch[hidden]) #restore-layout {
 .resize-right {
   right: calc(var(--panel-width) - 3px);
 }
-#appearance,
 .toolbar-icon,
 .event-head,
 .sound-row,
 .toc-title {
   display: flex;
   align-items: center;
-}
-#appearance {
-  gap: 6px;
 }
 .toolbar-icon {
   width: 26px;

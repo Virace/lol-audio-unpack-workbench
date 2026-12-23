@@ -8,7 +8,7 @@
 
 工作台要求 API 1.0 和资源格式 1。浏览器宿主注入 `Backend`，本机服务实现[同源 HTTP 操作](operations.md)。两种方式都通过握手声明能力。API 1.1 的 [Riot CDN 来源](riot-cdn.md)可选，未声明 `riotCdn` 时仍可使用目录来源。选取兼容版本见[选包规则](riot-cdn.md#下游选包)。
 
-配音切换复用当前目录或清单提供的语言列表。使用 `source_ref` 的提供方应允许对当前引用使用所选 `locale` 再次 `open`，返回一致的引用及配音。切换失败时保留原会话。初次配置本机 CDN 存储沿用 [setup](operations.md)，清单历史仅在工作台侧记录 ID。
+配音切换复用当前目录或清单提供的语言列表。使用 `source_ref` 的提供方应允许对当前引用使用所选 `locale` 再次 `open`，返回一致的引用及配音。切换失败时保留原会话。初次配置本机 CDN 存储沿用 [setup](operations.md)，清单历史仅在工作台侧记录 ID。旧提供方返回的 `bookmarks` 会被忽略，无需增加方法或迁移原有数据。
 
 ## 在宿主页面试用
 
@@ -81,12 +81,12 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ## 可选能力
 
-每项只在声明且实现后启用。网页版可显示带锁的占位入口。点击锁定项仅说明原因，不调用对应方法、不申请权限或写入偏好。`extensions` 的具名方法见[操作对照](operations.md)。例如 `profile-update` 对应 `profileUpdate`。同时提供下列组合时检查它们的依赖。
+每项只在声明且实现后启用。网页版的媒体库和批量处理始终可以切入。缺少相应能力时只显示说明和离线版下载入口，不查询媒体库、不启动任务或轮询，也不持久化不可用的来源。页面内的锁定项仅说明原因，不申请权限或写入偏好。`extensions` 的具名方法见[操作对照](operations.md)。例如 `profile-update` 对应 `profileUpdate`。同时提供下列组合时检查它们的依赖。
 
 | 能力 | 需要同时满足 |
 | --- | --- |
 | `library`、`favorites`、`autoSave` | `library` 与 `sources` 内的同名值一致。收藏需要库和 `profile`。自动保存需要库及明确开启的用户偏好 |
-| `setup`、`migration`、`picker`、`folder` | 本机设置使用 `setup`，迁移依赖设置。选目录和打开文件夹分别声明，受当前系统可用性限制 |
+| `setup`、`migration`、`picker`、`folder` | 本机设置使用 `setup`，迁移依赖设置。工作台在当前站点记住首次教程已完成或跳过。选目录和打开文件夹分别声明，受当前系统可用性限制 |
 | `tasks`、`batch`、`saveSingle` | 交付到 `task` 需要任务查询，批量和任务旁路另存还需要 `task` 交付。任务优先于直接交付 |
 | `cancel`、`retry`、`history`、`reports` | 依赖任务查询。失联后先按提交或任务编号恢复，只重试明确失败的部分 |
 | `items`、`multiSkin`、`lobby`、`family`、`sharing` | 按实际目标、皮肤和来源分别开放。装备还需 `item` 目标及对应地图资料 |
@@ -94,12 +94,12 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 | `skinArt` | [皮肤原画](operations.md#皮肤原画)扩展依赖 `cover`。沿用原来的读取权限和方法 |
 | `gameNames` | [资料与导出名称](operations.md#游戏资料与导出名称)扩展。沿用现有操作，实际路径预览依赖 `exportPreview` |
 | `browserPreferences` | 由工作台按站点保存界面、布局、播放偏好和教程已完成或跳过的标记。与本机 `profile`、`setup` 互斥 |
-| `bookmarks` | 由工作台保存位置线索，要求可核实的版本、语言、对象和来源。与 `favorites`、`library` 互斥 |
+| `bookmarks` | 已弃用。保留旧声明的类型兼容，工作台不读取、写入或删除既有记录。收藏原件使用 `favorites` |
 | `delivery.zip` | 要求 `download`、`exportPreview` 和 `previewDelivery`。多选另需 `delivery.multiple` |
 
-### 浏览器位置与直接下载
+### 浏览器选择与直接下载
 
-这些可选项沿用 API 1.0。未声明时保留既有交付和设置流程。工作台只在相应能力开启时使用站点存储。位置线索不包含游戏目录、原件、授权、来源引用或目录凭据。重新授权后以当前 `builds`、语言、英雄或地图、款式、媒体号和来源复核，不能唯一匹配时禁止直接试听和导出。
+下载和多选能力沿用 API 1.0。未启用 `setup` 且交付目标不包含 `task` 时，工作台最多保留 500 个去重的音频位置，跨列表累计。整组添加超出限额时全部拒绝，保留之前的选择和撤销历史。进入预览与提交流程前复核上限。事件目录副本和不同格式不会重复计入选择数。该限制属于工作台，提供方仍须按实际资源处理过大的任务。
 
 `previewDelivery(input, context)` 接收去掉 `submission` 的下载参数。它使用和提交相同的完整选择，返回 `files`（按输出顺序的相对目录、文件名和扩展名）、可选 `archive`（ZIP 建议文件名）和 `skipped`（被独有筛选排除的位置数）。`folder` 使用正斜线，平铺为空。预览不触发下载或写入，不预占提交号。详情和冲突避让以同一输入、同一源版本为准。浏览器仍可改变保存名。
 
@@ -121,7 +121,7 @@ The workbench requires API 1.0 and resource format 1. [Riot CDN](riot-cdn.md) is
 
 The optional `delivery.zip` capability requires `download`, `exportPreview` and `previewDelivery`. Preview with the same selection, language, layout and filter options as the download, omitting only `submission`. Return ordered relative paths in `files`, a suggested ZIP name in `archive` when applicable, and the number of shared positions excluded in `skipped`. A ZIP counts as one started download. Reject stale positions and cancel before initiating a download if the source changes. Use `selection: 'session'` for selections across listings and `delivery.multiple` for multiple positions.
 
-Use `browserPreferences` without `profile` or `setup` to store site preferences, including whether the user finished or dismissed the tour. Use `bookmarks` without `favorites` or `library` to keep location hints. Revalidate each bookmark against the newly authorized source, build, locale and position. Never persist authorization handles, paths, session references or audio in a bookmark.
+Use `browserPreferences` without `profile` or `setup` to store site preferences, including whether the user finished or dismissed the tour. The workbench ignores the deprecated `bookmarks` flag. Use `favorites` with `library` and `profile` for saving originals. Web clients without `setup` or a `task` target limit the selection to 500 distinct positions, including positions selected across listings. Files generated in multiple formats or event folders count once per position. With `riotCdn` and either `setup` or `browserPreferences`, only successful manifest IDs are saved in the browser for this origin. Check them again in a new session.
 
 Serve the extracted contract ZIP and your host document from the same trusted origin. Keep `dist/` and `contract/v1/` together. Supply the versioned JSON exported above or your own matching `Resources`. Use the HTML example with a short audio file you have permission to use. Choose the example folder, select Example, search for `id:101`, play the result and download the original. The example maps one file to a test listing. It never contacts a local LAU service.
 

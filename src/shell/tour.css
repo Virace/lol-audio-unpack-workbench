@@ -14,7 +14,8 @@
   background:var(--surface); box-shadow:var(--shadow);
 }
 #tour .line { justify-content:space-between; align-items:baseline; gap:10px; }
-#tour-title { font-size:15px; }
+#tour-title { display: block; margin-top: 6px; font-size: 15px; }
+#tour-text strong { display: block; margin-top: 10px; color: var(--primary); }
 #tour small { font-variant-numeric:tabular-nums; color:var(--primary); white-space:nowrap; }
 #tour p { margin:8px 0 16px; color:var(--text-2); user-select:text; }
 #tour footer { display:flex; align-items:center; justify-content:flex-end; gap:7px; flex-wrap:wrap; }

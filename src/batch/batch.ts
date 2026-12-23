@@ -101,5 +101,10 @@ function closeHistory() {
   if (!page?.history || !page.selection) return;
   page.history = false;
   render();
-  document.getElementById('batch-history-link')?.focus({ preventScroll: true });
+  requestAnimationFrame(() => {
+    if (!page || page.history) return;
+    const panel = document.querySelector<HTMLElement>('#batch .batch-navigation .active');
+    const target = panel?.offsetWidth ? panel : document.getElementById('batch-history-link');
+    target?.focus({ preventScroll: true });
+  });
 }

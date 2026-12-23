@@ -33,8 +33,8 @@
   --wave-idle: #2A3548;
   --wave-lit: #22C55E;
   --shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-  --font: "Segoe UI Variable Text", "PingFang SC", "Microsoft YaHei UI", -apple-system, sans-serif;
-  --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --font: "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, "SFMono-Regular", monospace, var(--font);
 }
 
 /* 浅色现代桌面工具主题（温润浅灰侧栏 + 纯净白主画布 + 沉稳钴蓝） */

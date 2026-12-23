@@ -212,3 +212,52 @@
 .batch-records { max-height: 38vh; overflow-y: auto; }
 .batch-records details { padding-bottom: 7px; border-bottom: 1px solid var(--border); font-size: 12px; }
 .batch-records pre { white-space: pre-wrap; background: var(--bg-rail); padding: 8px; }
+
+.batch-navigation { display: none; }
+@media (max-width: 679px) {
+  /* 在同一个任务草稿上切换面板，保留滚动位置、勾选和进行中的操作。 */
+  #batch .tri-layout.batch {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .batch .batch-navigation {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    margin: 6px 9px;
+  }
+  .batch-navigation button {
+    flex: 1 0 auto;
+    min-height: 32px;
+    padding-inline: 5px;
+    white-space: nowrap;
+  }
+  .batch[data-panel]:not([data-panel="task"]) > .col-right,
+  .batch[data-panel]:not([data-panel="scope"]) > .col-left,
+  .batch[data-panel]:not([data-panel="targets"]) > .col-mid,
+  .batch .history-nav, .batch.no-client .right-hd:has(+ .roster-scroll),
+  .batch.no-client #batch-history-link { display: none; }
+  .batch.no-client .roster-scroll { padding: 5px 10px; }
+  .batch .col { border-inline: 0; }
+  .batch .mid-hero-hd { padding: 4px 9px 8px; }
+  .batch .mid-hero-hd .hero-row > b { display: none; }
+  .batch .mid-hero-hd .batch-line { flex-wrap: wrap; gap: 4px; }
+  .batch .mid-hero-hd .batch-line [data-field="search"] {
+    height: 34px;
+    max-width: none;
+    flex: 1 1 145px;
+    font-size: 16px;
+  }
+  .batch .mid-hero-hd .batch-line [data-field="search"]::placeholder { font-size: 13px; }
+  .batch .batch-line .btn-xs { padding-inline: 6px; height: 30px; }
+  .batch #batch-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .batch #batch-tabs button { padding-inline: 6px; white-space: nowrap; }
+  .batch .roster-item { min-height: 42px; }
+  #batch-list { padding: 10px; }
+  .batch .right-scroll { padding: 8px 12px 16px; }
+}
+@media (max-width: 420px) {
+  .batch .mid-hero-hd .batch-line [data-field="search"] { flex-basis: 100%; }
+  .batch .mid-hero-hd .batch-line .btn { flex: 1; }
+}

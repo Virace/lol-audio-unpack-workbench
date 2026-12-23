@@ -9,8 +9,7 @@ import { followPlayback } from '../player/player';
 import { basename, size } from './catalog';
 import { choice } from './sound-selection';
 import { TrackDuration } from './AudioInfo';
-import { BookmarkButton } from './Bookmarks';
-import { LockedFavorite, Locked } from '../shared/Locked';
+import { Locked } from '../shared/Locked';
 import { capabilities, has } from '../shared/runtime';
 
 export type SoundView = {
@@ -101,12 +100,6 @@ export function SoundRow({ row, offset, view, highlight }: SoundProps) {
       >
         <Icon name={playing ? 'pause' : 'play'} size={14} />
       </button>
-      {(has('bookmarks') || (!has('setup') && !has('favorites'))) && (
-        <div className="row-favorites">
-          {has('bookmarks') && <BookmarkButton track={t} event={row.e?.name} title={title} />}
-          {!has('setup') && !has('favorites') && <LockedFavorite row />}
-        </div>
-      )}
       {has('favorites') && (
         <button
           className="quick-favorite"

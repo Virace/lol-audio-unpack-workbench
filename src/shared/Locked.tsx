@@ -62,16 +62,3 @@ export function Locked({
     </button>
   );
 }
-
-export function LockedFavorite({ row = false }: { row?: boolean }) {
-  return (
-    <Locked
-      compact
-      icon="heart"
-      size={row ? 16 : 19}
-      className={row ? 'quick-favorite' : ''}
-      label={t('收藏音频原件', 'Save original to favorites')}
-      hint={originalHint()}
-    />
-  );
-}

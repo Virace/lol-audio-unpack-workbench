@@ -8,7 +8,7 @@ import './project.css';
 const host = 'https://github.com/Virace/';
 const repo = 'lol-audio-unpack';
 const root = host + repo;
-const downloads = root + '/releases';
+export const downloads = root + '/releases';
 const about = () => t('关于 LoL Audio Unpack', 'About LoL Audio Unpack');
 
 function versions() {
@@ -35,6 +35,10 @@ function External({
   );
 }
 
+export function openAbout() {
+  showDialog(() => t('关于', 'About'), <About />);
+}
+
 export function Brand({ theme }: { theme?: string }) {
   useLanguage();
   return (
@@ -44,7 +48,7 @@ export function Brand({ theme }: { theme?: string }) {
       aria-label={about()}
       data-tip={about()}
       aria-haspopup="dialog"
-      onClick={() => showDialog(() => t('关于', 'About'), <About />)}
+      onClick={openAbout}
     >
       {theme ? <img alt="" src={'./orbit-' + theme + '.svg'} /> : <span className="brand-logo" />}
       <b className="short-name">LAU</b>
@@ -233,6 +237,22 @@ function About() {
             )}
           </p>
         )}
+        <div className="author-line">
+          <span>{t('作者', 'Created by')}</span>
+          <strong>Virace</strong>
+          <External url="https://github.com/Virace" tip="GitHub · Virace">
+            <Icon name="github" size={18} />
+          </External>
+          <External url="https://x-item.com/" tip={t('博客 · 孤独的未知数', 'Blog · x-item.com')}>
+            <Icon name="blog" size={18} />
+          </External>
+          <External
+            url="https://space.bilibili.com/12353537"
+            tip={t('哔哩哔哩 · UID 12353537', 'Bilibili · UID 12353537')}
+          >
+            <Icon name="bilibili" size={19} />
+          </External>
+        </div>
         <ProjectLinks full />
         {!has('setup') && (
           <small className="package-note">
@@ -249,7 +269,6 @@ function About() {
       </div>
       <DialogFooter>
         <div className="about-foot">
-          <span>Virace</span>
           <External url={root + '-workbench/blob/main/LICENSE'}>
             {t('工作台许可', 'Workbench license')} · AGPL-3.0-only <Icon name="external" size={13} />
           </External>

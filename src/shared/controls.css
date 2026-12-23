@@ -295,8 +295,6 @@ select.input option:disabled,
   .control-menu, .language-options:popover-open {
     animation: control-open .18s ease-out;
   }
-  .language-trigger svg:last-child { transition: transform .16s ease-out; }
-  .language-trigger:has(+ .language-options:popover-open) svg:last-child { transform: rotate(180deg); }
 }
 @keyframes control-open {
   from {

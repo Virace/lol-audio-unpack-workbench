@@ -1,0 +1,44 @@
+.preferences .reset-columns {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.preferences .tour-chapters button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  min-height: 44px;
+  padding: 9px 10px;
+  border-radius: var(--option-radius);
+}
+.preferences .tour-chapters span { flex: 1; }
+.preferences .tour-chapters strong {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.preferences .tour-chapters button:is(:hover, :focus-visible):enabled {
+  background: var(--active-bg);
+  color: var(--primary);
+}
+.preferences [data-tour]:disabled { opacity: .55; cursor: not-allowed; }
+.preferences .help-links a { text-decoration: none; }
+
+@media (min-width: 651px) {
+  .preferences:lang(en) { grid-template-columns: 180px minmax(0, 1fr); }
+}
+
+/* 分类按整项换行，缩窄时保持中文和英文标签完整。 */
+@media (max-width: 650px) {
+  #dialog .preferences nav { flex-wrap: wrap; gap: 2px; padding: 4px; }
+  #dialog .preferences nav button {
+    width: auto;
+    flex: 1 0 auto;
+    padding: 6px 4px;
+    min-height: 36px;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+}

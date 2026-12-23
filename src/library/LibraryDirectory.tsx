@@ -1,3 +1,4 @@
+import { FindDialog, openPanel, useMobileFind } from '../find/MobileFind';
 import { has } from '../shared/runtime';
 import { Icon } from '../shared/Icon';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -72,6 +73,7 @@ export function LibraryDirectory({
   storage,
   changeNames,
 }: Navigation & { changeNames: boolean }) {
+  const mobile = useMobileFind();
   const [search, setSearch] = useState('');
   const [near, setNear] = useState(false);
   const roster = useRef<HTMLDivElement>(null);
@@ -90,6 +92,7 @@ export function LibraryDirectory({
   }, [focus]);
 
   function select(id: string, mode?: Filters['mode']) {
+    if (mode === undefined) roster.current?.closest('dialog')?.close();
     if (mode === undefined ? current === id : !filters.starred && filters.mode === mode) return;
     setSearch('');
     if (mode !== undefined) roster.current!.scrollTop = 0;
@@ -136,7 +139,7 @@ export function LibraryDirectory({
     );
   }
 
-  return (
+  const directory = (
     <aside className="favorite-directory">
       <div className="cat-tabs" id="library-mode" role="group" aria-label={t('媒体库目录', 'Library categories')}>
         <Segments
@@ -209,6 +212,12 @@ export function LibraryDirectory({
       </button>
     </aside>
   );
+  if (!mobile) return directory;
+  return (
+    <FindDialog id="library-roster-dialog" title={t('媒体库目录', 'Library categories')}>
+      {directory}
+    </FindDialog>
+  );
 }
 
 // 顶栏和媒体库本体共用同一份筛选条件，来源切换仍由工作台控制顶栏可见性。
@@ -231,7 +240,7 @@ function VersionFilters({ versions, favoriteLocales, filters, update }: Navigati
   const allLanguages = t('全部配音', 'All audio languages');
   const audioName = (code: string) => (code === '通用' ? sourceLabel(code) : localeLabel(code));
   const title = labels.find((v) => v.id === version)?.label ?? allVersions;
-  return createPortal(
+  return (
     <>
       <select
         id="library-version"
@@ -263,8 +272,7 @@ function VersionFilters({ versions, favoriteLocales, filters, update }: Navigati
           </option>
         ))}
       </select>
-    </>,
-    document.getElementById('library-filters')!,
+    </>
   );
 }
 
@@ -272,6 +280,7 @@ const mapTags = ['interface', 'announcer', 'environment', 'building', 'music', '
 const heroTags = ['P', 'Q', 'W', 'E', 'R', 'attack', 'movement', 'kill', 'recall', 'death', 'lobby'];
 
 export function LibraryFilters(props: Navigation) {
+  const mobile = useMobileFind();
   const { entry, available, groups, filters, update } = props;
   const lang = useLanguage();
   const nameRevision = useGameNames();
@@ -289,116 +298,167 @@ export function LibraryFilters(props: Navigation) {
       : '';
   const actions = entry?.group === 'map' || mode === 'map' ? mapTags : heroTags;
   const tags = [...new Set(['', ...actions, tag])];
+  const object = (
+    <>
+      {entry && <Portrait entry={{ ...entry, offline: true }} size={32} />}
+      <span className="object-title">
+        <b>
+          {starred ? t('我的收藏', 'Favorites') : entry ? rosterName(entry, lang) : t('全部已保存', 'All saved')}
+        </b>
+        {!starred && title && <small title={title}>{title}</small>}
+      </span>
+    </>
+  );
+  const skinAndGroup = (
+    <>
+      <select
+        id="library-skin"
+        className="input"
+        aria-label={t('库内皮肤', 'Saved skins')}
+        value={value}
+        hidden={!section || (!Object.keys(available).length && !skins.length)}
+        title={selected || (value ? value + ' · ' + nameOf(available[value]) : t('全部皮肤', 'All skins'))}
+        onChange={(e) => update({ skins: e.target.value ? e.target.value.split(',').map(Number) : [] })}
+      >
+        <option value="">{t('全部皮肤', 'All skins')}</option>
+        {selected && <option value={value}>{selected}</option>}
+        {Object.entries(available).map(([id, skin]) => (
+          <option key={id} value={id}>
+            {id} · {nameOf(skin)}
+          </option>
+        ))}
+      </select>
+      <select
+        id="favorite-order"
+        className="input"
+        aria-label={t('收藏分组', 'Group favorites')}
+        hidden={!starred}
+        value={order}
+        onChange={(e) => update({ order: e.target.value, group: '' })}
+      >
+        <option value="hero">{t('按英雄', 'By champion')}</option>
+        <option value="event">{t('按事件', 'By event')}</option>
+      </select>
+      <select
+        id="favorite-group"
+        className="input"
+        aria-label={t('筛选收藏分组', 'Filter favorite groups')}
+        hidden={!starred}
+        value={group}
+        onChange={(e) => update({ group: e.target.value })}
+      >
+        {orderedGroups.map((g) => (
+          <option key={g.key} value={g.key}>
+            {g.label} ({formatNumber(g.count)})
+          </option>
+        ))}
+      </select>
+    </>
+  );
+  const sort = (
+    <select
+      id="library-sort"
+      className="input"
+      aria-label={t('媒体库排序', 'Sort library')}
+      hidden={starred}
+      value={recent ? 'recent' : ''}
+      onChange={(e) => update({ recent: e.target.value === 'recent' })}
+    >
+      <option value="">{t('默认排序', 'Default order')}</option>
+      <option value="recent">{t('最近保存', 'Recently saved')}</option>
+    </select>
+  );
+  const searchBar = (
+    <div className="filter-bar">
+      <input
+        className="input"
+        id="favorite-search"
+        type="search"
+        placeholder={t('搜技能、皮肤、事件或媒体 ID', 'Ability, skin, event or ID')}
+        aria-label={t('搜索媒体库', 'Search the library')}
+        value={search}
+        onChange={(e) => update({ search: e.target.value })}
+      />
+      <div className="seg" id="library-types" role="group" aria-label={t('声音类型', 'Audio type')}>
+        <Segments
+          options={types.map((key) => [key, key === 'SFX' ? t('音效', 'SFX') : label(key)] as const)}
+          value={kind}
+          onChange={(kind) => update({ kind })}
+          attribute="kind"
+        />
+      </div>
+    </div>
+  );
+  const tagBar = (
+    <div
+      className="filter-bar"
+      id="library-tags"
+      role="group"
+      aria-label={t('技能和动作', 'Abilities and actions')}
+    >
+      {tags.map((key) => (
+        <button
+          key={key}
+          className={key === tag ? 'fchip active' : 'fchip'}
+          data-tag={key}
+          aria-pressed={tag === key}
+          onClick={() => update({ tag: key })}
+        >
+          {key === 'R' ? 'R ' + label('ultimate') : key ? label(key) : t('全部动作', 'All actions')}
+        </button>
+      ))}
+    </div>
+  );
+  if (mobile) {
+    const active = !!(filters.version || filters.locale || skins.length || tag || group || recent);
+    return (
+      <div className="mid-hero-hd library-mobile">
+        <div className="hero-row">
+          <button
+            className="line"
+            id="library-object"
+            aria-haspopup="dialog"
+            onClick={() => openPanel('library-roster-dialog')}
+          >
+            {object}
+            <Icon name="chevronDown" />
+          </button>
+          <button
+            className="btn btn-sec"
+            id="open-library-filters"
+            aria-haspopup="dialog"
+            data-active={active}
+            onClick={() => openPanel('library-filter-dialog')}
+          >
+            {t('筛选', 'Filters')} <Icon name="chevronDown" />
+          </button>
+        </div>
+        {searchBar}
+        <FindDialog id="library-filter-dialog" title={t('媒体库筛选', 'Library filters')}>
+          <div className="library-options">
+            <VersionFilters {...props} />
+            {skinAndGroup}
+            {sort}
+            {tagBar}
+          </div>
+        </FindDialog>
+      </div>
+    );
+  }
   return (
     <div className="mid-hero-hd">
-      <VersionFilters {...props} />
+      {createPortal(<VersionFilters {...props} />, document.getElementById('library-filters')!)}
       <div className="hero-row">
         <div className="hero-id">
           <div className="line" id="library-object">
-            {entry && <Portrait entry={{ ...entry, offline: true }} size={32} />}
-            <span className="object-title">
-              <b>
-                {starred
-                  ? t('我的收藏', 'Favorites')
-                  : entry
-                    ? rosterName(entry, lang)
-                    : t('全部已保存', 'All saved')}
-              </b>
-              {!starred && title && <small title={title}>{title}</small>}
-            </span>
+            {object}
           </div>
-          <select
-            id="library-skin"
-            className="input"
-            aria-label={t('库内皮肤', 'Saved skins')}
-            value={value}
-            hidden={!section || (!Object.keys(available).length && !skins.length)}
-            title={selected || (value ? value + ' · ' + nameOf(available[value]) : t('全部皮肤', 'All skins'))}
-            onChange={(e) => update({ skins: e.target.value ? e.target.value.split(',').map(Number) : [] })}
-          >
-            <option value="">{t('全部皮肤', 'All skins')}</option>
-            {selected && <option value={value}>{selected}</option>}
-            {Object.entries(available).map(([id, skin]) => (
-              <option key={id} value={id}>
-                {id} · {nameOf(skin)}
-              </option>
-            ))}
-          </select>
-          <select
-            id="favorite-order"
-            className="input"
-            aria-label={t('收藏分组', 'Group favorites')}
-            hidden={!starred}
-            value={order}
-            onChange={(e) => update({ order: e.target.value, group: '' })}
-          >
-            <option value="hero">{t('按英雄', 'By champion')}</option>
-            <option value="event">{t('按事件', 'By event')}</option>
-          </select>
-          <select
-            id="favorite-group"
-            className="input"
-            aria-label={t('筛选收藏分组', 'Filter favorite groups')}
-            hidden={!starred}
-            value={group}
-            onChange={(e) => update({ group: e.target.value })}
-          >
-            {orderedGroups.map((g) => (
-              <option key={g.key} value={g.key}>
-                {g.label} ({formatNumber(g.count)})
-              </option>
-            ))}
-          </select>
+          {skinAndGroup}
         </div>
-        <select
-          id="library-sort"
-          className="input"
-          aria-label={t('媒体库排序', 'Sort library')}
-          hidden={starred}
-          value={recent ? 'recent' : ''}
-          onChange={(e) => update({ recent: e.target.value === 'recent' })}
-        >
-          <option value="">{t('默认排序', 'Default order')}</option>
-          <option value="recent">{t('最近保存', 'Recently saved')}</option>
-        </select>
+        {sort}
       </div>
-      <div className="filter-bar">
-        <input
-          className="input"
-          id="favorite-search"
-          type="search"
-          placeholder={t('搜技能、皮肤、事件或媒体 ID', 'Ability, skin, event or ID')}
-          aria-label={t('搜索媒体库', 'Search the library')}
-          value={search}
-          onChange={(e) => update({ search: e.target.value })}
-        />
-        <div className="seg" id="library-types" role="group" aria-label={t('声音类型', 'Audio type')}>
-          <Segments
-            options={types.map((key) => [key, key === 'SFX' ? t('音效', 'SFX') : label(key)] as const)}
-            value={kind}
-            onChange={(kind) => update({ kind })}
-            attribute="kind"
-          />
-        </div>
-      </div>
-      <div
-        className="filter-bar"
-        id="library-tags"
-        role="group"
-        aria-label={t('技能和动作', 'Abilities and actions')}
-      >
-        {tags.map((key) => (
-          <button
-            key={key}
-            className={key === tag ? 'fchip active' : 'fchip'}
-            data-tag={key}
-            aria-pressed={tag === key}
-            onClick={() => update({ tag: key })}
-          >
-            {key === 'R' ? 'R ' + label('ultimate') : key ? label(key) : t('全部动作', 'All actions')}
-          </button>
-        ))}
-      </div>
+      {searchBar}
+      {tagBar}
     </div>
   );
 }

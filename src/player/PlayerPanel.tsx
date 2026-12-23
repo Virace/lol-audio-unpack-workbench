@@ -8,8 +8,8 @@ import type { Track } from '../shared/track-types';
 import type { Region } from './preview-stream';
 import type { PreviewState } from '../../contract/v1/playback';
 import { capabilities, has } from '../shared/runtime';
-import { BookmarkButton } from '../find/Bookmarks';
-import { LockedFavorite, Locked } from '../shared/Locked';
+import { Locked } from '../shared/Locked';
+import { MobilePlayer } from './MobilePlayer';
 
 export const modes = [
   { id: 'once', zh: '单次播放', en: 'Play once' },
@@ -90,13 +90,12 @@ const Peaks = memo(function Peaks({ peaks, played }: { peaks: number[]; played: 
   );
 });
 
-function Waveform({ state, region, actions }: PlayerProps) {
+function Waveform({ state, region, actions, progress }: PlayerProps & { progress: number }) {
   const { waveform, seek } = capabilities.preview;
   const { position, phase } = state;
   const loading = phase === 'loading';
   const duration = state.duration ?? 0;
   const peaks = useMemo(() => displayPeaks(state.peaks), [state.peaks]);
-  const progress = duration ? Math.min(1, position / duration) : 0;
   const label = clock(position);
   return (
     <>
@@ -160,16 +159,14 @@ function Waveform({ state, region, actions }: PlayerProps) {
   );
 }
 
-type TransportProps = Pick<PlayerProps, 'favorite' | 'mode' | 'actions' | 'track'> & {
+type TransportProps = Pick<PlayerProps, 'favorite' | 'mode' | 'actions'> & {
   loading: boolean;
   playing: boolean;
 };
-const Transport = memo(function Transport({ favorite, loading, playing, mode, actions, track }: TransportProps) {
+const Transport = memo(function Transport({ favorite, loading, playing, mode, actions }: TransportProps) {
   const lang = useLanguage();
   return (
     <div className="transport">
-      {has('bookmarks') && <BookmarkButton track={track} />}
-      {!has('setup') && !has('favorites') && <LockedFavorite />}
       {has('favorites') && (
         <PlayerButton
           name="favorite"
@@ -264,9 +261,11 @@ export function PlayerPanel(props: PlayerProps) {
     playing = state.phase === 'playing';
   const revision = useGameNames();
   const title = useMemo(() => trackName(track) || 'ID ' + track.id, [track, revision]);
+  const progress = state.duration ? Math.min(1, state.position / state.duration) : 0;
   const { type } = track;
   return (
     <div className="web-player">
+      <MobilePlayer title={title} state={state} progress={progress} />
       <div className="player-title">
         <b data-ui="title" data-tip={title}>
           {title}
@@ -282,8 +281,8 @@ export function PlayerPanel(props: PlayerProps) {
           <Icon name="locate" size={17} />
         </PlayerButton>
       </div>
-      <Waveform {...props} />
-      <Transport {...{ favorite, loading, playing, mode, actions, track }} />
+      <Waveform {...props} progress={progress} />
+      <Transport {...{ favorite, loading, playing, mode, actions }} />
       <Volume {...{ speed, volume, muted, actions }} />
       {capabilities.preview.seek && capabilities.preview.region && (
         <div className="ab-controls" data-ui="regionControls" hidden={!props.showRegion}>

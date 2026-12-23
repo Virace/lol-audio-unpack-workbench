@@ -159,14 +159,14 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
 .right-foot .btn-primary {
   height: 39px;
 }
-/* 左栏能单独调宽。英文分类和数量按栏宽折行，保留目录各项的完整名称。 */
-#find:lang(en) > .col-left {
+/* 栏宽由用户调整。放不下分类和数量时，数量固定另起一行。 */
+#find > .col-left {
   container: catalog / inline-size;
 }
 #categories:lang(en):has(:nth-child(4)) {
   grid-template-columns: 1.55fr 1fr .9fr .95fr;
 }
-#categories:lang(en) .cat-tab {
+#categories .cat-tab {
   min-height: 28px;
   height: auto;
   white-space: normal;
@@ -175,6 +175,27 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
 @container catalog (max-width: 275px) {
   #categories:lang(en):has(:nth-child(4)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #categories:lang(en):not(:has(:nth-child(4))) {
+    grid-template-columns: 1.35fr 1fr 1fr;
+    gap: 1px;
+    padding-inline: 4px;
+  }
+  #categories:lang(en) .cat-tab { white-space: pre-line; min-height: 35px; }
+}
+@container catalog (max-width: 242px) {
+  #categories:lang(zh) {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-template-columns: none;
+    padding: 6px 4px;
+    gap: 2px;
+  }
+  #categories:lang(zh) .cat-tab {
+    white-space: pre-line;
+    min-height: 38px;
+    line-height: 1.25;
+    font-size: 12px;
   }
 }
 #selection-bar:lang(en) .selection-tools {
@@ -255,18 +276,15 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
     --panel-width: clamp(220px, 31vw, 278px);
   }
   .resize { display: none; }
-  .topbar { gap: 5px; flex-wrap: wrap; height: auto; min-height: 50px; padding-block: 6px; }
+  .topbar { gap: 5px; min-height: 50px; }
   .topbar .tb-group { gap: 4px; min-width: 0; }
   .topbar .seg button, #find .mid-hero-hd .seg button { padding-inline: 6px; }
   .topbar .src-btn { padding-inline: 6px; min-width: 0; }
   #source-label { display: none; }
-  #source::after { content: '来源'; order: -1; }
-  #source:lang(en)::after { content: 'Source'; }
   #source .dot { display: none; }
   #roster { padding-inline: 4px; }
   #roster .roster-item { padding-inline: 5px; gap: 0; }
   #roster .roster-main { gap: 6px; }
-  #categories:has(:nth-child(4)) { padding-inline: 3px; grid-template-columns: auto auto auto auto; }
   #find .mid-hero-hd { padding: 8px 9px 5px; }
   #find .hero-row, #find #hero, #find .filter-bar { gap: 5px; }
   #find #hero { flex: 1 1 164px; }
@@ -283,52 +301,12 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
   .batch .mid-hero-hd .btn-xs, #batch-tabs .fchip { padding-inline: 4px; }
 }
 @media (max-width: 679px) {
-  /* 同一个播放器移到下方，清单和导出按钮常驻。切换窗宽不重建音轨。 */
-  #find {
-    grid-template-columns: var(--rail-width) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) clamp(228px, 39vh, 296px);
+  /* 收起和展开播放面板都保留列表的高度和滚动位置。 */
+  #find, #find.show-favorites {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) var(--mini-player-height, auto);
   }
-  #find.show-favorites { grid-template-columns: minmax(0, 1fr); }
-  #find .col-mid { overflow-y: auto; }
-  #find #results { min-height: 120px; }
-  #inspector {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(146px, 32vw, 200px);
-    grid-template-rows: auto minmax(0, 1fr);
-    border-top: 1px solid var(--border);
-  }
-  #inspector .listening-panel {
-    grid-column: 1;
-    grid-row: 1 / -1;
-  }
-  #inspector #cover { display: none; }
-  #inspector .right-hd {
-    grid-column: 2;
-    height: auto;
-    padding: 8px 10px;
-    flex-wrap: wrap;
-    gap: 2px;
-    border-left: 1px solid var(--border);
-  }
-  #actions {
-    grid-column: 2;
-    justify-content: safe center;
-    overflow-y: auto;
-    border: 0;
-    border-left: 1px solid var(--border);
-  }
-  #actions .btn { flex-shrink: 0; }
-  .topbar .tb-group:last-child { flex-wrap: wrap; }
-  .tri-layout.batch { grid-template-columns: var(--rail-width) minmax(170px, 1fr) var(--panel-width); overflow-x: auto; }
-}
-@media (max-width: 380px) {
-  #find { --rail-width: 40vw; }
-  #find #categories { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  #find #categories:lang(en) .cat-tab:first-child { grid-column: 1 / -1; }
-  #find #categories .cat-tab { overflow-wrap:anywhere; min-height:28px; height:auto; }
-  #find .left-search-box { padding-inline:5px; }
+  #inspector { grid-column: 1; grid-row: 2; }
 }
 /* 先收紧播放器的空隙，再压缩封面，给原始事件和来源保留阅读空间。 */
 @media (min-width: 680px) and (max-height: 500px) {
@@ -396,8 +374,6 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
     max-width: 35%;
   }
 }
-.sound-row .row-favorites { display:flex; align-items:center; flex:none; gap:3px; margin-inline:-4px; }
-.sound-row .row-favorites .quick-favorite { margin-inline:0; }
 /* 三栏或窄窗把中栏压到单行放不下时，让编号独占标题下方，保留完整原始 ID。 */
 @container (max-width: 310px) {
   .sound-row {
@@ -405,9 +381,9 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
     grid-template-columns: auto 25px auto minmax(0,1fr) auto;
     row-gap: 0;
   }
-  .sound-row :is(input, .row-select, .play-btn, .quick-favorite,.row-favorites) { grid-row: 1 / 3; }
+  .sound-row :is(input, .row-select, .play-btn, .quick-favorite) { grid-row: 1 / 3; }
   .sound-row .play-btn { grid-column: 2; }
-  .sound-row :is(.quick-favorite,.row-favorites) { grid-column: 3; }
+  .sound-row .quick-favorite { grid-column: 3; }
   .sound-row b { grid-area: 1 / 4; min-width: 0; max-width: none; }
   .sound-row .media-number { grid-area: 2 / 4 / 3 / -1; text-align: left; }
   .sound-row [data-duration] { grid-area: 1 / 5; width: auto; white-space: nowrap; }
@@ -417,13 +393,6 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
   .event-head:has(.event-name) { flex-wrap: wrap; row-gap: 1px; }
   .event-head .event-name { min-width: 50px; }
   .event-head .event-select { margin-left: auto; }
-}
-@container (max-width: 228px) {
-  .sound-row:has(.row-favorites) { padding-inline:4px; column-gap:3px; }
-  .sound-row:has(.row-favorites) :is(.play-btn, .row-favorites) { grid-row: 1; }
-  .sound-row:has(.row-favorites) [data-duration] { grid-area: 2 / 5; font-size:10px; }
-  .sound-row:has(.row-favorites) b { grid-column:4 / -1; }
-  .sound-row:has(.row-favorites) .media-number { grid-column:2 / 5; min-width:0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *,

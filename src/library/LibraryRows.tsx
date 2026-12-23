@@ -79,7 +79,8 @@ function rowLabels(t: Track) {
       : title.startsWith(event + ' · ')
         ? title.slice(event.length + 3)
         : title;
-  const name = [event, caption].filter(Boolean).join(' · ');
+  const name =
+    t.lobby && caption && source.endsWith(' · ' + event) ? caption : [event, caption].filter(Boolean).join(' · ');
   const includesId = name === String(t.id) || name.endsWith(' · ' + t.id);
   const description = [source, name, includesId ? undefined : String(t.id)].filter(Boolean).join(' · ');
   return { source, name, original, description };

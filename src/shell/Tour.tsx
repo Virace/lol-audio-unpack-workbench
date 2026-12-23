@@ -4,13 +4,34 @@ import { Icon } from '../shared/Icon';
 import { t, useLanguage } from '../shared/i18n';
 import type { Mode } from '../shared/navigation';
 import { has, lifetime } from '../shared/runtime';
-import { tourSteps } from './tour-steps';
+import { chapterTitle, tourSteps, type Chapter, type TourRequest } from './tour-steps';
 import './tour.css';
 
 const key = 'lau.tour.v1';
+const requests = new EventTarget();
+
+export function requestTour(chapter: TourRequest) {
+  requests.dispatchEvent(new CustomEvent('start', { detail: chapter }));
+}
+
+const navigation: Record<Chapter, string[]> = {
+  find: ['#mobile-mode', '#game-source', '#find-tab'],
+  favorites: ['#mobile-mode', '#library-source', '#find-tab'],
+  batch: ['#mobile-mode', '#batch-tab'],
+};
+
+function visibleTarget(selector: string) {
+  return Array.from(document.querySelectorAll(selector)).find((node) => {
+    const { width, height, left, top, right, bottom } = node.getBoundingClientRect();
+    return width && height && right > 0 && left < innerWidth && bottom > 0 && top < innerHeight;
+  });
+}
+
+// 只用 CDN 且尚未入库时，本机服务可能持续处于首次配置状态。
+const canRememberTour = () => has('browserPreferences') || has('setup');
 
 function firstVisit() {
-  if (!has('browserPreferences')) return true;
+  if (!canRememberTour()) return true;
   try {
     return localStorage.getItem(key) !== 'done';
   } catch {
@@ -47,18 +68,13 @@ function place(target: Element, focus: HTMLElement, panel: HTMLElement) {
   panel.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + 'px';
 }
 
-function Walkthrough({ mode, finish }: { mode: Mode; finish: () => void }) {
+function Walkthrough({ request, finish }: { request: TourRequest; finish: () => void }) {
   const language = useLanguage();
   const [index, step] = useState(0);
-  // 已选清单和任务记录会替换部分面板。每轮固定可见步骤，语言更新时只重读文案。
-  const steps = tourSteps(mode);
-  const [visible] = useState(() =>
-    steps
-      .filter(({ selector }) => document.querySelector(selector)?.getClientRects().length)
-      .map(({ selector }) => selector),
-  );
-  const { selector, title, body } = steps.find((item) => item.selector === visible[index]) ?? steps[0];
-  const last = index >= visible.length - 1;
+  const steps = tourSteps(request);
+  const { selector, title, body, chapter, offline } = steps[index];
+  const ordinal = index - steps.findIndex((item) => item.chapter === chapter) + 1;
+  const last = index === steps.length - 1;
   const dialog = useRef<HTMLDialogElement>(null);
   const focus = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -70,22 +86,30 @@ function Walkthrough({ mode, finish }: { mode: Mode; finish: () => void }) {
     return () => node.close();
   }, []);
   useLayoutEffect(() => {
-    const target = document.querySelector(selector) ?? document.querySelector('.topbar')!;
-    const measure = () => {
-      // 小窗下检索中栏会纵向滚动，批量面板会横向滚动。先露出目标再读取坐标。
-      target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-      place(target, focus.current!, panel.current!);
-    };
-    measure();
+    // 章节可从任何页面重播。没有对应控件时指向入口，不切换真实来源或移动列表。
     const observer = new ResizeObserver(measure);
-    observer.observe(target);
+    let current: Element | undefined;
+    function measure() {
+      const target =
+        visibleTarget(`#offline-page [data-chapter="${chapter}"] li:nth-child(${ordinal})`) ??
+        visibleTarget(selector) ??
+        navigation[chapter].map(visibleTarget).find(Boolean) ??
+        document.querySelector('.topbar')!;
+      if (current !== target) {
+        if (current) observer.unobserve(current);
+        observer.observe(target);
+        current = target;
+      }
+      place(target, focus.current!, panel.current!);
+    }
+    measure();
     observer.observe(panel.current!);
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [mode, selector, language]);
+  }, [selector, chapter, ordinal, language]);
   function forward() {
     if (last) finish();
     else step(index + 1);
@@ -115,12 +139,16 @@ function Walkthrough({ mode, finish }: { mode: Mode; finish: () => void }) {
       <section ref={panel}>
         <div aria-live="polite" aria-atomic="true">
           <div className="line">
-            <b id="tour-title">{title}</b>
+            <small>{chapterTitle(chapter)}</small>
             <small>
-              {index + 1} / {Math.max(1, visible.length)}
+              {index + 1} / {steps.length}
             </small>
           </div>
-          <p id="tour-text">{body}</p>
+          <b id="tour-title">{title}</b>
+          <p id="tour-text">
+            {body}
+            {offline && <strong>{t('离线版专属功能', 'Offline app only')}</strong>}
+          </p>
         </div>
         <footer>
           {!last && (
@@ -145,47 +173,50 @@ function Walkthrough({ mode, finish }: { mode: Mode; finish: () => void }) {
 }
 
 export function Tour({ mode, onboarding }: { mode: Mode; onboarding: boolean }) {
-  useLanguage();
-  const [active, open] = useState<Mode>();
+  const [active, open] = useState<TourRequest>();
   const tried = useRef(false);
   useEffect(() => {
+    function start(event: Event) {
+      tried.current = true;
+      open((event as CustomEvent<TourRequest>).detail);
+    }
+    requests.addEventListener('start', start, { signal: lifetime });
+    return () => requests.removeEventListener('start', start);
+  }, []);
+  useEffect(() => {
     if (tried.current || mode === 'welcome' || mode === 'batch') return;
-    tried.current = true;
-    if (has('setup') ? !onboarding : !firstVisit()) return;
-    const frame = requestAnimationFrame(() => {
-      if (!lifetime.aborted && !document.querySelector('dialog[open]')) open(mode);
-    });
-    return () => cancelAnimationFrame(frame);
+    if ((has('setup') && !onboarding) || !firstVisit()) {
+      tried.current = true;
+      return;
+    }
+    // 首次选择目录时可能另有资料语言提示。等它关闭，再启动这一轮教程。
+    function start() {
+      if (tried.current || lifetime.aborted || document.querySelector('dialog[open]')) return;
+      tried.current = true;
+      open('all');
+    }
+    const frame = requestAnimationFrame(start);
+    document.addEventListener('close', start, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('close', start, true);
+    };
   }, [mode, onboarding]);
-  const label = t('使用教程', 'Take a tour');
   return (
-    <>
-      <button
-        className="btn btn-ghost btn-sm"
-        id="guide"
-        aria-label={label}
-        data-tip={label}
-        aria-haspopup="dialog"
-        onClick={() => open(mode)}
-      >
-        <Icon name="help" />
-        <span>{t('教程', 'Tour')}</span>
-      </button>
-      {active === mode && (
-        <Walkthrough
-          mode={mode}
-          finish={() => {
-            open(undefined);
-            if (mode !== 'welcome' && has('browserPreferences')) {
-              try {
-                localStorage.setItem(key, 'done');
-              } catch {
-                /* 禁用站点存储时本次挂载仍只自动展示一次。 */
-              }
+    active && (
+      <Walkthrough
+        request={active}
+        finish={() => {
+          open(undefined);
+          if (canRememberTour()) {
+            try {
+              localStorage.setItem(key, 'done');
+            } catch {
+              /* 禁用站点存储时本次挂载仍只自动展示一次。 */
             }
-          }}
-        />
-      )}
-    </>
+          }
+        }}
+      />
+    )
   );
 }

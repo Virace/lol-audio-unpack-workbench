@@ -1,0 +1,164 @@
+.mobile-player-toggle, .mini-meter, .mini-export { display: none; }
+
+@media (max-width: 679px) {
+  #find {
+    --player-safe: env(safe-area-inset-bottom, 0px);
+    --mini-player-height: calc(64px + var(--player-safe));
+  }
+  #inspector .mobile-player-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 46px;
+    text-align: left;
+  }
+  .mobile-player-toggle .ui-icon { flex: none; color: var(--text-2); }
+  .mobile-player-toggle:is(:focus-visible, :hover) .ui-icon { color: var(--play-accent); }
+
+  /* 迷你条仅改变原有播放操作的排版。没有试听条目时仍可查看和导出已勾选的声音。 */
+  #inspector:not(.player-expanded) {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px var(--player-safe);
+    border-top: 1px solid var(--border);
+  }
+  #inspector:not(.player-expanded) .right-hd { display: contents; }
+  #inspector:not(.player-expanded) :is(
+    #now-playing, #position, #cover, #details, .player-skeleton,
+    .web-player > :not(.transport), .transport [data-ui='favorite'], .transport [data-ui='mode']
+  ) {
+    display: none;
+  }
+  #inspector:not(.player-expanded) .mobile-player-toggle { flex: 1; }
+  #inspector:not(.player-expanded) .mobile-player-toggle .ui-icon { rotate: 180deg; }
+  .mini-caption { min-width: 0; }
+  .mini-caption > * {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .mini-caption small {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+    margin-top: 3px;
+  }
+  #inspector:not(.player-expanded) .mini-meter {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--border);
+    pointer-events: none;
+  }
+  .mini-meter > span {
+    display: block;
+    height: 100%;
+    transform-origin: left;
+    background: var(--play-accent);
+    transition: transform 65ms linear;
+  }
+  #find #inspector:not(.player-expanded) .listening-panel {
+    flex: none;
+    container-type: normal;
+    background: none;
+  }
+  #inspector:not(.player-expanded) :is(#player, .web-player, .transport) {
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  #inspector:not(.player-expanded) .transport > button {
+    width: clamp(36px, 10vw, 44px);
+    height: 44px;
+  }
+  #inspector:not(.player-expanded) .transport [data-ui='play'] { width: 40px; height: 40px; }
+  #inspector:not(.player-expanded) .transport::before { display: none; }
+  #inspector:not(.player-expanded) #actions {
+    flex-direction: row;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  #inspector:not(.player-expanded) #actions .btn-primary {
+    flex: none;
+    height: 42px;
+    min-width: 42px;
+    max-width: 90px;
+    padding: 0 8px;
+    font-size: 12px;
+    white-space: normal;
+  }
+  #inspector:not(.player-expanded) .mini-export {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* 图标保留导出按钮原有的完整朗读文案。 */
+  #inspector:not(.player-expanded) .export-caption {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  #inspector:not(.player-expanded):has(#player:empty) .listening-panel,
+  #inspector:not(.player-expanded):has(.web-player) .export-scope { display: none; }
+  #inspector:has(#player:empty) #actions { flex: 1; justify-content: space-between; }
+  #inspector:has(#player:empty) .export-scope { text-align: left; }
+  #inspector:has(#player:empty) .review { min-height: 42px; }
+
+  /* 保留底层列表的尺寸和滚动位置，展开时让封面、波形和详情共用一个滚动区。 */
+  #find:has(> #inspector.player-expanded) > :is(.col-mid, .col-left, #favorites) { visibility: hidden; }
+  #inspector.player-expanded {
+    position: absolute;
+    inset: 0;
+    grid-area: auto;
+    z-index: 20;
+  }
+  #inspector.player-expanded .right-hd { height: auto; padding: 0 8px 0 15px; }
+  #inspector.player-expanded #position { margin-left: auto; text-align: right; }
+  #inspector.player-expanded .mobile-player-toggle { flex: 0 0 44px; justify-content: center; }
+  #inspector.player-expanded .mini-caption { display: none; }
+  #inspector.player-expanded .listening-panel {
+    --inset: 15px;
+    container-type: inline-size;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #inspector.player-expanded .player-title b { white-space: normal; overflow-wrap: anywhere; }
+  #inspector.player-expanded .transport::before,
+  #inspector.player-expanded .transport > button:not([data-ui='play']) { width: 42px; height: 42px; }
+  #inspector.player-expanded #details { flex: none; overflow: visible; }
+  #inspector.player-expanded #actions {
+    gap: 4px;
+    padding: 6px 15px calc(6px + var(--player-safe));
+  }
+  #inspector.player-expanded #actions > .export-scope:not(:has(.review)) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #inspector.player-expanded #actions .btn-primary { min-height: 42px; }
+}
+
+@media (max-width: 679px) and (max-height: 440px) {
+  #inspector.player-expanded #actions { flex-direction: row; align-items: center; gap: 8px; }
+  #inspector.player-expanded #actions > * { flex: 1; min-width: 0; }
+  #inspector.player-expanded #actions .btn-primary { height: auto; white-space: normal; }
+}
+
+@media (max-width: 679px) and (prefers-reduced-motion: no-preference) {
+  #inspector.player-expanded { animation: player-expand .16s ease-out; }
+  @keyframes player-expand {
+    from { translate: 0 14px; opacity: .86; }
+  }
+}

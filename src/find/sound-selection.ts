@@ -1,7 +1,13 @@
+import { capabilities, has } from '../shared/runtime';
 import { versionLabel } from '../settings/preferences';
 import { label } from '../shared/labels';
 import { sourceLabel } from '../shared/track-labels';
 import type { Track, Group, Row } from '../shared/track-types';
+
+// 浏览器在内存中准备整个交付包。按已选位置计数，事件副本与导出格式不会重复占用名额。
+export function webSelectionLimit() {
+  return !has('setup') && !capabilities.delivery.targets.includes('task') ? 500 : undefined;
+}
 
 type Candidate = Pick<Row, 't' | 'e'>;
 type Chosen = ReadonlyMap<string, Track>;
@@ -79,6 +85,7 @@ export class SoundSelection {
   constructor(
     private readonly describe: (row: Candidate) => Track,
     private readonly notify: () => void,
+    private readonly onLimit: (limit: number, selected: number, added: number) => void,
   ) {}
 
   get chosen(): Chosen {
@@ -102,8 +109,16 @@ export class SoundSelection {
   update(rows: Candidate[], checked?: boolean) {
     const live = available(rows);
     if (!live.length) return;
-    this.checkpoint();
     const remove = checked === undefined ? live.every(({ t }) => this.items.has(choice(t))) : !checked;
+    const limit = webSelectionLimit();
+    if (!remove && limit && this.items.size + live.length > limit) {
+      const added = live.reduce((count, { t }) => count + Number(!this.items.has(choice(t))), 0);
+      if (this.items.size + added > limit) {
+        this.notify();
+        return this.onLimit(limit, this.items.size, added);
+      }
+    }
+    this.checkpoint();
     for (const row of live) {
       const key = choice(row.t);
       if (remove) this.items.delete(key);

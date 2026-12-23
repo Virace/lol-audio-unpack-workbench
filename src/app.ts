@@ -1,6 +1,6 @@
 import { capabilities, has, invalidateListing } from './shared/runtime';
 import { chooseWebSource, listenForDrops } from './shell/source-access';
-import { stop } from './player/player';
+import { closeMobilePlayer, stop } from './player/player';
 import { deliverDirect } from './delivery/DirectExport';
 import { operations } from './shared/operations';
 import { ServiceDisconnected, errorText, type ErrorRecord } from './shared/http';
@@ -21,10 +21,10 @@ import { chooseClient, migrationView } from './settings/setup';
 import { openLibrary, openSettings } from './settings/SettingsDialog';
 import { quickWav, deliver } from './delivery/ExportDialog';
 import { renderShell } from './shell/Shell';
-import { changePage, mode, searchMode, type Mode } from './shared/navigation';
+import { changePage, mode, offlinePage, searchMode, type Mode } from './shared/navigation';
 import { taskController } from './tasks/task-controller';
 import { mountBatch, leaveBatch, showHistory } from './batch/batch';
-import { mountFind, showFavorites, gameEntry, resumeGame, suspendFind, locateBookmark } from './find/find';
+import { mountFind, showFavorites, gameEntry, resumeGame, suspendFind } from './find/find';
 import { clearSourceTransition, playSourceTransition } from './shell/source-transition';
 import { settings, loadSettings, persist } from './settings/preferences';
 import { browserPreferences } from './settings/browser-preferences';
@@ -70,8 +70,6 @@ function render() {
     source: ctx.source,
     connecting,
     message,
-    save,
-    locateBookmark,
     choose,
     preferences,
     openLibrary: () => openLibrary(ctx),
@@ -109,15 +107,23 @@ async function openFolder(path: string, file?: string) {
 function switchMode(next: Exclude<Mode, 'welcome'>, manual = false) {
   const previous = mode;
   const sourceChanged = next !== searchMode;
-  if (previous !== next) clearSourceTransition();
+  if (previous !== next) {
+    clearSourceTransition();
+    closeMobilePlayer();
+  }
   changePage(next);
-  if (previous === 'batch' && next !== 'batch') leaveBatch();
+  if (previous === 'batch' && next !== 'batch' && has('batch')) leaveBatch();
+  const preview = offlinePage(next);
   const batch = next === 'batch';
   const local = next === 'favorites';
   render();
   $('welcome').hidden = true;
-  $('find').hidden = batch;
-  $('batch').hidden = !batch;
+  $('find').hidden = batch || !!preview;
+  $('batch').hidden = !batch || !!preview;
+  if (preview) {
+    tasks.render();
+    return;
+  }
   if (batch) {
     refreshLibrary();
     mountBatch($('batch'), ctx);
@@ -134,12 +140,17 @@ function switchMode(next: Exclude<Mode, 'welcome'>, manual = false) {
       persist({ last_source: 'game' }).catch(() => {});
     }
   }
-  if (previous !== next && (previous === 'batch' || batch)) revealChange(batch ? $('batch') : $('find'));
+  if (previous !== next && (previous === 'batch' || batch || offlinePage(previous)))
+    revealChange(batch ? $('batch') : $('find'));
   tasks.render();
 }
 
 function enterLibrary(manual = false) {
-  if (!has('library') || mode === 'favorites') return;
+  if (mode === 'favorites') return;
+  if (!has('library')) {
+    if (offlinePage('favorites')) switchMode('favorites');
+    return;
+  }
   const changed = searchMode !== 'favorites';
   if (changed) prepareLibrary(manual && mode === 'find' ? gameEntry() : null);
   switchMode('favorites', manual && changed);
@@ -153,7 +164,7 @@ function attach(source: Source, manual = true) {
   setNameSource(source);
   setPortraitSource(source);
   if (has('favorites') && !source.manifest) archiveFavorites();
-  if (mode === 'batch') {
+  if (mode === 'batch' && has('batch')) {
     suspendFind();
     switchMode('batch');
   } else {
@@ -238,8 +249,8 @@ async function connectGame() {
 }
 
 async function preferences(page: 'general' | 'player' | 'delivery' = 'general'): Promise<void> {
-  if (has('browserPreferences')) return openSettings(ctx, undefined, undefined, '', page, settingsChanged);
-  if (!has('setup') || !has('profile') || (!ctx.source && !profileDirectory)) return;
+  if (!has('setup') || !has('profile')) return openSettings(ctx, undefined, undefined, '', page, settingsChanged);
+  if (!ctx.source && !profileDirectory) return;
   let logs;
   try {
     const [info, diagnostics] = await Promise.all([
@@ -258,6 +269,7 @@ function settingsChanged() {
   render();
   window.dispatchEvent(new Event('preferences'));
   if (mode === 'welcome' && has('setup')) return init();
+  if (offlinePage(mode)) return;
   if (mode === 'batch') switchMode(mode);
   if (mode === 'favorites') refreshLibrary();
 }
@@ -266,13 +278,13 @@ function openLibrarySource() {
   enterLibrary(true);
 }
 function openFind() {
-  if (mode !== 'batch') return;
+  if (mode !== 'batch' && !offlinePage(mode)) return;
   ++pendingSource;
   if (searchMode === 'favorites' || !ctx.source) enterLibrary();
   else enterGame();
 }
 function openBatch() {
-  if (!has('batch') || mode === 'batch' || mode === 'welcome') return;
+  if ((!has('batch') && !offlinePage('batch')) || mode === 'batch' || mode === 'welcome') return;
   ++pendingSource;
   switchMode('batch');
 }
@@ -361,6 +373,7 @@ export function start() {
   return init();
 }
 export function dispose() {
+  closeMobilePlayer();
   clearSourceTransition();
   ++pendingSource;
   stop();

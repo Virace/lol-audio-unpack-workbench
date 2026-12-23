@@ -11,6 +11,7 @@ import {
   checkSource,
   openSkins,
   type Choice,
+  type LoadReason,
   type Review,
   type Search,
 } from './search-session';
@@ -18,13 +19,12 @@ import { renderSelectionBar } from './SelectionBar';
 import { filterResults, type Selection } from './filter-results';
 import { searchCatalog, scopeFor, readSource, clearSources } from './find-source';
 import { renderResults, reveal } from './Results';
-import { $, toast } from '../shared/common';
-import { acceptsBookmark, bookmarkRow, setBookmarkSource, type Bookmark } from './bookmark-store';
+import { $ } from '../shared/common';
 import { available, choice, selectionGroups, syncFamilyChoices } from './sound-selection';
 import { flattenGroups, retainFocus, trackTitle } from './find-rows';
 import { bindNavigation } from './playback-navigation';
 import { watchParameters } from './parameters';
-import { locationHighlight, revealChange } from '../shared/interaction';
+import { revealChange } from '../shared/interaction';
 import { type PlaybackState, stop, toggle, refreshFavorite } from '../player/player';
 import {
   openFavorites,
@@ -76,7 +76,7 @@ const { cart, chosen, favoriteTrack, deliverFavorites, inspect, renderExport, op
   (skin) => {
     const alias = model.scope.champion;
     if (alias && !model.signal.aborted && !model.review && !model.mixed)
-      void enter(model.entry, model.selection ? new Map([[alias, [skin]]]) : [skin], true);
+      void enter(model.entry, model.selection ? new Map([[alias, [skin]]]) : [skin], 'skin');
   },
   onAudio,
 );
@@ -123,7 +123,6 @@ export function mountFind(context: FindContext, target: Entry | null = null) {
   clearSources();
   cart.reset();
   catalog = searchCatalog(ctx.source);
-  if (has('bookmarks')) setBookmarkSource(ctx.source);
   showHints = false;
   recent = [];
   resumeGame(target, true);
@@ -133,7 +132,9 @@ export function gameEntry(): Entry | null {
   if (!model?.entry || catalog.source !== ctx.source) return null;
   const entry = model.entry.group === 'item' ? catalog.entries.find((e) => e.id === 'map:0') : model.entry;
   if (!entry || (entry.group !== 'champion' && entry.group !== 'map')) return null;
-  return { ...entry, group: entry.group, numbers: model.numbers };
+  // 大厅原件属于英雄。切到媒体库时套用当前皮肤会把刚收藏的大厅语音排除。
+  const lobby = selected?.t.lobby && selected.t.scope.champion === entry.id;
+  return { ...entry, group: entry.group, numbers: lobby ? [] : model.numbers };
 }
 
 export function resumeGame(target: Entry | null, initial = false) {
@@ -158,7 +159,7 @@ export function resumeGame(target: Entry | null, initial = false) {
   ) {
     const previousChoice =
       entry === previous && model.signal.aborted ? model.selection || model.numbers : undefined;
-    enter(entry, numbers || previousChoice);
+    enter(entry, numbers || previousChoice, initial ? 'source' : 'entry');
   } else {
     const filters = { q: '', group: '', tag: '', raw: '', subject: '', division: '', type: 'ALL' };
     const filtered =
@@ -178,7 +179,7 @@ function chooseEntry(entry: CatalogEntry, reveal = false, skin?: number, mediaId
   if (entry === model.entry && !model.interrupted && !model.warning && !favoriteFocus && !mediaId) {
     if (model.review) toggleReview();
     roster();
-  } else enter(entry, skin, false, mediaId);
+  } else enter(entry, skin, 'entry', mediaId);
 }
 
 function roster() {
@@ -214,26 +215,11 @@ function recentEntries() {
   roster();
 }
 
-export function locateBookmark(item: Bookmark) {
-  if (!has('bookmarks') || !ctx?.source || !acceptsBookmark(item, ctx.source)) return;
-  const entry = catalog.entries.find((e) => e.id === item.target);
-  if (!entry)
-    return toast(t('当前目录中没有收藏的对象。', 'The bookmarked entry is missing from this game folder.'));
-  rosterQuery = '';
-  revealEntry++;
-  void enter(entry, item.lobby ? [0] : item.skins, false, '', false, item);
-}
-
-async function enter(
-  entry: CatalogEntry,
-  number?: Choice,
-  keep = false,
-  mediaId = '',
-  reloading = false,
-  bookmark?: Bookmark,
-) {
+async function enter(entry: CatalogEntry, number?: Choice, reason: LoadReason = 'entry', mediaId = '') {
   if (lifetime.aborted) return;
-  const initial = !$('results').childElementCount;
+  const initial = reason === 'source' || !$('results').childElementCount;
+  const reloading = reason === 'reload';
+  const keep = reloading || reason === 'skin';
   const signal = leaveListing(true);
   const prepared = prepareSearch(catalog, signal, entry, number, keep ? model : undefined, mediaId, reloading);
   const { current, previousSharing } = prepared;
@@ -241,6 +227,11 @@ async function enter(
   const finishTransition = startTransition(current, initial);
   if (entry.events) showHints = !!entry.hint;
   roster();
+  // 新来源已确认，旧列表、勾选和导出目标应同时消失，不等待首批音频读完。
+  if (reason === 'source') {
+    header();
+    refresh();
+  }
   function present() {
     if (signal.aborted) return;
     recentEntries();
@@ -253,37 +244,16 @@ async function enter(
     {
       number: prepared.number,
       mediaId,
-      delay: !initial && !reloading && !keep,
+      delay: !initial && !keep,
       previousSharing,
       hideBase: ctx.settings.hide_base,
     },
-    () => {
-      if (!bookmark) present();
-    },
+    present,
   );
   if (signal.aborted) return;
-  if (bookmark) {
-    const locate = await bookmarkRow(bookmark, bookmark.lobby ? current.lobbyTracks : current.tracks);
-    if (signal.aborted) return;
-    current.view = bookmark.event ? 'events' : 'media';
-    current.hideShared = false;
-    current.showFragments = true;
-    recentEntries();
-    refresh({ locate });
-    finishTransition();
-    const hit = selected;
-    if (!hit)
-      return toast(
-        t('无法在当前目录中唯一确认收藏位置。', 'Could not uniquely match the bookmark in this game folder.'),
-      );
-    requestAnimationFrame(() => {
-      if (!signal.aborted && selected === hit) reveal(hit.index, locationHighlight());
-    });
-    return;
-  }
   if (current.interrupted && !current.tracks.length) {
     onReconnect(signal, () => {
-      if (searchMode === 'find' && !current.review) void enter(entry, number, true, mediaId, true);
+      if (searchMode === 'find' && !current.review) void enter(entry, number, 'reload', mediaId);
     });
   }
   // 关联信息稍后到达时，保持已在浏览的媒体列表、滚动位置和播放控件。
@@ -330,11 +300,7 @@ function header() {
   return results.selected;
 }
 
-function refresh({
-  restore,
-  offset = 0,
-  locate,
-}: { restore?: Review; offset?: number; locate?: (rows: Row[]) => Row | undefined } = {}) {
+function refresh({ restore, offset = 0 }: { restore?: Review; offset?: number } = {}) {
   const m = model;
   const before = m.filters;
   const previous = selected;
@@ -352,7 +318,7 @@ function refresh({
   rows = result.rows;
   const target = restore && !restore.changed ? restore.selected : previous;
   const keep = !favoriteFocus && (restore?.changed || audio?.playing || audio?.loading || audio?.progress);
-  selected = locate ? locate(rows) : retainFocus(rows, target, !!keep);
+  selected = retainFocus(rows, target, !!keep);
   m.available = result.available;
   m.summary = result.summary;
   m.empty = result.empty;

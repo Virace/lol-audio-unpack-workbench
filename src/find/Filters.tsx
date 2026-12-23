@@ -8,12 +8,14 @@ import { label, subjectName } from '../shared/labels';
 import { subjectText } from '../shared/game-names';
 import type { Subject } from '../../contract/v1';
 import { Options, scopeOptions, ScopeOptions, RelatedOptions } from './FilterOptions';
+import { FindDialog, openPanel } from './MobileFind';
 import './filters.css';
 
 import type { filterResults, Selection, Option } from './filter-results';
 
 type Props = ReturnType<typeof filterResults>['props'] & {
   apply: (next: Partial<Selection>) => void;
+  mobile: boolean;
 };
 
 // 普通滚轮也能浏览被挤出中栏的分类，触控板横滑和浏览器缩放沿用原生行为。
@@ -33,7 +35,7 @@ function attachStrip(strip: HTMLDivElement | null) {
   return () => strip.removeEventListener('wheel', scrollCategories);
 }
 
-export function Filters({ m, raw, families, branches, hint, fragmentCount, apply }: Props) {
+export function Filters({ m, raw, families, branches, hint, fragmentCount, apply, mobile }: Props) {
   const bar = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const previousAnchor = useRef<HTMLElement | null>(null);
@@ -76,6 +78,7 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
     search('');
   }
   function hover(id: string) {
+    if (mobile) return;
     cancel();
     if (!pinned)
       timer.current = window.setTimeout(() => {
@@ -101,7 +104,7 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
     const host = bar.current;
     const box = popup.current;
     const trigger = host?.querySelector<HTMLButtonElement>('.facet-expand[aria-expanded=true]');
-    if (!open || !host || !box || !trigger) {
+    if (mobile || !open || !host || !box || !trigger) {
       previousAnchor.current = null;
       return;
     }
@@ -140,13 +143,14 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
       strip.removeEventListener('scroll', position);
       window.removeEventListener('resize', position);
     };
-  }, [open, panel, families, reduce]);
+  }, [open, panel, families, reduce, mobile]);
   useLayoutEffect(() => {
+    if (mobile && open) popup.current?.scrollIntoView({ block: 'nearest' });
     if (keyboardOpen.current && pinned && open) {
       keyboardOpen.current = false;
       popup.current?.querySelector<HTMLElement>('input,button')?.focus({ preventScroll: true });
     }
-  }, [pinned, open, panel]);
+  }, [pinned, open, panel, mobile]);
   useEffect(() => {
     close();
     return cancel;
@@ -157,20 +161,25 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
       if (!bar.current?.contains(e.target as Node)) close();
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (bar.current?.contains(document.activeElement)) opener.current?.focus();
-        close();
-      }
+      if (e.key !== 'Escape') return;
+      const inside = bar.current?.contains(document.activeElement);
+      if (mobile && !inside) return;
+      if (mobile) e.preventDefault();
+      if (inside) opener.current?.focus();
+      close();
     };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
+    // 对话框在点按底部按钮前不能先折叠细分内容，否则按下和抬起时按钮会移位。
+    if (!mobile) {
+      document.addEventListener('pointerdown', outside);
+      document.addEventListener('focusin', outside);
+    }
     document.addEventListener('keydown', escape);
     return () => {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('focusin', outside);
       document.removeEventListener('keydown', escape);
     };
-  }, [open]);
+  }, [open, mobile]);
 
   if (!families.length && raw.length < 2 && !scope && !hint && !fragmentCount) return null;
   function expander(id: string, label: string, summary = '') {
@@ -204,11 +213,11 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
       />
     );
   }
-  return (
+  const content = (
     <div
       className="facets"
       ref={bar}
-      onMouseLeave={leave}
+      onMouseLeave={mobile ? undefined : leave}
       onKeyDown={(e) => {
         if (['ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.stopPropagation();
       }}
@@ -239,6 +248,7 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
               className="facet-pair"
               data-active={selected}
               onMouseEnter={() => {
+                if (mobile) return;
                 if (more) hover(group);
                 else if (!pinned) close();
               }}
@@ -340,5 +350,27 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
         )}
       </AnimatePresence>
     </div>
+  );
+
+  if (!mobile) return content;
+  const active = !!(m.group || m.tag || m.subject || m.raw || options.title || (fragmentCount && m.showFragments));
+  return (
+    <>
+      <button
+        id="open-filters"
+        className="btn btn-sec"
+        aria-haspopup="dialog"
+        aria-controls="filter-dialog"
+        data-active={active}
+        aria-label={active ? t('筛选已生效', 'Filters applied') : undefined}
+        onClick={() => openPanel('filter-dialog')}
+      >
+        {t('筛选', 'Filters')}
+        <Icon name="chevronDown" size={14} />
+      </button>
+      <FindDialog id="filter-dialog" title={t('筛选', 'Filters')} onClose={close}>
+        {content}
+      </FindDialog>
+    </>
   );
 }

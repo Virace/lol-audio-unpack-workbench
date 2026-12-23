@@ -7,7 +7,7 @@ img { -webkit-user-drag: none; }
 .choice-strip { position: relative; isolation: isolate; }
 .modal-hd { gap: 8px; }
 .modal-hd > b { flex: 1; overflow-wrap: anywhere; }
-.language-trigger { flex: none; }
+.btn.language-trigger { flex: none; justify-content: center; width: 34px; padding-inline: 0; }
 .language-options {
   position: fixed; inset: auto; margin: 0; padding: 5px; width: min(166px, calc(100vw - 16px));
   right: clamp(8px, var(--anchor-right, 8px), calc(100vw - 174px));
@@ -46,11 +46,7 @@ img { -webkit-user-drag: none; }
 .topbar .tb-group > :not(#source, #library-filters) { flex: none; }
 .topbar #source { min-width: 0; }
 .topbar .seg button { white-space: nowrap; }
-@media (max-width: 1090px) {
-  .topbar .language-trigger span, .topbar #settings span { display: none; }
-}
 @media (max-width: 520px) {
-  .modal-hd .language-trigger span { display: none; }
   .onboard-card .btn { margin-block: 4px; }
   .onboard-wrap { justify-content: safe center; }
 }

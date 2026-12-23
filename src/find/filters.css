@@ -179,6 +179,67 @@ body[data-theme='hextech'] .facet-panel {
     max-width: 126px;
   }
 }
+/* 窄屏让展开的细分选项直接排在分类下方，与分类共用滚动区。 */
+#filter-dialog .facets {
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#filter-dialog .facet-strip,
+#filter-dialog .facet-summary {
+  flex-wrap: wrap;
+  gap: 6px;
+  white-space: normal;
+  overflow: visible;
+}
+#filter-dialog .facet-strip > * {
+  max-width: 100%;
+}
+#filter-dialog .facet-summary {
+  margin-top: 10px;
+}
+#filter-dialog .facet-summary span,
+#filter-dialog .facet-expand span,
+#filter-dialog .facet-pair > button:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: none;
+}
+#filter-dialog .facet-summary button {
+  flex-shrink: 1;
+}
+#filter-dialog .facets button {
+  min-height: 34px;
+  padding-inline: 9px;
+  font-size: 13px;
+}
+#filter-dialog .facet-pair .facet-expand {
+  min-width: 34px;
+  padding-inline: 4px;
+  border-left: 1px solid var(--border-strong);
+}
+#filter-dialog .facet-popover {
+  position: static;
+  width: 100%;
+  max-width: none;
+}
+#filter-dialog .facet-panel {
+  overflow: visible;
+  max-height: none;
+  box-shadow: none;
+}
+#filter-dialog .facet-options {
+  grid-template-columns: minmax(0,1fr);
+}
+.find-dialog .find-dialog-footer {
+  border-top: 1px solid var(--border);
+  padding: 10px 12px;
+}
+.find-dialog .find-dialog-footer button {
+  width: 100%;
+  height: 36px;
+}
 @media (prefers-reduced-motion: reduce) {
   .facet-pair,
   .facets button,

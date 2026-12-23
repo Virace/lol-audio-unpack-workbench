@@ -107,7 +107,7 @@ export function bindNavigation(view: Navigation) {
     'keydown',
     (event) => {
       if (
-        (page !== 'find' && page !== 'favorites') ||
+        $('find').hidden ||
         $('inspector')!.inert ||
         document.querySelector('dialog[open]') ||
         event.ctrlKey ||

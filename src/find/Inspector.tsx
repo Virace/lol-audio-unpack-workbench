@@ -16,7 +16,9 @@ import { describeEvent, size } from './catalog';
 import { versionLabel } from '../settings/preferences';
 import { TrackSpecs } from './AudioInfo';
 import { ExportButton } from '../tasks/ExportButton';
+import { closeMobilePlayer } from '../player/MobilePlayer';
 import type { Track, Row } from '../shared/track-types';
+import './mobile-player.css';
 
 function Ownership({ track }: { track: Track }) {
   const [checking, setChecking] = useState(false);
@@ -217,7 +219,14 @@ function Actions({ library, index, total, review, count, track, onReview, onExpo
     ) : review ? (
       tr(`已选清单 · ${picked} 条`, `Selection · ${picked}`)
     ) : (
-      <button className="export-scope review" data-action="review" onClick={onReview}>
+      <button
+        className="export-scope review"
+        data-action="review"
+        onClick={() => {
+          closeMobilePlayer();
+          onReview();
+        }}
+      >
         {tr(`已勾选 ${picked} 条 · 查看清单`, `${picked} selected · View list`)}{' '}
         <Icon name="chevronRight" size={14} />
       </button>
@@ -240,8 +249,16 @@ function Actions({ library, index, total, review, count, track, onReview, onExpo
           count={count || (track ? 1 : 0)}
           onClick={onExport}
         >
-          {count ? tr(`导出所选 ${picked} 条`, `Export selected (${picked})`) : tr('导出当前音频', 'Export sound')}
-          …
+          <span className="export-caption">
+            {count
+              ? tr(`导出所选 ${picked} 条`, `Export selected (${picked})`)
+              : tr('导出当前音频', 'Export sound')}
+            …
+          </span>
+          <span className="mini-export" aria-hidden="true">
+            <Icon name="download" size={17} />
+            {count > 0 && picked}
+          </span>
         </ExportButton>
       )}
     </>

@@ -1,6 +1,6 @@
 import { Icon } from '../shared/Icon';
 import { t, type Language } from '../shared/i18n';
-import { useEffect, useMemo, useLayoutEffect, useRef, useState, memo } from 'react';
+import { useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState, memo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Portrait } from '../shared/Portrait';
 import { Segments } from '../shared/Segments';
@@ -20,6 +20,7 @@ import { Locked } from '../shared/Locked';
 import { GameNameToggle } from '../shared/GameNameToggle';
 import { gameLocales, nameFallback, nameLanguage, useGameNames } from '../shared/game-names';
 import type { TrackScope } from '../shared/track-types';
+import { FindDialog, useMobileFind } from './MobileFind';
 
 const sections = {
   champion: ['英雄', 'Champions'],
@@ -255,6 +256,15 @@ function Roster({
     box.current?.querySelector('.roster-item.active')?.scrollIntoView({ block: 'nearest' });
   }, [reveal]);
 
+  // 切换分类还要继续挑选，只有点到具体对象或进入编号定位才收起目录。
+  const choose = useCallback<Props['onChoose']>(
+    (...args) => {
+      box.current?.closest('dialog')?.close();
+      onChoose(...args);
+    },
+    [onChoose],
+  );
+
   const lockedCategory = (key: string) =>
     !has('setup') &&
     ((key === 'map' && !capabilities.targets.includes('map')) ||
@@ -263,15 +273,12 @@ function Roster({
     const count = entries.filter((item) => section(item) === key).length;
     if (!count && lockedCategory(key)) return [[key, t(label[0], label[1])]];
     if (!count) return [];
-    return [
-      [
-        key,
-        t(label[0], label[1]) + (key === 'item' ? (equipment ? ' ' + equipment.items.length : '') : ' ' + count),
-      ],
-    ];
+    const amount = key === 'item' ? equipment?.items.length : count;
+    const suffix = amount === undefined ? '' : '\n' + amount;
+    return [[key, t(label[0], label[1]) + suffix]];
   });
   const item = (e: CatalogEntry) => (
-    <RosterItem key={e.id} entry={e} lang={lang} active={e.id === entry.id} onChoose={onChoose} />
+    <RosterItem key={e.id} entry={e} lang={lang} active={e.id === entry.id} onChoose={choose} />
   );
   const results = groups.size ? (
     [...groups].map(([key, members]) => (
@@ -287,7 +294,8 @@ function Roster({
   ) : (
     <p className="empty">{t('当前分类没有匹配对象', 'No matches in this category.')}</p>
   );
-  const locate = () =>
+  const locate = () => {
+    box.current?.closest('dialog')?.close();
     showLocationSearch(
       Number(q),
       entries.filter((e) => e.group !== 'item'),
@@ -295,6 +303,7 @@ function Roster({
       entryScope,
       onChoose,
     );
+  };
   return (
     <>
       <div className="cat-tabs" id="categories">
@@ -358,7 +367,7 @@ function Roster({
                   key={e.id}
                   className={'recent-pill' + (e.id === entry.id ? ' active' : '')}
                   data-entry={e.id}
-                  onClick={() => onChoose(e, true)}
+                  onClick={() => choose(e, true)}
                 >
                   <Portrait entry={e} size={16} /> {rosterName(e, lang)}
                 </button>
@@ -406,7 +415,19 @@ function Roster({
     </>
   );
 }
+
+function RosterPanel(props: Props) {
+  const mobile = useMobileFind();
+  const content = <Roster {...props} />;
+  return mobile ? (
+    <FindDialog id="roster-dialog" title={t('切换对象', 'Choose an entry')}>
+      {content}
+    </FindDialog>
+  ) : (
+    content
+  );
+}
 const root = createRoot(document.querySelector('#find .col-left')!);
 export function renderRoster(props: Props) {
-  root.render(<Roster {...props} />);
+  root.render(<RosterPanel {...props} />);
 }

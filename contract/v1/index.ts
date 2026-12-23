@@ -35,6 +35,7 @@ export interface CallContext {
 
 export type Feature =
   | 'browserPreferences'
+  /** @deprecated 早期浏览器提供方可能仍声明此项，工作台忽略该值。 */
   | 'bookmarks'
   | 'profile'
   | 'setup'

@@ -2,10 +2,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { settings, persist } from '../settings/preferences';
 import { t } from '../shared/i18n';
 import { PlayerPanel, modes, type PlayerActions } from './PlayerPanel';
+import { closeMobilePlayer } from './MobilePlayer';
 import { PreviewController, type Region } from './preview-stream';
 import { capabilities, has } from '../shared/runtime';
 import type { PreviewState } from '../../contract/v1/playback';
 import type { AudioInfo, Track } from '../shared/track-types';
+
+export { closeMobilePlayer };
 
 type Navigation = {
   step(delta: number, play: boolean, automatic: boolean, mode: string): void;
@@ -151,7 +154,10 @@ function adjustVolume() {
 const controls: PlayerActions = {
   toggle,
   skip,
-  locate: () => navigation.locate(),
+  locate() {
+    closeMobilePlayer();
+    navigation.locate();
+  },
   toggleFavorite() {
     if (current && has('favorites')) navigation.toggleFavorite(current.item);
   },

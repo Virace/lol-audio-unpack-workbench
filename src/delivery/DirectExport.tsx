@@ -2,6 +2,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DirectDelivery, DirectPreview, ExportFormat, Position, SelectionItem } from '../../contract/v1';
 import { backend, capabilities, context, has, listingSignal } from '../shared/runtime';
 import { t, useLanguage } from '../shared/i18n';
+import { webSelectionLimit } from '../find/sound-selection';
+import { showSelectionLimit } from '../find/SelectionLimit';
 import { closeDialog, dialogSignal, DialogFooter, showDialog, toast } from '../shared/dialog';
 import { errorWithId } from '../shared/http';
 import { permissionError, permissionMessage, type Pending } from '../shared/permission';
@@ -268,6 +270,8 @@ function DirectExport({
 
 export function deliverDirect(tracks: SelectionItem[], format: ExportFormat) {
   if (!tracks.length || (!capabilities.delivery.multiple && tracks.length !== 1)) return;
+  const limit = webSelectionLimit();
+  if (limit && tracks.length > limit) return showSelectionLimit(limit, tracks.length);
   const items: Position[] = [];
   for (const { scope, stamp, id, source, preferred } of tracks) {
     if (!stamp || !source || (!scope.source_ref && !scope.client && !scope.library))
