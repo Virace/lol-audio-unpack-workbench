@@ -47,7 +47,8 @@ export function beginRead(action: string, request: string) {
     };
     if (row.consumers.size < 64) row.consumers.add(call);
     if (event.role === 'GAME' || event.role === 'LCU') row.role = event.role;
-    if (event.bundle && /^[\da-f]{16}(\.bundle)?$/i.test(event.bundle)) row.bundle = event.bundle;
+    if (typeof event.bundle === 'string' && /^[\da-f]{16}(\.bundle)?$/i.test(event.bundle))
+      row.bundle = event.bundle;
     if (integer(event.start) && integer(event.end) && event.end >= event.start) {
       row.start = event.start;
       row.end = event.end;

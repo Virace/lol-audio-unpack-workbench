@@ -205,22 +205,36 @@ export function finishRead(ctx: CallContext, result: ReadResult) {
   end(result);
 }
 
+// 空图片、无媒体、单项失败与整次读取失败在记录中各自可辨。宿主 Blob 可能来自另一窗口。
+function readOutcome(result: unknown): ReadResult {
+  if (ArrayBuffer.isView(result)) return result.byteLength ? 'success' : 'empty';
+  if (Array.isArray(result)) {
+    if (!result.length) return 'empty';
+    const failed = result.filter((row) => row?.error).length;
+    return failed === result.length ? 'failed' : failed ? 'partial' : 'success';
+  }
+  if (result && typeof result === 'object') {
+    if ('size' in result && result.size === 0 && Object.prototype.toString.call(result) === '[object Blob]')
+      return 'empty';
+    if ('stamp' in result) {
+      if (
+        ('warnings' in result && Array.isArray(result.warnings) && result.warnings.length) ||
+        ('warning_details' in result && Array.isArray(result.warning_details) && result.warning_details.length)
+      )
+        return 'partial';
+      const rows = 'tracks' in result ? result.tracks : 'events' in result ? result.events : undefined;
+      if (Array.isArray(rows) && !rows.length) return 'empty';
+    }
+  }
+  return 'success';
+}
+
 export async function readCall<T>(ctx: CallContext, operation: () => Promise<T>): Promise<T> {
   try {
     ctx.signal.throwIfAborted();
     const result = await operation();
     ctx.signal.throwIfAborted();
-    const empty = ArrayBuffer.isView(result)
-      ? !result.byteLength
-      : Array.isArray(result)
-        ? !result.length
-        : result instanceof Blob && !result.size;
-    let outcome: ReadResult = empty ? 'empty' : 'success';
-    if (Array.isArray(result)) {
-      const failed = result.filter((row) => row?.error).length;
-      if (failed) outcome = failed === result.length ? 'failed' : 'partial';
-    }
-    finishRead(ctx, outcome);
+    if (ends.has(ctx)) finishRead(ctx, readOutcome(result));
     return result;
   } catch (error) {
     finishRead(

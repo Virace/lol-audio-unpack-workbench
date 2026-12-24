@@ -54,10 +54,8 @@ export default function ManifestForm({
   const busy = !!checking;
   const [preferred, setPreferred] = useState(() => resume?.locale);
   const [confirm, setConfirm] = useState(resume?.mode === 'confirm');
-  const [automatic, toggle] = useState(() => {
-    const saved = startupSource();
-    return saved?.kind !== 'cdn' || saved.mode !== 'manual';
-  });
+  const [saved] = useState(startupSource);
+  const [automatic, toggle] = useState(saved?.kind !== 'cdn' || saved.mode !== 'manual');
   const { prepare, view } = usePreparation();
   const [result, setResult] = useState(existing);
   const [locale, pick] = useState(existing?.locale ?? '');
@@ -105,19 +103,22 @@ export default function ManifestForm({
           'The detected game version differs from the selection. Choose again.',
         ),
       );
-    const previous = opened.get(manifestKey(entry));
+    const key = manifestKey(entry);
+    const previous = opened.get(key);
+    // 重选文件或重新输入地址会清空表单状态。只在检测确认同一组合后恢复配音。
+    const remembered = preferred ?? (saved?.kind === 'cdn' && saved.key === key ? saved.locale : undefined);
     setResult(entry);
-    if (preferred && !entry.locales.includes(preferred)) {
+    if (remembered && !entry.locales.includes(remembered)) {
       pick('');
       setError(
         t(
-          `上次的配音 ${preferred} 已不可用，请重新选择。`,
-          `Audio ${preferred} is no longer available. Choose again.`,
+          `上次的配音 ${remembered} 已不可用，请重新选择。`,
+          `Audio ${remembered} is no longer available. Choose again.`,
         ),
       );
       return;
     }
-    const choices = [preferred, previous?.locale, source?.locale, 'zh_CN', entry.locale];
+    const choices = [remembered, previous?.locale, source?.locale, 'zh_CN', entry.locale];
     const code = choices.find((code) => code && entry.locales.includes(code)) ?? entry.locales[0];
     pick(code);
     return { entry, code };

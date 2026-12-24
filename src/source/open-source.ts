@@ -91,21 +91,22 @@ export async function openSource(request: OpenRequest, update: Update) {
   async function commit() {
     const ctx = context(signal, 'open');
     if (preparation) ctx.preparation = preparation;
-    return checked(input, await readCall(ctx, () => backend.open(input, ctx)));
+    return readCall(ctx, async () => checked(input, await backend.open(input, ctx)));
   }
   try {
     let source: Source;
     if (staged) {
       const ctx = context(signal, 'prepareSource');
-      const candidate = await readCall(ctx, async () => {
+      source = await readCall(ctx, async () => {
         const value = await backend.prepareSource!(input, ctx);
         // 即使提供方晚于取消才返回，也要回收刚取得的候选。
         if (typeof value?.preparation === 'string') preparation = value.preparation;
-        return value;
+        if (!preparation)
+          throw new Error(
+            t('未取得准备凭据，请重新检测。', 'Missing preparation handle. Check the source again.'),
+          );
+        return checked(input, value.source);
       });
-      if (!preparation)
-        throw new Error(t('未取得准备凭据，请重新检测。', 'Missing preparation handle. Check the source again.'));
-      source = checked(input, candidate.source);
     } else {
       // 无准备能力时，已有会话在 open 成功后就失效。先完成模块加载，提交后直接交接。
       await workspace;

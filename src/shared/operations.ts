@@ -74,14 +74,16 @@ async function media(
 async function media(input: MediaQuery, signal?: AbortSignal): Promise<Directory>;
 async function media(input: MediaQuery, signal?: AbortSignal): Promise<Directory | Unchanged> {
   const ctx = context(signal, input.lobby ? 'lobby' : 'media');
-  const result = await readCall(ctx, () => backend.media(input, ctx));
-  if ('unchanged' in result) {
-    if (input.known_stamp && result.stamp === input.known_stamp) return { stamp: result.stamp };
-    throw new Error(t('目录凭据已失效，请刷新。', 'The listing has expired. Refresh the source.'));
-  }
-  if (!result.stamp || !Array.isArray(result.tracks))
-    throw new Error(t('目录不完整，请重新选择来源。', 'Incomplete listing. Choose the source again.'));
-  return result;
+  return readCall(ctx, async () => {
+    const result = await backend.media(input, ctx);
+    if ('unchanged' in result) {
+      if (input.known_stamp && result.stamp === input.known_stamp) return { stamp: result.stamp };
+      throw new Error(t('目录凭据已失效，请刷新。', 'The listing has expired. Refresh the source.'));
+    }
+    if (!result.stamp || !Array.isArray(result.tracks))
+      throw new Error(t('目录不完整，请重新选择来源。', 'Incomplete listing. Choose the source again.'));
+    return result;
+  });
 }
 
 export const operations = {

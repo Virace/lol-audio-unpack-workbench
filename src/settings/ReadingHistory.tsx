@@ -52,6 +52,17 @@ function reason(code?: CancelCause | ReadTrace['reason']) {
   }[code];
 }
 
+// 兼容页面显示的区间和网络面板复制的 Range，保留请求号本身的连字符。
+function lookupText(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\b([a-f0-9]{16})\.bundle\b/g, '$1')
+    .replace(/\b(?:range:\s*)?bytes\s*=\s*/g, '')
+    .replace(/\b(\d+)\s*[-–—]\s*(\d+)\b/g, '$1 $2')
+    .replace(/\s+/g, ' ');
+}
+
 export function ReadingHistory() {
   const [log, setLog] = useState<ReturnType<typeof readHistory>>();
   const [query, setQuery] = useState('');
@@ -66,13 +77,21 @@ export function ReadingHistory() {
     started: t('读取中', 'Reading'),
     retry: t('重试', 'Retrying'),
   };
-  const term = query.trim().toLowerCase();
-  const match = (...values: (string | number | undefined)[]) => values.join(' ').toLowerCase().includes(term);
+  const term = lookupText(query);
+  const match = (...values: (string | number | undefined)[]) => lookupText(values.join(' ')).includes(term);
   const attempts =
     log?.attempts.filter(
       (row) =>
         !term ||
-        match(row.role, row.bundle, row.start, row.end, row.status, states[row.outcome], reason(row.reason)) ||
+        match(
+          row.role,
+          row.bundle,
+          row.start,
+          row.end,
+          row.status && 'HTTP ' + row.status,
+          states[row.outcome],
+          reason(row.reason),
+        ) ||
         row.consumers.some((call) =>
           match(call.request, call.action, actionName(call.action), reason(call.cancelledBy)),
         ),
@@ -152,7 +171,10 @@ export function ReadingHistory() {
                       ? ' · HTTP ' + row.status
                       : row.outcome !== 'cached' &&
                         row.reason !== 'storage' &&
-                        ' · ' + t('未收到响应头', 'No response headers')}
+                        ' · ' +
+                          (row.outcome === 'started'
+                            ? t('等待响应头', 'Waiting for response headers')
+                            : t('未收到响应头', 'No response headers'))}
                     {row.reason && ' · ' + reason(row.reason)}
                   </div>
                   <small>
