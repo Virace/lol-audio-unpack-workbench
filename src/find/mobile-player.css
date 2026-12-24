@@ -5,6 +5,9 @@
     --player-safe: env(safe-area-inset-bottom, 0px);
     --mini-player-height: calc(64px + var(--player-safe));
   }
+  #inspector:not(.player-expanded), #inspector.player-expanded .right-hd {
+    touch-action: pan-x pinch-zoom;
+  }
   #inspector .mobile-player-toggle {
     display: flex;
     align-items: center;
@@ -118,7 +121,8 @@
   #inspector:has(#player:empty) .review { min-height: 42px; }
 
   /* 保留底层列表的尺寸和滚动位置，展开时让封面、波形和详情共用一个滚动区。 */
-  #find:has(> #inspector.player-expanded) > :is(.col-mid, .col-left, #favorites) { visibility: hidden; }
+  #find:has(> #inspector.player-moving) > :is(.col-mid, .col-left, #favorites) { pointer-events: none; }
+  #find:has(> #inspector.player-expanded:not(.player-moving)) > :is(.col-mid, .col-left, #favorites) { visibility: hidden; }
   #inspector.player-expanded {
     position: absolute;
     inset: 0;
@@ -155,11 +159,4 @@
   #inspector.player-expanded #actions { flex-direction: row; align-items: center; gap: 8px; }
   #inspector.player-expanded #actions > * { flex: 1; min-width: 0; }
   #inspector.player-expanded #actions .btn-primary { height: auto; white-space: normal; }
-}
-
-@media (max-width: 679px) and (prefers-reduced-motion: no-preference) {
-  #inspector.player-expanded { animation: player-expand .16s ease-out; }
-  @keyframes player-expand {
-    from { translate: 0 14px; opacity: .86; }
-  }
 }

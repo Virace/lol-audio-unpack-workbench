@@ -10,7 +10,7 @@ The tour starts the first time you enter the web workbench or complete offline s
 
 On a phone, switch workspaces in the top bar. Tap the current name to open the directory, or the skin name to change skins. In **Filters**, tap an event category with an arrow to select it and show its options. Tap it again to collapse the options.
 
-Tap the track title at the bottom to expand the player and details. Collapse it to keep listening, skip tracks or export while browsing.
+Swipe up on the mini player or tap the track title to expand the player and details. Swipe down on the header or tap the down arrow to collapse the player. You can also pull down on the details once you’ve scrolled to the top. Keep listening, skip tracks or export while browsing.
 
 In **Settings → Appearance & layout**, enable **Compact rows** and choose **Save settings** to return to the workbench. **Reset column widths** closes Settings immediately and discards other unsaved changes.
 
