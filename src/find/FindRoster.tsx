@@ -4,24 +4,21 @@ import { useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState, mem
 import { createRoot } from 'react-dom/client';
 import { Portrait } from '../shared/Portrait';
 import { Segments } from '../shared/Segments';
-import {
-  compareRosterEntries,
-  rosterLetter,
-  rosterName,
-  rosterTitle,
-  rosterSubtitle,
-  useRosterLanguage,
-} from '../shared/roster';
-import { entryMatcher, type SearchEntry } from '../shared/hero-search';
+import { rosterName, rosterTitle, rosterSubtitle, useRosterLanguage } from '../shared/roster';
 import { revealChange } from '../shared/interaction';
 import { showLocationSearch } from './Locate';
 import { capabilities, has } from '../shared/runtime';
 import { Locked } from '../shared/Locked';
 import { GameNameToggle } from '../shared/GameNameToggle';
+import type { Source } from '../shared/game-source';
+import { PortraitStatus } from '../source/Preparation';
 import { gameLocales, nameFallback, nameLanguage, useGameNames } from '../shared/game-names';
 import type { TrackScope } from '../shared/track-types';
 import { FindDialog, useMobileFind } from './MobileFind';
 import { QueryInput } from './QueryInput';
+import { groupedEntries, section, type CatalogEntry, type Section } from './roster-model';
+
+export type { CatalogEntry } from './roster-model';
 
 const sections = {
   champion: ['英雄', 'Champions'],
@@ -29,22 +26,13 @@ const sections = {
   map: ['地图', 'Maps'],
   item: ['装备', 'Items'],
 } as const;
-type Section = keyof typeof sections;
-export type CatalogEntry = Omit<SearchEntry, 'group'> & {
-  group: Section;
-  unavailable?: boolean;
-  icon?: string | boolean;
-  events?: string[];
-  positions?: number;
-};
-export function section(entry: CatalogEntry) {
-  return entry.special ? 'classic' : entry.group;
-}
-
 type Equipment = { items: unknown[]; hints: unknown[]; matched: number; total: number };
 type Props = {
+  source: Source;
   entries: CatalogEntry[];
-  entry: CatalogEntry;
+  entry?: CatalogEntry;
+  browsing?: Section;
+  onBrowse(category: Section): void;
   recent: CatalogEntry[];
   showRecent: boolean;
   showHints: boolean;
@@ -56,21 +44,6 @@ type Props = {
   onHints(hints: boolean): void;
   entryScope(entry: CatalogEntry): TrackScope;
 };
-
-function groupedEntries(entries: CatalogEntry[], category: Section, q: string, hints: boolean, lang: Language) {
-  const matches = entryMatcher(q, lang);
-  const pool = entries.filter((e) => section(e) === category && (!e.events || e.hint === hints) && matches(e));
-  const heroes = category === 'champion' || category === 'classic';
-  if (category !== 'item') pool.sort((a, b) => compareRosterEntries(a, b, lang));
-  const groups = new Map<string, CatalogEntry[]>();
-  if (heroes && !q)
-    for (const entry of pool) {
-      const key = rosterLetter(entry, lang);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)!.push(entry);
-    }
-  return { pool, groups };
-}
 
 function Alphabet({ box, keys }: { box: React.RefObject<HTMLDivElement | null>; keys: string[] }) {
   const rail = useRef<HTMLElement>(null);
@@ -209,8 +182,11 @@ const RosterItem = memo(function RosterItem({
 });
 
 function Roster({
+  source,
   entries,
   entry,
+  browsing,
+  onBrowse,
   recent,
   showRecent,
   showHints,
@@ -225,7 +201,12 @@ function Roster({
   const box = useRef<HTMLDivElement>(null);
   const { lang, revision } = useRosterLanguage(box);
   const missing = nameFallback();
-  const category = section(entry);
+  const category =
+    browsing ??
+    (entry
+      ? section(entry)
+      : ((Object.keys(sections) as Section[]).find((key) => entries.some((e) => section(e) === key)) ??
+        'champion'));
   const q = query.toLowerCase().trim();
   const items = category === 'item';
   const canLocate = has('locate') && !items && /^\d+$/.test(q) && Number(q) <= 4294967295;
@@ -270,7 +251,8 @@ function Roster({
     !has('setup') &&
     ((key === 'map' && !capabilities.targets.includes('map')) ||
       (key === 'item' && (!has('items') || !capabilities.targets.includes('item'))));
-  const categories = Object.entries(sections).flatMap(([key, label]): [string, string][] => {
+  const categories = (Object.keys(sections) as Section[]).flatMap((key): [Section, string][] => {
+    const label = sections[key];
     const count = entries.filter((item) => section(item) === key).length;
     if (!count && lockedCategory(key)) return [[key, t(label[0], label[1])]];
     if (!count) return [];
@@ -279,7 +261,7 @@ function Roster({
     return [[key, t(label[0], label[1]) + suffix]];
   });
   const item = (e: CatalogEntry) => (
-    <RosterItem key={e.id} entry={e} lang={lang} active={e.id === entry.id} onChoose={choose} />
+    <RosterItem key={e.id} entry={e} lang={lang} active={e.id === entry?.id} onChoose={choose} />
   );
   const results = groups.size ? (
     [...groups].map(([key, members]) => (
@@ -318,7 +300,7 @@ function Roster({
               ? t('当前版本不支持此分类。', 'This category is unavailable in this version.')
               : undefined
           }
-          onChange={(key) => onChoose(key === category ? entry : entries.find((e) => section(e) === key)!)}
+          onChange={onBrowse}
         />
       </div>
       <div className="left-search-box">
@@ -366,7 +348,7 @@ function Roster({
               {recent.map((e) => (
                 <button
                   key={e.id}
-                  className={'recent-pill' + (e.id === entry.id ? ' active' : '')}
+                  className={'recent-pill' + (e.id === entry?.id ? ' active' : '')}
                   data-entry={e.id}
                   onClick={() => choose(e, true)}
                 >
@@ -377,6 +359,7 @@ function Roster({
           )}
         </div>
       </div>
+      <PortraitStatus source={source} />
       <div className="roster-wrap">
         <Alphabet box={box} keys={keys} />
         <div id="roster" ref={box} className="roster-scroll">
@@ -429,6 +412,6 @@ function RosterPanel(props: Props) {
   );
 }
 const root = createRoot(document.querySelector('#find .col-left')!);
-export function renderRoster(props: Props) {
-  root.render(<RosterPanel {...props} />);
+export function renderRoster(props?: Props) {
+  root.render(props ? <RosterPanel {...props} /> : null);
 }

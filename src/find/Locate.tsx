@@ -5,6 +5,8 @@ import type { LocationHit } from '../../contract/v1/operations';
 import { ServiceDisconnected, errorText } from '../shared/http';
 import { closeDialog, showDialog, DialogFooter } from '../shared/dialog';
 import { t, useLanguage } from '../shared/i18n';
+import { ReadFeedback } from '../shared/ReadFeedback';
+import { cancelRead } from '../shared/read-progress';
 import { rosterName } from '../shared/roster';
 import { basename } from './catalog';
 import type { CatalogEntry } from './FindRoster';
@@ -20,6 +22,7 @@ type Props = {
 
 function LocationSearch({ id, queue, entryScope, onChoose }: Props) {
   useLanguage();
+  const [read, setRead] = useState<AbortSignal>();
   const [found, setFound] = useState<Result[]>([]);
   const [skipped, setSkipped] = useState<{ entry: CatalogEntry; error: unknown }[]>([]);
   const [checked, setChecked] = useState(0);
@@ -27,6 +30,7 @@ function LocationSearch({ id, queue, entryScope, onChoose }: Props) {
   useEffect(() => {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, listingSignal()]);
+    setRead(signal);
     async function scan() {
       for (const entry of queue) {
         try {
@@ -43,7 +47,7 @@ function LocationSearch({ id, queue, entryScope, onChoose }: Props) {
       setDone(true);
     }
     void scan();
-    return () => controller.abort();
+    return () => cancelRead(controller, 'dialog');
   }, [queue, entryScope, id]);
 
   const matches = found.reduce((total, r) => total + r.hits.length, 0);
@@ -60,6 +64,7 @@ function LocationSearch({ id, queue, entryScope, onChoose }: Props) {
               `正在查询 ${current} · ${checked}/${queue.length} · 已找到 ${matches} 处`,
               `Checking ${current} · ${checked}/${queue.length} · Found ${matches}`,
             )}
+        {!done && read && <ReadFeedback signal={read} compact />}
       </div>
       <div id="hits">
         {found.map(({ entry, hits }) => {
@@ -113,7 +118,7 @@ function LocationSearch({ id, queue, entryScope, onChoose }: Props) {
 export function showLocationSearch(
   id: number,
   entries: CatalogEntry[],
-  current: CatalogEntry,
+  current: CatalogEntry | undefined,
   entryScope: Props['entryScope'],
   onChoose: Props['onChoose'],
 ) {

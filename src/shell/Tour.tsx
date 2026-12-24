@@ -93,6 +93,7 @@ function Walkthrough({ request, finish }: { request: TourRequest; finish: () => 
       const target =
         visibleTarget(`#offline-page [data-chapter="${chapter}"] li:nth-child(${ordinal})`) ??
         visibleTarget(selector) ??
+        (chapter === 'find' ? visibleTarget('#results') : undefined) ??
         navigation[chapter].map(visibleTarget).find(Boolean) ??
         document.querySelector('.topbar')!;
       if (current !== target) {

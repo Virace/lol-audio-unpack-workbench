@@ -26,6 +26,7 @@ type Props = {
   selection?: Map<string, number[]>;
   mixed: boolean;
   busy: boolean;
+  pending: boolean;
   onSkins(): void;
   onApply(next: Partial<Selection>): void;
   onQuery(query: string): void;
@@ -42,6 +43,7 @@ function Header({
   classic,
   mixed,
   busy,
+  pending,
   onSkins,
   onApply,
   onQuery,
@@ -86,7 +88,7 @@ function Header({
     (k) => k === 'ALL' || tracks.some((t) => t.type === k) || lobbyTracks.some((t) => t.type === k),
   );
   const views = (
-    <div className="seg" id="views">
+    <div className="seg" id="views" inert={pending}>
       <Segments
         options={[
           ['events', mobile ? t('事件', 'Events') : t('按事件', 'Events')],
@@ -111,7 +113,7 @@ function Header({
     </div>
   );
   const panel = (
-    <div id="filters">
+    <div id="filters" inert={pending}>
       <Filters {...filters} mobile={mobile} apply={onApply} />
     </div>
   );
@@ -176,7 +178,7 @@ function Header({
           )}
         </small>
       )}
-      <div className="filter-bar">
+      <div className="filter-bar" inert={pending}>
         <QueryInput
           className="input"
           type="search"
@@ -190,7 +192,7 @@ function Header({
         {mobile ? panel : audioTypes}
       </div>
       {mobile ? (
-        <div className="mobile-views">
+        <div className="mobile-views" inert={pending}>
           {audioTypes}
           {views}
         </div>
@@ -202,6 +204,6 @@ function Header({
 }
 
 const root = createRoot(document.querySelector('#find .mid-hero-hd')!);
-export function renderHeader(props: Props) {
-  root.render(<Header {...props} />);
+export function renderHeader(props?: Props) {
+  root.render(props ? <Header {...props} /> : null);
 }

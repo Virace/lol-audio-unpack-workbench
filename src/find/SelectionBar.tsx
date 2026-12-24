@@ -6,8 +6,18 @@ import { capabilities, has } from '../shared/runtime';
 import { Locked } from '../shared/Locked';
 import { useMobileFind } from './MobileFind';
 import { webSelectionLimit } from './sound-selection';
+import { ParameterNotice } from './AudioInfo';
+import type { watchParameters } from './parameters';
+import { ReadFeedback } from '../shared/ReadFeedback';
+import { errorText } from '../shared/http';
+import { useReview, type SkinReview } from '../skins/skin-session';
 
 type Props = {
+  parameters: ReturnType<typeof watchParameters>;
+  signal: AbortSignal;
+  sharing?: SkinReview;
+  onRetrySharing(): void;
+  retry?: boolean;
   warning: () => string;
   summary: () => string;
   available: number;
@@ -24,7 +34,35 @@ type Props = {
   onReload(): void;
 };
 
+function SharingNotice({ review, retry }: { review: SkinReview; retry(): void }) {
+  useLanguage();
+  const state = useReview(review);
+  if (state.phase === 'loading')
+    return (
+      <small role="status">
+        {t(' · 正在核对独立音频', ' · Checking unique audio')}
+        {state.signal && <ReadFeedback signal={state.signal} compact />}
+      </small>
+    );
+  if (state.phase !== 'failed' && state.phase !== 'partial') return null;
+  return createPortal(
+    <div role="status">
+      {t('尚未核实这款皮肤的独立音频', 'Unique audio for this skin is unverified')}
+      {state.phase === 'failed' && ' · ' + errorText(state.error)}
+      <button className="btn btn-sec btn-xs" onClick={retry}>
+        {t('重试核对', 'Retry check')}
+      </button>
+    </div>,
+    document.getElementById('warning')!,
+  );
+}
+
 function SelectionBar({
+  parameters,
+  signal,
+  sharing,
+  onRetrySharing,
+  retry,
   warning,
   summary,
   available,
@@ -57,7 +95,24 @@ function SelectionBar({
   );
   return (
     <>
-      {notice && createPortal(notice, document.getElementById('warning')!)}
+      {notice &&
+        createPortal(
+          <div role="status">
+            {notice}
+            {retry && (
+              <button
+                className="btn btn-sec btn-xs"
+                data-action="retry-sounds"
+                disabled={busy || checking}
+                onClick={onReload}
+              >
+                {t('重试', 'Retry')}
+              </button>
+            )}
+          </div>,
+          document.getElementById('warning')!,
+        )}
+      <ParameterNotice parameters={parameters} />
       {!multiple && !has('setup') && !review && <Locked label={t('全选结果', 'Select all')} />}
       {multiple && (
         <label className="line" hidden={review}>
@@ -95,7 +150,14 @@ function SelectionBar({
         {listing && total > 0 && (
           <small role="status">{t(' · 切换目录会清空勾选', ' · Changing lists clears selections')}</small>
         )}
-        {!review && busy && <span id="media-loading" aria-label={t('正在关联事件', 'Linking events')} />}
+        {sharing && <SharingNotice review={sharing} retry={onRetrySharing} />}
+        {!review && busy && (
+          <span
+            id="media-loading"
+            aria-label={available ? t('正在关联事件', 'Linking events') : t('正在读取声音', 'Loading sounds')}
+          />
+        )}
+        {!review && (checking || (busy && !!available)) && <ReadFeedback signal={signal} compact />}
       </span>
       <div className="selection-tools">
         {!multiple && !has('setup') && (
@@ -162,6 +224,6 @@ function SelectionBar({
 }
 
 const root = createRoot(document.getElementById('selection-bar')!);
-export function renderSelectionBar(props: Props) {
-  root.render(<SelectionBar {...props} />);
+export function renderSelectionBar(props?: Props) {
+  root.render(props ? <SelectionBar {...props} /> : null);
 }

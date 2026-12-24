@@ -1,7 +1,9 @@
+import { useSyncExternalStore } from 'react';
 import { has } from '../shared/runtime';
 import type { CoverQuery } from '../../contract/v1/operations';
-import { operations } from '../shared/operations';
-import { portraitUrl } from '../shared/common';
+import { portraitImage } from '../shared/portraits';
+import { cancelRead } from '../shared/read-progress';
+import { loadPicture, pictureKey, pictureLifetime, type PictureStatus } from '../skins/pictures';
 import { artworkColor } from './palette';
 import { commitPreferences, settings as local, persist } from '../settings/preferences';
 
@@ -79,6 +81,9 @@ const cover = document.getElementById('cover-art')!;
 type CoverScope = CoverQuery & ({ champion: string } | { map: number });
 type Artwork = {
   key: string;
+  scope: CoverScope;
+  owner: AbortSignal;
+  controller: AbortController;
   signal: AbortSignal;
   portrait?: string;
   image: Promise<HTMLImageElement | null>;
@@ -86,16 +91,26 @@ type Artwork = {
 };
 let currentArt: Artwork | null = null;
 let useArtworkColor = false;
+let status: PictureStatus = null;
+const listeners = new Set<() => void>();
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+function report(value: PictureStatus) {
+  status = value;
+  for (const listener of listeners) listener();
+}
+export function useCoverStatus() {
+  return useSyncExternalStore(subscribe, () => status);
+}
 
 async function sampleArtwork(art: Artwork) {
   // 原皮头像更突出英雄本身。没有可用头像时才回到原画，其他款式只取自己的原画。
   if (art.portrait) {
     try {
-      const url = await portraitUrl(art.portrait, art.signal);
-      if (url && art === currentArt && !art.signal.aborted) {
-        const icon = new Image();
-        icon.src = url;
-        await icon.decode();
+      const icon = await portraitImage(art.portrait, art.signal);
+      if (icon && art === currentArt && !art.signal.aborted) {
         const color = artworkColor(icon);
         if (color) return color;
       }
@@ -119,52 +134,60 @@ async function updateAccent() {
   document.body.classList.toggle('has-art-color', !!color);
 }
 
-// 只缓存压缩图。来源凭据包含资料包身份，版本变化后不复用旧图。
-const artwork = new Map<string, Blob>();
-async function loadCover(scope: CoverScope, key: string, signal: AbortSignal, stamp?: string) {
-  let url = '';
+async function loadCover(scope: CoverScope, signal: AbortSignal) {
   try {
-    let blob = artwork.get(key) ?? (await operations.cover(scope, signal));
-    if (!signal.aborted && !blob.size && scope.skin_art === 'centered')
-      blob = await operations.cover({ ...scope, skin_art: 'tile' }, signal);
-    if (signal.aborted || !blob.size) return null;
-    const image = new Image();
-    url = URL.createObjectURL(blob);
-    image.src = url;
-    image.alt = '';
-    if ('map' in scope) image.className = 'map-cover';
-    await image.decode();
+    const picture = await loadPicture(scope, signal, (read) => report({ state: 'loading', signal: read }));
     if (signal.aborted) return null;
-    if (scope.skin_art && image.naturalWidth < image.naturalHeight) image.className = 'cover-cutout';
-    if (stamp && blob.size <= 4 * 1024 * 1024) {
-      artwork.delete(key);
-      artwork.set(key, blob);
-      if (artwork.size > 6) artwork.delete(artwork.keys().next().value!);
+    if (!picture) {
+      report({ state: 'missing' });
+      return null;
     }
+    const { image } = picture;
+    if ('map' in scope) image.className = 'map-cover';
+    if (scope.skin_art && image.naturalWidth < image.naturalHeight) image.className = 'cover-cutout';
+    report(null);
     return image;
-  } catch {
+  } catch (error) {
+    if (!signal.aborted) report({ state: 'failed', error });
     return null;
-  } finally {
-    if (url) URL.revokeObjectURL(url);
   }
 }
 
-export async function showCover(scope: CoverScope | null, signal?: AbortSignal, stamp?: string) {
-  const key = JSON.stringify([scope, stamp]);
-  if (currentArt?.key === key && currentArt.signal === signal) return;
-  const art =
-    has('cover') && scope && signal
-      ? {
-          key,
-          signal,
-          portrait: 'champion' in scope && scope.skin_ids?.[0] === 0 ? scope.champion : undefined,
-          image: loadCover(scope, key, signal, stamp),
-        }
-      : null;
+export function retryCover() {
+  if (currentArt && !currentArt.signal.aborted && status?.state === 'failed')
+    void showCover(currentArt.scope, currentArt.owner, true);
+}
+
+export async function showCover(scope: CoverScope | null, owner?: AbortSignal, retry = false) {
+  if (owner?.aborted) return;
+  if (!has('cover') || !scope || !owner) {
+    if (currentArt) cancelRead(currentArt.controller, 'selection');
+    currentArt = null;
+    report(null);
+    void updateAccent();
+    cover.hidden = true;
+    return cover.replaceChildren();
+  }
+  const key = pictureKey(scope);
+  if (!retry && currentArt?.key === key && currentArt.owner === owner && !currentArt.signal.aborted) return;
+  const controller = new AbortController();
+  const signal = AbortSignal.any([controller.signal, owner, pictureLifetime()]);
+  cover.hidden = false;
+  report({ state: 'loading' });
+  const art: Artwork = {
+    key,
+    scope,
+    controller,
+    owner,
+    signal,
+    portrait: 'champion' in scope && scope.skin_ids?.[0] === 0 ? scope.champion : undefined,
+    image: loadCover(scope, signal),
+  };
+  if (currentArt) cancelRead(currentArt.controller, 'selection');
   currentArt = art;
-  updateAccent();
-  const image = art && (await art.image);
-  if (art !== currentArt || art?.signal.aborted) return;
+  void updateAccent();
+  const image = await art.image;
+  if (art !== currentArt || signal.aborted) return;
   cover.hidden = !image;
   if (!image) return cover.replaceChildren();
   // 新图解码完成后覆盖旧图，交叠期间只保留最近两张。

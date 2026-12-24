@@ -1,6 +1,6 @@
 import { Icon } from '../shared/Icon';
 import { t } from '../shared/i18n';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { modeName, nameOf, type SkinRow, type Variant } from './skin-model';
 
 const labels: Record<string, [string, string]> = {
@@ -8,6 +8,38 @@ const labels: Record<string, [string, string]> = {
   SFX: ['独立音效', 'Unique SFX'],
   MUS: ['独立音乐', 'Unique music'],
 };
+
+// 文字名单的标签补齐后可能换行。只在核对期间记录首个可见款式及它相对列表的偏移。
+export function useSkinList(checking: boolean) {
+  const list = useRef<HTMLDivElement>(null);
+  const anchor = useRef<{ row: Element; offset: number } | null>(null);
+  useLayoutEffect(() => {
+    const node = list.current!;
+    if (!checking) {
+      const saved = anchor.current;
+      if (saved && node.contains(saved.row)) {
+        node.scrollTop += saved.row.getBoundingClientRect().top - node.getBoundingClientRect().top - saved.offset;
+      }
+      anchor.current = null;
+      return;
+    }
+    function remember() {
+      anchor.current = null;
+      if (!node.scrollTop) return;
+      const top = node.getBoundingClientRect().top;
+      for (const row of node.children) {
+        const box = row.getBoundingClientRect();
+        if (box.bottom <= top) continue;
+        anchor.current = { row, offset: box.top - top };
+        break;
+      }
+    }
+    remember();
+    node.addEventListener('scroll', remember);
+    return () => node.removeEventListener('scroll', remember);
+  }, [checking]);
+  return list;
+}
 
 function typeBadges(types: string[]) {
   return types.map((kind) => (
@@ -59,7 +91,7 @@ export function describeRow({ items, modeRow, link, hint }: SkinRow) {
     else if (unique != null && unique < positions)
       details.push(positions - unique + t(' 个与普通版各款共用', ' shared with standard skins'));
   }
-  const info = items.map((v) => modeName(v) + ' #' + v.id);
+  const info = items.map((v) => modeName(v) + ' #' + (v.id < 0 ? v.skin : v.id));
   if (items.length > 1 && link?.same && !link.events_same) {
     info.push(
       link.events_same === false

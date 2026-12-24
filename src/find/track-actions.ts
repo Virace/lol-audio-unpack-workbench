@@ -33,7 +33,7 @@ export type TrackActionContext = {
 
 type View = {
   ctx: TrackActionContext;
-  model: Search;
+  model?: Search;
   label: string;
   selected?: Row;
   favoriteFocus?: Row;
@@ -74,7 +74,7 @@ export function trackActions(
       version: label,
       object:
         t.object ||
-        (model.classic && t.scope.champion === model.classic.id ? model.classic.name : model.entry.name),
+        (model?.classic && t.scope.champion === model.classic.id ? model.classic.name : model?.entry.name),
       preferred: event?.name,
       group: event?.group,
       tag: event?.tag,
@@ -110,13 +110,14 @@ export function trackActions(
       return;
     }
     if (favoriteFocus) favoriteParameters?.select(track);
-    else model.parameters.select(track);
+    else model?.parameters.select(track);
     mountPlayer($('player'), favoriteFocus ? track : favoriteTrack(row), onAudio, toast);
   }
 
   function renderExport() {
     const { model, selected, favoriteFocus, rows } = view();
     const library = searchMode === 'favorites';
+    if (!library && (!model || (model.busy && !model.empty))) return renderActions();
     const count = library ? favoriteSelectionCount() : chosen.size;
     const t = library ? favoriteFocus?.t : model?.review && !count ? undefined : selected?.t;
     renderActions({
@@ -129,7 +130,7 @@ export function trackActions(
       onReview: toggleReview,
       onExport() {
         if (library !== (searchMode === 'favorites')) return;
-        if (!library && (model.signal.aborted || model !== view().model)) return;
+        if (!library && (!model || model.signal.aborted || model !== view().model)) return;
         if (library) {
           const items = favoriteSelection();
           deliverFavorites(items.length ? items : favoriteFocus ? [favoriteFocus.t] : []);

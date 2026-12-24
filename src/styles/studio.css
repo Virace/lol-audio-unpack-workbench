@@ -213,6 +213,9 @@ body[data-theme='hextech'] .mid-hero-hd {
 #find .av { border-radius: 19%; }
 #roster .roster-item {
   min-height: 44px;
+  /* 首次交接只排版视口附近的条目。其余行先按 44px 扣除上下内边距估高。 */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 34px;
 }
 #roster .roster-main {
   gap: 9px;

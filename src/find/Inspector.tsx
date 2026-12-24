@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { toast } from '../shared/common';
 import { operations } from '../shared/operations';
+import { ReadFeedback } from '../shared/ReadFeedback';
 import { capabilities, has, listingSignal } from '../shared/runtime';
 import type { Owner } from '../../contract/v1/operations';
 import { describeEvent, size } from './catalog';
@@ -21,18 +22,18 @@ import type { Track, Row } from '../shared/track-types';
 import './mobile-player.css';
 
 function Ownership({ track }: { track: Track }) {
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState<AbortSignal>();
   const [result, setResult] = useState<Owner | null>();
   async function check() {
     const signal = listingSignal();
-    setChecking(true);
+    setChecking(signal);
     try {
       const owners = await operations.ownership(track.scope, signal);
       if (signal.aborted) return;
       const owner = owners.find((o) => track.source.endsWith('/' + o.path));
       setResult(owner ?? null);
     } catch (error) {
-      setChecking(false);
+      setChecking(undefined);
       if (!signal.aborted) toast(errorText(error));
     }
   }
@@ -44,8 +45,9 @@ function Ownership({ track }: { track: Track }) {
       `Owner ${result.owner} · Declared by ${result.declared_by.join(', ')}`,
     );
   return (
-    <button className="btn btn-sec btn-xs" id="owner" disabled={checking} onClick={check}>
-      {tr('核对皮肤归属', 'Check skin ownership')}
+    <button className="btn btn-sec btn-xs" id="owner" disabled={!!checking} onClick={check}>
+      {checking ? tr('正在核对归属', 'Checking ownership') : tr('核对皮肤归属', 'Check skin ownership')}
+      {checking && <ReadFeedback signal={checking} compact />}
     </button>
   );
 }
@@ -265,6 +267,6 @@ function Actions({ library, index, total, review, count, track, onReview, onExpo
   );
 }
 
-export function renderActions(props: ExportProps) {
-  actions.render(<Actions {...props} />);
+export function renderActions(props?: ExportProps) {
+  actions.render(props ? <Actions {...props} /> : null);
 }

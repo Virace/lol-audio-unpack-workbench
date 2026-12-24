@@ -1,7 +1,13 @@
 import { onReconnect } from '../shared/http';
 import { capabilities, has, invalidateListing, lifetime } from '../shared/runtime';
+import { cancelRead } from '../shared/read-progress';
 import { t } from '../shared/i18n';
 import { renderRoster, type CatalogEntry } from './FindRoster';
+import type { Section } from './roster-model';
+import type { FreshCatalog } from './source-cache';
+import { activateSkinSession, loadSkinSharing } from '../skins/skin-session';
+import { rosterName } from '../shared/roster';
+import { nameOf } from '../skins/skin-model';
 import { searchMode } from '../shared/navigation';
 import { renderHeader } from './FindHeader';
 import { trackActions, type TrackActionContext } from './track-actions';
@@ -18,7 +24,7 @@ import {
 import { renderSelectionBar } from './SelectionBar';
 import { filterResults, type Selection } from './filter-results';
 import { searchCatalog, scopeFor, readSource, clearSources } from './find-source';
-import { renderResults, reveal } from './Results';
+import { renderEmptyRoster, renderResults, reveal } from './Results';
 import { $ } from '../shared/common';
 import { available, choice, selectionGroups, syncFamilyChoices } from './sound-selection';
 import { flattenGroups, retainFocus, trackTitle } from './find-rows';
@@ -53,7 +59,8 @@ type Parameters = ReturnType<typeof watchParameters>;
 let ctx: FindContext;
 let catalog: ReturnType<typeof searchCatalog>;
 let recent: CatalogEntry[] = [];
-let model: Search;
+let model: Search | undefined;
+let browsing: Section | undefined;
 let selected: Row | undefined;
 let rows: Row[] = [];
 let list: Group[] = [];
@@ -74,6 +81,7 @@ const { cart, chosen, favoriteTrack, deliverFavorites, inspect, renderExport, op
   selectFavorite,
   toggleReview,
   (skin) => {
+    if (!model) return;
     const alias = model.scope.champion;
     if (alias && !model.signal.aborted && !model.review && !model.mixed)
       void enter(model.entry, model.selection ? new Map([[alias, [skin]]]) : [skin], 'skin');
@@ -82,15 +90,15 @@ const { cart, chosen, favoriteTrack, deliverFavorites, inspect, renderExport, op
 );
 
 // 新的授权请求可以取消，旧目录只有在确实离开时才释放。批量页换源也要停止后台检索。
-function leaveListing(keepPanel = false) {
+function leaveListing(reason: 'source' | 'selection' = 'selection') {
   invalidateListing();
-  controller?.abort();
+  if (controller) cancelRead(controller, reason);
   controller = new AbortController();
   if (capabilities.selection === 'listing') cart.reset();
   favoriteParameters = favoriteFocus = selected = undefined;
   rows = [];
   list = [];
-  stop(keepPanel);
+  stop(false, reason);
   audio = undefined;
   return controller.signal;
 }
@@ -98,7 +106,13 @@ function leaveListing(keepPanel = false) {
 export function suspendFind() {
   clearSources();
   cart.reset();
-  leaveListing();
+  leaveListing('source');
+  model = undefined;
+  renderRoster();
+  renderHeader();
+  renderSelectionBar();
+  renderEmptyRoster();
+  inspect();
 }
 
 export function mountFind(context: FindContext, target: Entry | null = null) {
@@ -139,33 +153,42 @@ export function gameEntry(): Entry | null {
 
 export function resumeGame(target: Entry | null, initial = false) {
   rosterQuery = '';
+  browsing = undefined;
   revealEntry++;
   const { entries } = catalog;
-  const previous = initial ? null : model?.entry;
+  const previous = initial ? undefined : model;
   const id = target?.id?.toLowerCase().replace(/^map-/, 'map:');
   const match = id && entries.find((e) => e.id.toLowerCase() === id);
-  const entry =
-    match ||
-    (id && target ? { ...target, unavailable: true } : previous) ||
-    entries.find((e) => e.id.toLowerCase() === 'yasuo') ||
-    entries[0];
+  const entry = match || (id && target ? { ...target, unavailable: true } : previous?.entry);
+  if (!entry) {
+    // 只打开名单。没有明确目标时不签发媒体位置，也不为占位内容创建参数探测或试听会话。
+    leaveListing(initial ? 'source' : 'selection');
+    model = undefined;
+    activateSkinSession();
+    roster();
+    renderHeader();
+    renderSelectionBar();
+    renderEmptyRoster(entries);
+    inspect();
+    return;
+  }
   const numbers = target?.numbers?.length ? target.numbers : undefined;
   if (
-    entry !== previous ||
-    model.signal.aborted ||
-    model.busy ||
-    model.interrupted ||
-    (numbers && numbers.join() !== model.numbers.join())
+    entry !== previous?.entry ||
+    previous.signal.aborted ||
+    previous.busy ||
+    previous.interrupted ||
+    (numbers && numbers.join() !== previous.numbers.join())
   ) {
     const previousChoice =
-      entry === previous && model.signal.aborted ? model.selection || model.numbers : undefined;
-    enter(entry, numbers || previousChoice, initial ? 'source' : 'entry');
+      entry === previous?.entry ? previous.selection || previous.requested || previous.numbers : undefined;
+    void enter(entry, numbers || previousChoice, initial ? 'source' : 'entry');
   } else {
     const filters = { q: '', group: '', tag: '', raw: '', subject: '', division: '', type: 'ALL' };
     const filtered =
-      model.review ||
-      (Object.keys(filters) as (keyof typeof filters)[]).some((key) => model[key] !== filters[key]);
-    Object.assign(model, filters, { review: undefined });
+      previous.review ||
+      (Object.keys(filters) as (keyof typeof filters)[]).some((key) => previous[key] !== filters[key]);
+    Object.assign(previous, filters, { review: undefined });
     roster();
     if (filtered) refresh();
     else drawResults();
@@ -174,9 +197,10 @@ export function resumeGame(target: Entry | null, initial = false) {
 
 function chooseEntry(entry: CatalogEntry, reveal = false, skin?: number, mediaId = '') {
   if (reveal || rosterQuery) revealEntry++;
+  browsing = undefined;
   rosterQuery = '';
   if (entry.group === 'item' && !entry.events) showHints = false;
-  if (entry === model.entry && !model.interrupted && !model.warning && !favoriteFocus && !mediaId) {
+  if (entry === model?.entry && !model.interrupted && !model.warning && !favoriteFocus && !mediaId) {
     if (model.review) toggleReview();
     roster();
   } else enter(entry, skin, 'entry', mediaId);
@@ -185,7 +209,8 @@ function chooseEntry(entry: CatalogEntry, reveal = false, skin?: number, mediaId
 function roster() {
   renderRoster({
     ...catalog,
-    entry: model.entry,
+    entry: model?.entry,
+    browsing,
     recent,
     showRecent: ctx.settings.recent,
     showHints,
@@ -193,6 +218,14 @@ function roster() {
     reveal: revealEntry,
     entryScope,
     onChoose: chooseEntry,
+    onBrowse(category) {
+      // 切换分类本身不等于选择了第一行。装备目录随「全部装备事件」取得。
+      const items = category === 'item' && catalog.entries.find((e) => e.id === 'items');
+      if (items && (!catalog.equipment || model?.entry.group !== 'item')) return chooseEntry(items);
+      browsing = category;
+      rosterQuery = '';
+      roster();
+    },
     onQuery(text) {
       rosterQuery = text;
       roster();
@@ -205,6 +238,7 @@ function roster() {
 }
 
 function recentEntries() {
+  if (!model) return;
   const { entry } = model;
   if (!ctx.settings.recent) recent = [];
   else if (!entry.unavailable)
@@ -215,22 +249,35 @@ function recentEntries() {
   roster();
 }
 
-async function enter(entry: CatalogEntry, number?: Choice, reason: LoadReason = 'entry', mediaId = '') {
+async function enter(
+  entry: CatalogEntry,
+  number?: Choice,
+  reason: LoadReason = 'entry',
+  mediaId = '',
+  provided?: FreshCatalog,
+) {
   if (lifetime.aborted) return;
-  const initial = reason === 'source' || !$('results').childElementCount;
+  const initial = reason === 'source' || !model;
   const reloading = reason === 'reload';
   const keep = reloading || reason === 'skin';
-  const signal = leaveListing(true);
+  const signal = leaveListing(reason === 'source' ? 'source' : 'selection');
   const prepared = prepareSearch(catalog, signal, entry, number, keep ? model : undefined, mediaId, reloading);
-  const { current, previousSharing } = prepared;
+  const { current } = prepared;
+  const immutable = !!catalog.source.manifest;
+  activateSkinSession(current, !immutable && reloading && provided?.directory.stamp !== model?.stamp, immutable);
   model = current;
   const transition = startTransition(current, catalog.source, initial);
   if (entry.events) showHints = !!entry.hint;
   roster();
-  // 新来源已确认，旧列表、勾选和导出目标应同时消失，不等待首批音频读完。
-  if (reason === 'source') {
-    if (current.busy && current.view === 'events') header();
-    refresh();
+  document.querySelector<HTMLElement>('#find .mid-hero-hd')!.hidden = false;
+  renderEmptyRoster();
+  renderSelection();
+  let described = false;
+  function showTarget() {
+    if (signal.aborted) return;
+    described = true;
+    header(current, true);
+    if (searchMode === 'find') inspect();
   }
   function present() {
     if (signal.aborted) return;
@@ -238,15 +285,29 @@ async function enter(entry: CatalogEntry, number?: Choice, reason: LoadReason = 
     refresh();
     transition.finish();
   }
-  await readSource(current, catalog, {
+  const reading = readSource(current, catalog, {
     number: prepared.number,
     mediaId,
     delay: !initial && !keep,
-    previousSharing,
+    known: prepared.known,
+    provided,
+    reload: reloading,
     hideBase: ctx.settings.hide_base,
     onStage: transition.onStage,
+    onDetails: showTarget,
     onMedia: present,
+    onSharing() {
+      if (signal.aborted || !current.empty || current.review) return;
+      // 核对结果晚于列表时只更新标识。用户已主动选择隐藏共享时才重新筛选。
+      if (current.hideShared) return refresh({ offset: scrollPosition() });
+      header(current);
+      drawResults();
+      renderSelection();
+    },
   });
+  // 切换已知款式时 onDetails 可同步给出目标，避免先清空旧图再请求；未知目标仍立即显示名称。
+  if (!described) showTarget();
+  await reading;
   if (signal.aborted) return;
   if (current.interrupted && !current.tracks.length) {
     onReconnect(signal, () => {
@@ -255,14 +316,14 @@ async function enter(entry: CatalogEntry, number?: Choice, reason: LoadReason = 
   }
   // 关联信息稍后到达时，保持已在浏览的媒体列表、滚动位置和播放控件。
   if (current.empty && current.view === 'media' && list.length && !current.q && !current.warning) {
-    if (!current.review) header();
+    if (!current.review) header(current);
     renderSelection();
     if (searchMode === 'find') inspect();
   } else present();
 }
 
 function applyFilter(next: Partial<Selection & { view: string }>) {
-  if (model.signal.aborted) return;
+  if (!model || model.signal.aborted) return;
   if (next.group === 'music' || next.tag === 'music' || next.type === 'MUS') {
     next = { type: 'MUS', group: '', tag: '', raw: '', subject: '' };
   }
@@ -273,10 +334,10 @@ function applyFilter(next: Partial<Selection & { view: string }>) {
   refresh();
 }
 
-function header() {
+function header(model: Search, pending = false) {
   const { entry, skins, classic, selection, mixed, busy } = model;
-  const results = filterResults(model);
-  Object.assign(model, results.selection);
+  const results = filterResults(pending ? { ...model, tracks: [], events: [], lobbyTracks: [] } : model);
+  if (!pending) Object.assign(model, results.selection);
   renderHeader({
     filters: results.props,
     abilities: model.abilities,
@@ -287,6 +348,7 @@ function header() {
     selection,
     mixed: !!mixed,
     busy,
+    pending,
     onSkins: () => openSkins(model, catalog, enter),
     onApply: applyFilter,
     onQuery: changeQuery,
@@ -299,6 +361,7 @@ function header() {
 
 function refresh({ restore, offset = 0 }: { restore?: Review; offset?: number } = {}) {
   const m = model;
+  if (!m || m.signal.aborted) return;
   const before = m.filters;
   const previous = selected;
   const review = !!m.review;
@@ -308,7 +371,7 @@ function refresh({ restore, offset = 0 }: { restore?: Review; offset?: number } 
     groups = selectionGroups(chosen);
   } else {
     if (m.mixed) syncFamilyChoices(m.tracks, chosen);
-    groups = m.busy && m.view === 'events' ? [] : header();
+    groups = m.busy && m.view === 'events' ? [] : header(m);
   }
   const result = flattenGroups(m, groups);
   list = result.list;
@@ -343,7 +406,7 @@ function refresh({ restore, offset = 0 }: { restore?: Review; offset?: number } 
   if (searchMode === 'find') {
     if (!review && !restore && selected && previous?.t === selected.t && previous.e === selected.e) {
       renderExport();
-      model.parameters.select(selected.t);
+      m.parameters.select(selected.t);
     } else inspect();
   }
 }
@@ -378,6 +441,7 @@ function drawResults() {
       },
       onMenu: openMenu,
       onReveal: () => {
+        if (!model || signal.aborted) return;
         model.hideShared = false;
         refresh();
       },
@@ -390,7 +454,7 @@ window.addEventListener('density', drawResults, { signal: lifetime });
 lifetime.addEventListener(
   'abort',
   () => {
-    controller?.abort();
+    if (controller) cancelRead(controller, 'closed');
     cart.reset();
     clearSources();
   },
@@ -409,7 +473,7 @@ function onAudio(state: PlaybackState) {
     drawResults();
   }
   if (favoriteFocus) favoriteParameters?.played(state);
-  else model.parameters.played(state);
+  else model?.parameters.played(state);
 }
 
 export function showFavorites(open: boolean, switching: boolean) {
@@ -420,7 +484,6 @@ export function showFavorites(open: boolean, switching: boolean) {
     if (open) {
       model?.parameters.select(null);
       if (capabilities.selection === 'listing') leaveListing();
-      $('inspector').inert = false;
     } else {
       favoriteParameters?.reset();
       favoriteFocus = undefined;
@@ -444,7 +507,7 @@ function selectFavorite(row: Row, play: boolean) {
 }
 
 function select(row: Row, play: boolean) {
-  if (!row || row.t.issue || rows[row.index] !== row) return;
+  if (!model || model.signal.aborted || !row || row.t.issue || rows[row.index] !== row) return;
   if (model.review) model.review.changed = true;
   if (play && selected === row && audio?.key === row.t.key) {
     reveal(row.index);
@@ -465,8 +528,8 @@ bindNavigation({
   libraryRow: () => favoriteFocus,
   rows: () => rows,
   playing: () => !!audio?.playing,
-  scope: () => model.scope,
-  reviewing: () => !!model.review,
+  scope: () => model?.scope,
+  reviewing: () => !!model?.review,
   chosen,
   select,
   selectFavorite,
@@ -474,6 +537,7 @@ bindNavigation({
   openGame: () => ctx.openGameSource(),
   review: toggleReview,
   reset(event) {
+    if (!model) return;
     Object.assign(model, {
       q: '',
       group: '',
@@ -491,7 +555,9 @@ bindNavigation({
 });
 
 function renderSelection() {
-  const { available: pool, review, scope, stamp, signal } = model;
+  const m = model;
+  if (!m || m.signal.aborted) return;
+  const { available: pool, review, scope, stamp, signal } = m;
   const count = pool.filter(({ t }) => chosen.has(choice(t))).length;
   const changed =
     stamp &&
@@ -507,9 +573,15 @@ function renderSelection() {
           ? t.scope.source_stamp !== scope.source_stamp
           : t.stamp !== stamp),
     );
-  const { warning: sourceWarning, lobbyWarning } = model;
+  const { warning: sourceWarning, lobbyWarning } = m;
+  const target = () => {
+    const skin = m.numbers.length === 1 && m.skins.find((s) => s.skin === m.numbers[0]);
+    return skin && skin.skin ? nameOf(skin) : rosterName(m.entry);
+  };
   const warning = () =>
     [
+      !review && (m.failed || m.reloadWarning) && target(),
+      !review && m.reloadWarning?.(),
       !review && sourceWarning?.(),
       !review && lobbyWarning?.(),
       changed &&
@@ -521,14 +593,21 @@ function renderSelection() {
       .filter(Boolean)
       .join(' · ');
   renderSelectionBar({
+    parameters: m.parameters,
+    sharing: !review && !m.busy && !m.sharing ? m.sharingReview : undefined,
+    onRetrySharing() {
+      if (!signal.aborted) void loadSkinSharing(m, true).catch(() => {});
+    },
+    signal,
+    retry: !review && (m.failed || !!lobbyWarning || !!m.reloadWarning),
     warning,
-    summary: model.summary,
+    summary: m.busy && !m.empty ? () => t('正在读取声音…', 'Loading sounds…') : m.summary,
     available: pool.length,
     count,
     total: chosen.size,
     review: !!review,
-    busy: model.busy,
-    checking: !!model.checking,
+    busy: m.busy,
+    checking: !!m.checking,
     canUndo: cart.canUndo,
     onAll: (checked) => {
       if (capabilities.delivery.multiple && !signal.aborted) cart.update(pool, checked);
@@ -536,13 +615,14 @@ function renderSelection() {
     onReview: toggleReview,
     onUndo: () => cart.undo(),
     onClear: () => cart.clear(),
-    onReload: () => checkSource(model, enter, renderSelection),
+    onReload: () => checkSource(m, enter, renderSelection),
   });
 }
 
 const scrollPosition = () => $('results').querySelector('.sound-scroll')?.scrollTop || 0;
 
 function selectionChanged() {
+  if (!model || model.signal.aborted) return;
   if (model.review) return refresh({ offset: scrollPosition() });
   if (model.mixed) {
     syncFamilyChoices(model.tracks, chosen);
@@ -555,13 +635,14 @@ function selectionChanged() {
 
 // 清单只替换中栏，查找范围、筛选和已有播放流都留在原处。
 function toggleReview() {
-  if (!capabilities.delivery.multiple) return;
+  if (!model || model.signal.aborted || !capabilities.delivery.multiple) return;
   const restore = model.review;
   model.review = restore ? undefined : { selected, offset: scrollPosition() };
   refresh({ restore, offset: restore?.offset });
 }
 
 function changeQuery(query: string) {
+  if (!model || model.signal.aborted) return;
   model.q = query;
   const term = model.q.trim();
   if (
@@ -576,6 +657,7 @@ window.addEventListener(
   'preferences',
   () => {
     if (focused()?.t) inspect();
+    if (!model && ctx?.source && catalog?.source === ctx.source) roster();
     if (!model?.empty || model.signal.aborted) return;
     recentEntries();
     const value =

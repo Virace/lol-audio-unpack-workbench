@@ -1,7 +1,6 @@
-import { chooseFamily, chooseMusic, chooseSkin } from '../skins/skins';
+import { chooseBatchSkin, chooseFamily, chooseMusic } from '../skins/skins';
 import type { SkinSelection } from '../skins/skin-model';
 import type { BatchDraft, Entry, Patch, Source } from './batch-model';
-import { operations } from '../shared/operations';
 import { has } from '../shared/runtime';
 import type { Music } from './batch-range';
 import { onlyMusic } from './batch-model';
@@ -40,14 +39,5 @@ export async function chooseBatchSkins(
   }
   if (group.length === 2)
     return chooseFamily({ scope, entry, classic: group[1].id, selected, signal }, apply, true);
-  const { skins } = await operations.details(scope, signal);
-  if (signal.aborted || !draft.state.selected.has(id)) return;
-  const numbers = draft.state.selected.get(id) ?? skins.map((s) => s.skin);
-  return chooseSkin(
-    { entry, skins, numbers, scope, signal },
-    (ids: number[]) => {
-      apply(new Map([[id, ids.length === skins.length ? null : ids]]));
-    },
-    true,
-  );
+  return chooseBatchSkin({ scope, entry, signal, selected }, apply, !!source.manifest);
 }

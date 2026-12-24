@@ -13,6 +13,30 @@
   position: relative;
   overflow: hidden;
 }
+#find .mid-hero-hd:empty, #find #selection-bar:empty, #find #actions:empty {
+  display: none;
+}
+#find #warning [role='status'] > button { margin-inline-start: 8px; }
+#find.source-wait:not(.show-favorites) #inspector { opacity: 1; }
+#results > .choose-entry {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  height: 100%;
+  padding-inline: 20px;
+  overflow: auto;
+}
+.choose-entry > svg { color: var(--primary); margin-bottom: 4px; }
+.choose-entry > b { font-size: 16px; color: var(--text); }
+#results .choose-entry #open-roster {
+  height: 44px;
+  margin-top: 8px;
+  padding: 0 18px;
+}
+@media (max-width: 679px) {
+  #find:not(.show-favorites):has(.choose-entry) #inspector { display: none; }
+}
 .result-layout {
   display: flex;
   height: 100%;
