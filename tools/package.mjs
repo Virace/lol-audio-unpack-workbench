@@ -3,6 +3,7 @@ import { aube, productionPackages } from './dependencies.mjs';
 import { hash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { zip } from './zip.mjs';
 
 process.chdir(resolve(import.meta.dirname, '..'));
@@ -159,7 +160,10 @@ function archive(name, files) {
 
 const { version: web } = JSON.parse(read('package.json'));
 if (typeof web !== 'string') throw new Error('package.json 缺少工作台版本');
-if (process.argv.includes('--build')) aube(['run', 'build'], 'inherit');
+const { values } = parseArgs({
+  options: { build: { type: 'boolean' }, 'out-dir': { type: 'string', default: 'release' } },
+});
+if (values.build) aube(['run', 'build'], 'inherit');
 const commit = sourceCommit();
 validateVersion(web, commit);
 const files = pages(web);
@@ -211,10 +215,11 @@ const manifest = {
 const encoded = Buffer.from(JSON.stringify(manifest, null, 2) + '\n');
 if (encoded.length > 2 * mib) throw new Error('清单超过 2 MiB');
 
-mkdirSync('release', { recursive: true });
-if (!lstatSync('release').isDirectory()) throw new Error('release 应为普通目录');
+const output = values['out-dir'];
+mkdirSync(output, { recursive: true });
+if (!lstatSync(output).isDirectory()) throw new Error('打包输出应为普通目录');
 function write(name, data) {
-  const target = 'release/' + name;
+  const target = output + '/' + name;
   const previous = lstatSync(target, { throwIfNoEntry: false });
   if (previous && (!previous.isFile() || previous.nlink !== 1)) throw new Error('无效的生成目标 ' + target);
   writeFileSync(target, data);

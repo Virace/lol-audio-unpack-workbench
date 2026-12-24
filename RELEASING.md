@@ -6,7 +6,7 @@
 
 向接入方提供同一构建的发行清单和 `-contract.zip`。从包内 [contract/v1/README.md](contract/v1/README.md#后端接入与兼容性) 查看握手要求、接口类型、兼容范围和通用示例。LAU 本机安装另需 `-static.zip`。
 
-下游按发行清单筛选兼容包。若新版最低要求 API 1.1，仍提供 1.0 的 LAU 或 WASM 应自动匹配支持 1.0 的最高 Web 版本。当前站点装配器只接受主版本 1、资源格式 1，自动选包跳过同一清单格式中的其他主版本和资源格式。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
+下游按发行清单筛选兼容包。若新版最低要求 API 1.1，仍提供 1.0 的 LAU 或 WASM 应自动匹配支持 1.0 的最高 Web 版本。[在线工作台](#在线工作台)另需支持在线选版的页面、API 1.2 或兼容的 1.x 次版本、非空双清单候选和资源格式 1。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
 
 ## 本地交接
 
@@ -59,25 +59,42 @@ uv run --locked lau-web
 
 ### 本地装配
 
-工作台清单旁放同版 `-contract.zip`。浏览器后端清单旁放同版 `-backend.zip` 与 `lau-resources-v1.json`。在本仓装好依赖后执行以下命令，按实际位置替换路径。
+在本仓按前文安装依赖。工作台清单旁放同版 `-static.zip` 和 `-contract.zip`，Web 清单旁放同版 `-backend.zip` 与 `lau-resources-v1.json`。用独立目录保留现有包。将第二份清单替换为实收路径。
 
 ~~~sh
-aube run site release/lol-audio-unpack-workbench-1.1.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json
+aube run package --out-dir .temp/site-review
+aube run site .temp/site-review/lol-audio-unpack-workbench-1.1.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json --out-dir .temp/site-review --serve
 ~~~
 
-终端打印 `release/site-<摘要>/`。用本机静态服务从该目录根路径打开，或运行 `wrangler dev --local --assets <该目录>`。核对 Server 与 Web 版本、同源框架、目录选择与撤权、真实检索、试听出声、单件和 ZIP 下载。站点清单 `versions.json` 保存两仓版本、来源提交、附件摘要、API、资源修订及文件列表。构建目录中的 `dependencies.json` 来自同版后端发行清单，供关于弹窗列出依赖。完整声明见同一目录的 `backend/dist/NOTICE.txt` 和 `workbench/licenses/THIRD-PARTY.txt`。工作台接入文档不随站点发布。
+[装配器](tools/site.mjs)默认写入 `release/site-<id>/`。`--out-dir` 可改用其他本地输出目录。加 `--serve` 后只监听 `127.0.0.1`，默认由系统分配端口，可另加 `--port 43120`。终端打印地址、组合 ID 和 PID，按 Ctrl+C 停止。重启已核验的组合用 `node tools/site-preview.mjs .temp/site-review/site-<id> 43120`。端口占用时选另一端口。预览只提供启动时读入的公开文件，重新装配不会改变运行中的快照。
+
+[附件核验](tools/site-assets.mjs)比较两份工作台 ZIP 的页面和许可，核对 Web 清单、包内各项、模块引用、WASM、资源内容和修订。在独立 Node 进程中调用包内入口握手，核对 API、资源、`riotCdn.pairs`、选源及浏览器下载能力。声明 ZIP 时还需导出预览。站点拒收缺少选版入口的旧工作台、API 1.1、空配对及清单与实际返回不一致的包。接入文档和类型不随站点发布。构建目录的 `dependencies.json` 来自 Web 发行清单，许可见 `backend/dist/NOTICE.txt` 与 `workbench/licenses/THIRD-PARTY.txt`。
+
+### 维护首版选版表
+
+首版只维护[同源静态文件](site/audio-data/v1/versions.json)，按 [IDX-02 v1](contract/v1/riot-cdn.md#在线选版表-v1) 发布到 `/audio-data/v1/versions.json`。选择固定 NA1 Windows 归档中的同区同补丁配对。16.24 用于核对当前检索、试听和导出，10.11 用于核对历史配音、英雄目录和旧事件。没有有效预览时 `pbe` 为 `null`。随包的两份 16.24 属于同一补丁，不能充当历史对照。
+
+1. 只替换这一个 UTF-8 JSON。顶层只含 `live` 和 `pbe`。正式服按主次号数值升序，每补丁一行，整对 ID 不重复。每行只含规范补丁号 `patch`、`gameId`、`lcuId` 三个字符串。两侧均为不同的 16 位大写十六进制 ID，保留前导零。区域、构建号、核验日期和实测结论另记。去掉缺侧、过期或未核验项。协议允许空列表，首发装配要求至少两个正式服补丁。
+2. 复用原来的两份清单和附件，重跑 `aube run site` 即可。根 `/versions.json` 中的 `id` 标识整站，`gameVersions` 记录表路径、字节数和 SHA-256，`build` 标识 `/builds/<build>/` 的实际文件。只变表时 `id` 和表摘要改变，`build` 和模块 URL 保持不变。相同输入再次装配应得到相同组合。保留上一目录，失败时重新启动它。后续自动产表沿用相同路径、字段、校验和缓存策略，浏览器后端只接收已选 ID。
+3. [预览与上线检查](tools/site-http.mjs)都核对根清单与入口的 `no-store`、表的 `200`、`ETag`、`no-cache` 和带 `If-None-Match` 的 `304`，以及固定路径资源的 `immutable`、WASM 媒体类型和摘要。换表后用旧 ETag 请求应返回新内容和 `200`。检查浏览器网络面板时保持缓存启用，命中 304 时脚本拿到的是复用的响应正文。
+4. 用空会话从 Riot CDN 进入。展开版本菜单才读表，分清「正式服」和「随包」。分别选择两版，核对检测的双 ID、完整版本和配音，确认后再检查目录。测试手填、文件、错误 LCU、断网、空表和取消，失败时保留已有来源与手填入口，重新展开可重试。查询厄加特原皮 `en_US` 的 `id:4516205`，核对分片 `206`、播放进度、实际声音和下载的 WEM、PCM16 WAV。若读取清单失败，保留双 ID 重试并核对实际收到的字节数。仅有 `206` 响应头无法证明分片读全。按版本核对中文亚索大招，历史事件的媒体 ID 可以不同。
+5. 同设备、同 Web 包、同样本分别记录冷启动、刷新和弱网，分开记录首屏、检测、打开与首次结果。核对输入与滚动、长任务、首次播放和重播、取消到请求结束、批量下载期间整页峰值及空闲和关闭后的内存。记录浏览器、设备、限速和静音条件。真实手机、出声和系统授权需单独验收。
 
 ### 发布、验证和回退
 
 - 从两个仓库任一方将发行草稿公开时，`release.published` 通知工作台在 `main` 重新选包。普通提交、创建标签或保存草稿不会部署。先于工作流创建的标签可能没有通知入口，首次配齐附件后可手动运行 `sync`。若用自动化公开草稿，GitHub 默认令牌发出的发布事件可能不会触发下游任务，需显式调度。
-- 默认 `preview` 同时接收公开正式版及预发布版。将本仓 Actions 仓库变量 `SITE_CHANNEL` 设为 `stable` 后排除预发布标记和预发布版本号。选取版本号最高且有兼容后端的工作台，再选能搭配它的最高后端版本。后端须满足最低 API 次版本，双方 API 主版本、资源格式须一致，工作台须满足后端指定的最低版本。无匹配、附件缺失、提交或摘要不一致均中止。
+- 默认 `preview` 同时接收公开正式版及预发布版。将本仓 Actions 仓库变量 `SITE_CHANNEL` 设为 `stable` 后排除预发布标记和预发布版本号。选取版本号最高且有兼容后端的工作台，再选能搭配它的最高后端版本。同时核对站点的能力要求和双方声明的最低版本。无匹配、附件缺失、提交或摘要不一致均中止。
 - 在 Actions 选择 **deploy-site**，分支选 `main`。默认 `verify` 只读取 Worker 部署记录并访问域名。`build` 只生成 `lauw-site` 站点附件，可同时指定两个完整标签。`sync` 自动选包并发布。`deploy` 必须同时指定两个公开标签，使用当前宿主重新装配。两种发布串行执行，相同组合跳过重复上传。
 - `production` 环境变量 `CLOUDFLARE_ACCOUNT_ID` 和环境密钥 `CLOUDFLARE_API_TOKEN` 仅用于既有 Worker `lauw`。授权单个 Worker 的 Editor 即可。自定义域名由 Cloudflare 单独维护。[Wrangler 配置](wrangler.jsonc) 不修改域名。建议环境仅允许 `main`。
-- 每次上线保留上版的延迟加载资源，入口和清单禁用缓存，按摘要分目录缓存模块。上线后核验域名、清单、入口与 WASM。若线上检查失败，立即检查 Worker 的部署记录，在 Cloudflare 控制台将 `lauw` 回退到上一个通过验收的版本，核对 `versions.json` 和实际操作。需要连同旧宿主一起恢复时使用 Worker 版本回退。
+- 只改固定表时，普通提交不会触发站点更新。获得发布授权后用 `main` 上的 `build` 检查成品，再按授权运行 `sync` 或指定两份标签的 `deploy`。切换构建会保留上版延迟加载资源，单独换表复用原有目录。上线后若核验失败，检查 Worker 部署记录，按已批准的回退方案恢复上一个通过验收的 Worker 版本，再核对两个 JSON 和实际操作。指定旧标签仍会使用当前宿主和当前固定表。
 
 ## Handoff in English
 
-For the website, run `aube run site <workbench-manifest> <backend-manifest>` with the contract ZIP next to the first manifest and the backend ZIP and pinned resource JSON next to the second. Serve the printed directory over localhost. The [site workflow](.github/workflows/deploy-site.yml) runs on main. Both repositories can trigger a sync when a release is published. Preview mode includes prereleases. Set the repository variable `SITE_CHANNEL` to `stable` to exclude them. Use `verify` for read-only Cloudflare checks, `build` for an artifact, `sync` for automatic deployment, or `deploy` for two explicit tags. Restore the previous Worker version to roll back the entire site.
+For the website, keep both the static and contract ZIPs beside the workbench manifest. Keep the backend ZIP and resource JSON beside the Web manifest. Run `aube run site <workbench-manifest> <backend-manifest> --serve`. Open the printed loopback URL and stop with Ctrl+C. Restart with `node tools/site-preview.mjs <site-directory> [port]`. The site requires the version picker, API 1.2 or a compatible 1.x minor, nonempty `riotCdn.pairs`, resource format 1, source selection, and browser downloads. A backend advertising ZIP delivery must also provide export previews.
+
+Maintain the [static v1 list](site/audio-data/v1/versions.json) at `/audio-data/v1/versions.json`. Keep validated Windows pairs from the same region and patch. Use 16.24 as the current baseline and 10.11 for historical coverage. Keep `pbe` null without a valid preview. Reassemble with the same attachments after editing only the list. Check the table ETag, `no-cache`, and 304 responses. Only the combination `id` and table metadata in `/versions.json` change. The asset `build` remains stable. Retain the previous directory for local rollback. Check the actual range length on a failed CDN read. Retry with the same pair and confirm the selection before switching sources.
+
+The [site workflow](.github/workflows/deploy-site.yml) runs on main. Both repositories can trigger a sync when a release is published. Preview mode includes prereleases. Set the repository variable `SITE_CHANNEL` to `stable` to exclude them. Use `verify` for read-only Cloudflare checks, `build` for an artifact, `sync` for automatic deployment, or `deploy` for two explicit tags. Restore the previous Worker version to roll back the entire site.
 
 Use Node.js 24 and the aube version pinned in `package.json` in this repository. Run `aube install --frozen-lockfile`, `aube run check`, then `aube run package`. The three files under `release/` share a versioned prefix. Keep the manifest and static ZIP together for local LAU installation. The contract ZIP also carries the public entry point, declarations and [integration guide](contract/v1/README.md). The backend provides the current search and message resources. Local installation requires an LAU checkout with `tools/workbench.py` and a compatible API. Earlier full bundles use their own embedded page.
 

@@ -16,6 +16,7 @@ function check(repo, bytes) {
   assert(bytes.length <= 2 * 1024 * 1024, '发行清单过大');
   const m = JSON.parse(bytes);
   assert(m.schema === 1 && m.repository === repo && valid(repositoryVersion(repo, m)), '发行来源或版本不符');
+  assert(m.commit === null || /^[a-f0-9]{40}$/.test(m.commit), '构建提交格式不符');
   // 同一清单格式可以声明新的协议主版本。自动选包须跳过不兼容版本，损坏的清单仍然中止。
   assert(Number.isSafeInteger(m.api.major) && m.api.major > 0, '无效的 API 主版本');
   if (repo === ui) {
@@ -39,6 +40,7 @@ export function compatible(a, b) {
   return (
     a.api.major === 1 &&
     a.api.major === b.api.major &&
+    b.api.minor >= 2 &&
     a.api.min_minor <= b.api.minor &&
     a.resource_format === 1 &&
     b.resources.format === a.resource_format &&

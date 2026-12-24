@@ -580,7 +580,7 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   .manifest-select .options {
     width: 100%;
     padding: 5px;
-    max-height: 205px;
+    max-height: clamp(180px, 40dvh, 260px);
     overflow: auto;
   }
   .manifest-select .options button {
@@ -966,9 +966,6 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     }
     .manifest {
       gap: 17px;
-    }
-    .portal .manifest-select .options {
-      max-height: 180px;
     }
   }
   @media (max-width: 380px) {

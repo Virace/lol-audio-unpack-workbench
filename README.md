@@ -67,8 +67,9 @@ aube run check
 aube run build
 ~~~
 
-`aube run check` 检查页面、协议、示例和挂载入口的类型，并用 Prettier 检查脚本格式。`aube run build` 生成本仓 `dist/`。`aube run watch` 监听文件并重新构建。预览时按[本地交接步骤](RELEASING.md#本地交接)把成品装到 LAU，再打开 `lau-web` 打印的地址。检索词、技能词、标签和业务错误由后端随握手提供，更新数据无需复制 JSON 到本仓。
+`aube run check` 检查页面、协议、示例和挂载入口的类型，并用 Prettier 检查脚本格式。`aube run build` 生成本仓 `dist/`。`aube run watch` 监听文件并重新构建。预览本机版时按[本地交接步骤](RELEASING.md#本地交接)把成品装到 LAU，再打开 `lau-web` 打印的地址。检索词、技能词、标签和业务错误由后端随握手提供，更新数据无需复制 JSON 到本仓。
 
+- **预览网站**　用 `aube run site <工作台清单> <Web 清单> --serve` 组装真实浏览器后端，在终端打印的本机地址打开。两份清单和配套附件、[静态选版表的维护与验证](RELEASING.md#维护首版选版表)见[本地装配](RELEASING.md#本地装配)。正式服首版选择 16.24 和 10.11，列表与随包项分开展示。
 - **接入 LAU**　运行 `aube run package`，将 `release/` 中同版清单和静态包交给主仓的 `tools/workbench.py install`，重启 `lau-web`。改动后先完成新构建再换包，按[交接说明](RELEASING.md)核对 Server 和 Web 版本及回退。普通使用和打包 LAU 无需安装 Node.js。
 - **接入其他实现**　解压 `-contract.zip`，由同源宿主导入 `dist/workbench.js` 中的 `mountWorkbench`。从[单文件音频示例](contract/v1/examples/basic.js)开始，参照[最小接口和授权流程](contract/v1/README.md)实现来源、检索、试听和交付。按需开启[其他操作](contract/v1/operations.md)。使用注入入口时，工作台不会主动连接本机服务。
 - **验证实际操作**　用独立配置和输出打开同一版客户端，核对原事件、同号多来源、快速切条、离线取回和完整导出。用独立宿主关闭可选能力，检查菜单、键盘、自动保存和后台请求。权限模拟与系统弹窗分开记录。

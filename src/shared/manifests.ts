@@ -1,6 +1,8 @@
 import type { Capabilities, ManifestChoice, ManifestEntry, ManifestInput, ManifestPart } from '../../contract/v1';
 
 export type ManifestRow = ManifestEntry & { lcu?: ManifestEntry };
+export type VersionRow = ManifestRow & { channel?: 'live' | 'pbe' };
+export const versionTablePath = '/audio-data/v1/versions.json';
 type Id = Pick<ManifestEntry, 'manifest_id'>;
 export type ManifestIdentity = Id & { lcu?: Id };
 type Catalog = NonNullable<Capabilities['riotCdn']>;
@@ -29,6 +31,44 @@ export function identity(key: string): ManifestIdentity {
 
 export function manifestLabel(entry: ManifestIdentity) {
   return 'GAME ' + entry.manifest_id + (entry.lcu ? ' · LCU ' + entry.lcu.manifest_id : '');
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function versionRow(value: unknown, channel: 'live' | 'pbe'): VersionRow {
+  if (!record(value) || Object.keys(value).length !== 3) throw new Error('Invalid version row');
+  const { patch, gameId, lcuId } = value;
+  if (
+    typeof patch !== 'string' ||
+    !patch ||
+    gameVersion(patch) !== patch ||
+    !patch.split('.').every((part) => Number.isSafeInteger(Number(part))) ||
+    !validId(gameId) ||
+    !validId(lcuId) ||
+    gameId === lcuId
+  )
+    throw new Error('Invalid version pair');
+  return { channel, version: patch, manifest_id: gameId, lcu: { version: patch, manifest_id: lcuId } };
+}
+
+// 站点装配和浏览器按同一份规则验表。v1 允许空表，首发要求的版本数量由装配器检查。
+export function parseVersionTable(bytes: ArrayBufferView) {
+  const data: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  if (!record(data) || !Array.isArray(data.live) || Object.keys(data).length !== 2)
+    throw new Error('Invalid version table');
+  const live = data.live.map((item) => versionRow(item, 'live'));
+  const ids = new Set<string>();
+  let previous = [-1, -1];
+  for (const entry of live) {
+    const [major, minor] = entry.version.split('.').map(Number);
+    if (major < previous[0] || (major === previous[0] && minor <= previous[1]) || ids.has(manifestKey(entry)))
+      throw new Error('Invalid live versions');
+    previous = [major, minor];
+    ids.add(manifestKey(entry));
+  }
+  return { live, pbe: data.pbe === null ? null : versionRow(data.pbe, 'pbe') };
 }
 
 function validEntry(row: ManifestEntry) {

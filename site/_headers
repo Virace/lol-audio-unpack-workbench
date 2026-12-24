@@ -8,5 +8,7 @@
   Cache-Control: no-store, no-transform
 /versions.json
   Cache-Control: no-store, no-transform
+/audio-data/v1/versions.json
+  Cache-Control: no-cache
 /builds/*
   Cache-Control: public, max-age=31536000, immutable, no-transform
