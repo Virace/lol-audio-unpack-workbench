@@ -367,6 +367,12 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
   .event-kind.extra {
     display: none;
   }
+  .sound-type.badge {
+    min-width: auto;
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .event-head .event-select { padding-inline: 3px; }
   .sound-row b {
     font-size: 12px;
   }
@@ -391,6 +397,7 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
   .sound-row [data-action='remove-choice'] { grid-area: 3 / 1 / 4 / 4; }
   .sound-row .error { grid-column: 1 / -1; max-width: none; }
   .event-head:has(.event-name) { flex-wrap: wrap; row-gap: 1px; }
+  .sound-type svg { display: none; }
   .event-head .event-name { min-width: 50px; }
   .event-head .event-select { margin-left: auto; }
 }

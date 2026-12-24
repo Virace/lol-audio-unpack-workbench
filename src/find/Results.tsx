@@ -8,6 +8,7 @@ import { t as tr, useLanguage } from '../shared/i18n';
 import { label } from '../shared/labels';
 import { SoundRow, type SoundView } from './SoundRow';
 import { GroupHeading } from './GroupHeading';
+import { groupKind, type SoundKind } from './SoundType';
 import { revealChange, type SoundHighlight } from '../shared/interaction';
 
 import type { Track, Row, Group, EventInfo } from '../shared/track-types';
@@ -21,7 +22,7 @@ type Props = SoundView & {
   onGroup: (tracks: Track[], event?: EventInfo) => void;
   onReveal: () => void;
 };
-type Entry = { head: Group; index: number } | { row: Row; offset: number };
+type Entry = { head: Group; index: number; kind?: SoundKind } | { row: Row; offset: number; showType: boolean };
 type Anchor = { group: string; tag: string; at: number; count: number };
 
 function structure(groups: Group[], rows: Row[]) {
@@ -29,16 +30,17 @@ function structure(groups: Group[], rows: Row[]) {
     anchors: Anchor[] = [],
     positions: number[] = [];
   for (const [index, head] of groups.entries()) {
+    const kind = head.section || head.heading ? groupKind(head.list) : undefined;
     if (head.section) {
       const { group, tag } = head.section;
       const last = anchors.at(-1);
       if (last?.group === group && last.tag === tag) last.count++;
       else anchors.push({ group, tag, at: entries.length, count: 1 });
-      entries.push({ head, index });
-    } else if (head.heading) entries.push({ head, index });
+    }
+    if (head.section || head.heading) entries.push({ head, index, kind });
     head.list.forEach((_, offset) => {
       positions[head.start + offset] = entries.length;
-      entries.push({ row: rows[head.start + offset], offset });
+      entries.push({ row: rows[head.start + offset], offset, showType: !kind || kind === 'mixed' });
     });
   }
   return { entries, anchors, positions };

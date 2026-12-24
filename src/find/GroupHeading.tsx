@@ -7,9 +7,11 @@ import type { EventInfo, Group, Track } from '../shared/track-types';
 import { describeEvent } from './catalog';
 import { groupSelection } from './sound-selection';
 import { capabilities } from '../shared/runtime';
+import { SoundType, type SoundKind } from './SoundType';
 
 type Props = {
   head: Group;
+  kind?: SoundKind;
   index: number;
   view: {
     chosen: ReadonlySet<string>;
@@ -18,13 +20,14 @@ type Props = {
   };
 };
 
-export function GroupHeading({ head, index, view }: Props) {
+export function GroupHeading({ head, kind, index, view }: Props) {
   if (!head.section) {
     const name =
       head.heading === 'unlinked_music' ? label(head.heading) : trackOwner(head.list[0]) || head.heading;
     const detail = head.detail?.();
     return (
       <div className="event-head">
+        <SoundType kind={kind} />
         <b title={name}>{name}</b>
         <span className="mono" title={detail}>
           {detail}
@@ -48,6 +51,7 @@ export function GroupHeading({ head, index, view }: Props) {
   return (
     <>
       <div className="event-head">
+        <SoundType kind={kind} />
         <span className={repeated ? 'event-kind' : 'event-kind extra'}>{tag}</span>
         {heading && <b title={title}>{heading}</b>}
         <span className="event-name">

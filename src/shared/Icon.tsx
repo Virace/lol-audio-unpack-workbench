@@ -67,6 +67,7 @@ export const iconPaths = {
   library: 'M3 4v16M8 4v16m4-16v16M16 5l5 14',
   folder: 'M2 5h7l3 3h10v12H2ZM2 11h20',
   waveform: 'M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4',
+  microphone: 'M8 6a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0ZM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6',
   layers: 'M12 3 22 8 12 13 2 8ZM2 12l10 5 10-5M2 16l10 5 10-5',
   map: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16',
   champion: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2c0-7 16-7 16 0v2Z',

@@ -9,6 +9,7 @@ import { followPlayback } from '../player/player';
 import { basename, size } from './catalog';
 import { choice } from './sound-selection';
 import { TrackDuration } from './AudioInfo';
+import { SoundType } from './SoundType';
 import { Locked } from '../shared/Locked';
 import { capabilities, has } from '../shared/runtime';
 
@@ -28,9 +29,9 @@ export type SoundView = {
   onMenu: (event: React.MouseEvent<HTMLElement>, row: Row, checked: boolean) => void;
 };
 
-type SoundProps = { row: Row; offset: number; view: SoundView; highlight?: SoundHighlight };
+type SoundProps = { row: Row; offset: number; view: SoundView; highlight?: SoundHighlight; showType: boolean };
 
-export const SoundRow = memo(function SoundRow({ row, offset, view, highlight }: SoundProps) {
+export const SoundRow = memo(function SoundRow({ row, offset, view, highlight, showType }: SoundProps) {
   useLanguage();
   const ref = useRef<HTMLDivElement>(null);
   const { t, index } = row,
@@ -54,8 +55,8 @@ export const SoundRow = memo(function SoundRow({ row, offset, view, highlight }:
   const title = view.label(row, ordinal);
   const liked = has('favorites') && view.isFavorite(t);
   const checked = view.chosen.has(choice(t));
-  const caption =
-    row.e && !t.lobby ? label(t.type || 'sound') + ' ' + String(ordinal + 1).padStart(2, '0') : title;
+  const numbered = row.e && !t.lobby;
+  const caption = numbered ? label(t.type || 'sound') + ' ' + String(ordinal + 1).padStart(2, '0') : title;
   const info = [
     t.fragment ? tr('预加载片段', 'Preloaded clip') : '',
     t.multiple && !t.lobby ? basename(t.source) : '',
@@ -121,7 +122,10 @@ export const SoundRow = memo(function SoundRow({ row, offset, view, highlight }:
           <Icon name="heart" size={16} filled={liked} />
         </button>
       )}
-      <b title={title}>{caption}</b>
+      <b title={title} data-audio={showType && numbered ? t.type : undefined}>
+        {showType && !numbered && <SoundType kind={t.type} inline />}
+        {caption}
+      </b>
       <small className="row-source" title={info}>
         {info}
       </small>

@@ -16,7 +16,7 @@ The [online workbench](https://lauw.oogoo.top/) uses the [LAU Web](https://githu
 
 Find sounds and Batch share one champion and map list for the current game. Library lists saved entries. Switch to **Library** in the top bar to see a wave of sound around the record. Switch back to **Game** and the ring flips over. With reduced motion enabled, the top bar highlights the active source without playing the animation.
 
-When a champion or skin takes time to load, the center pane shows the target, current step and elapsed time. You can still choose another entry in the left pane.
+When a champion or skin takes time to load, the center pane shows the target, current step and elapsed time. You can still choose another entry in the left pane. Badges before event names identify the audio types in the filtered results. In **Mixed** groups and Media view, look for the type next to each sound.
 
 Switching the interface language updates the results and sort order while keeping the query, selections and audio pack. Search for `Wukong`, `the Monkey King`, `MonkeyKing` or `62` to find the same champion. The Chinese interface also matches local names, titles, nicknames and pinyin.
 

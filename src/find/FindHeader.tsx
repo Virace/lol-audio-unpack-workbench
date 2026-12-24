@@ -13,6 +13,7 @@ import { QueryInput } from './QueryInput';
 import type { filterResults, Selection } from './filter-results';
 import type { CatalogEntry } from './FindRoster';
 import { types } from '../shared/track-types';
+import { typeLabel } from './SoundType';
 import { openPanel, useMobileFind } from './MobileFind';
 
 type Props = {
@@ -100,7 +101,7 @@ function Header({
   const audioTypes = (
     <div className="seg" id="types" hidden={present.length < 3 && !present.includes('MUS')}>
       <Segments
-        options={present.map((key) => [key, key === 'SFX' ? t('音效', 'SFX') : label(key)] as const)}
+        options={present.map((key) => [key, typeLabel(key)] as const)}
         value={type}
         attribute="type"
         onChange={(key) => {
