@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
 import { buildPath, checkTable } from './site-state.mjs';
 
-// 预览与上线检查从同一入口核对两个 JSON、条件请求、响应头和延迟加载文件。
+// 共用站点核验，只在本地预览声明了选版表时检查其缓存和内容。
 export function siteReader(origin) {
   const get = (path, headers) =>
     fetch(origin + path, { redirect: 'error', signal: AbortSignal.timeout(15000), cache: 'no-store', headers });
@@ -30,6 +30,7 @@ export function siteReader(origin) {
     assert.equal(root.status, 200);
     assert.match(root.headers.get('cache-control') ?? '', /\bno-store\b/i);
     assert.deepEqual(await root.json(), next);
+    if (!next.gameVersions) return;
     const path = next.gameVersions.path.slice(1);
     const response = await get(path);
     assert.equal(response.status, 200);
@@ -60,7 +61,7 @@ export function siteReader(origin) {
         assert.equal(prior.workbench.manifest, next.workbench.manifest, '同版工作台清单已变更');
       if (prior.backend === next.backend)
         assert.equal(prior.wasm.manifest, next.wasm.manifest, '同版后端清单已变更');
-      // 仅换表时新组合已含同一套延迟模块。换包才需保留上一版的资源目录。
+      // 换包时保留上一版的延迟模块。
       if ((prior.build ?? prior.id) !== next.build) {
         assert(prior.files.length <= 2048);
         for (const item of prior.files) {

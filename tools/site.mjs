@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { versionTablePath } from '../src/shared/manifests.ts';
+import { previewVersionsMeta, versionTablePath } from '../src/shared/manifests.ts';
 import { buildId, buildPath, checkTable, siteId } from './site-state.mjs';
 import { ui, wasm, local, select, compatible, sha } from './site-releases.mjs';
 import { workbench, webBackend } from './site-assets.mjs';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { 'out-dir': { type: 'string' }, serve: { type: 'boolean' }, port: { type: 'string' } },
+  options: {
+    'out-dir': { type: 'string' },
+    serve: { type: 'boolean' },
+    port: { type: 'string' },
+    'backend-only': { type: 'boolean' },
+  },
 });
 const [mode, webInput, backendInput] = positionals;
 const online = mode === 'github';
@@ -20,8 +25,6 @@ assert(
 assert(!online || !Object.keys(values).length, '自定义输出和预览仅限本地');
 assert(!values.port || values.serve, '--port 仅配合 --serve 使用');
 
-const table = readFileSync('site' + versionTablePath);
-const gameVersions = checkTable(table);
 const [front, back] = online
   ? select(webInput, backendInput, process.env.SITE_CHANNEL === 'preview')
   : [local(ui, webInput), local(wasm, backendInput)];
@@ -31,12 +34,16 @@ assert(compatible(a, b), '站点需要 API 1.2 或兼容次版本、资源格式
 const assets = new Map();
 for (const [path, data] of workbench(front)) assets.set('workbench/' + path, data);
 const backend = webBackend(back);
+// 静态表仅用于本地补充候选，空列表始终走手动输入。
+const table =
+  !online && !values['backend-only'] && backend.pairs ? readFileSync('site' + versionTablePath) : undefined;
+const gameVersions = table && checkTable(table);
 for (const [path, data] of backend.files) assets.set('backend/' + path, data);
 assets.set(b.resources.name, backend.data);
 assets.set('dependencies.json', Buffer.from(JSON.stringify(b.dependencies ?? {})));
 assets.set('start.js', readFileSync('site/start.js'));
 
-// 仅替换游戏表也生成新组合。模块按实际文件复用缓存，不因版本列表更新而再次下载。
+// 模块按实际文件复用缓存，本地预览表不参与模块目录的计算。
 const files = [...assets].map(([path, bytes]) => ({ path, size: bytes.length, sha256: sha(bytes) }));
 const build = buildId(files);
 // 只低优先级预取同一版本目录的 Worker 脚本。没有用户操作时不打开会话，也不请求游戏音频。
@@ -46,8 +53,11 @@ const hints = files
   .join('\n  ');
 const page = readFileSync('site/index.html', 'utf8')
   .replaceAll('BUILD_ID', build)
+  .replace('<!-- PREVIEW_VERSIONS -->', table ? `<meta name="${previewVersionsMeta}" content="local">` : '')
   .replace('<!-- WORKER_HINTS -->', hints);
-const headers = readFileSync('site/_headers');
+const headers = Buffer.from(
+  readFileSync('site/_headers', 'utf8') + (table ? `\n${versionTablePath}\n  Cache-Control: no-cache\n` : ''),
+);
 const inputs = {
   build,
   web: a.web,
@@ -79,7 +89,7 @@ function write(path, bytes) {
 for (const [name, bytes] of assets) write(buildPath(version, name), bytes);
 write('index.html', page);
 write('_headers', headers);
-write(versionTablePath.slice(1), table);
+if (table) write(versionTablePath.slice(1), table);
 write('versions.json', JSON.stringify(version, null, 2) + '\n');
 console.log(target, id, 'Workbench', a.web, 'WASM', b.backend, '资源', b.resources.revision);
 if (online && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'id=' + id + '\n');

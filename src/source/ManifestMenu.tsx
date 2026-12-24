@@ -2,10 +2,10 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { dialogSignal } from '../shared/dialog';
 import { t } from '../shared/i18n';
 import { Icon } from '../shared/Icon';
-import { displayVersion, manifestLabel } from '../shared/manifests';
-import { browserHost, capabilities, lifetime } from '../shared/runtime';
+import { displayVersion, manifestKey, manifestLabel } from '../shared/manifests';
+import { capabilities, lifetime } from '../shared/runtime';
 import { ManifestIds } from './manifest-session';
-import { loadVersions, versionKey, versionsUrl, type VersionRow } from './version-table';
+import { hasPreviewTable, loadVersions, mergeVersions, type VersionRow } from './version-table';
 
 export type ManifestMenuProps = {
   rows: VersionRow[];
@@ -16,7 +16,7 @@ export type ManifestMenuProps = {
 
 function channel(row: VersionRow) {
   if (row.channel === 'pbe') return 'PBE';
-  return row.channel === 'live' ? t('正式服', 'Live') : t('随包', 'Bundled');
+  return row.channel === 'live' ? t('正式服', 'Live') : t('后端', 'Backend');
 }
 
 function Entry({ row, channels }: { row: VersionRow; channels: boolean }) {
@@ -31,36 +31,39 @@ function Entry({ row, channels }: { row: VersionRow; channels: boolean }) {
   );
 }
 
-// 每次展开都从随包行开始。收起时取消请求，过期的在线行不会留到下次展开。
-function Options({ rows, selected, select, managed, url }: ManifestMenuProps & { url?: string }) {
-  const [online, setOnline] = useState<VersionRow[] | 'failed'>();
-  const current = selected && versionKey(selected);
+// 每次展开都从后端候选开始，只有本地预览追加开发用版本。
+function Options({ rows, selected, select, managed, preview }: ManifestMenuProps & { preview: boolean }) {
+  const [loaded, setLoaded] = useState<VersionRow[] | 'failed'>();
+  const current = selected && manifestKey(selected);
   const update = useEffectEvent((list: VersionRow[]) => {
-    // 即使补丁号相同，换渠道或只换 LCU 都需要重新选择并检测。
-    if (selected?.channel && !list.some((row) => versionKey(row) === current && row.version === selected.version))
-      select();
-    setOnline(list);
+    const options = mergeVersions(rows, list);
+    if (selected?.channel) {
+      const match = options.find((row) => manifestKey(row) === current);
+      if (!match || displayVersion(match) !== displayVersion(selected)) select();
+      else if (match.channel !== selected.channel) select(match);
+    }
+    setLoaded(options);
   });
   useLayoutEffect(() => {
-    if (!url) return;
+    if (!preview) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([lifetime, controller.signal, ...(managed ? [dialogSignal()] : [])]);
-    void loadVersions(url, signal).then(
+    void loadVersions(signal).then(
       (list) => {
         if (!signal.aborted) update(list);
       },
       () => {
-        if (!signal.aborted) setOnline('failed');
+        if (!signal.aborted) setLoaded('failed');
       },
     );
     return () => controller.abort();
-  }, [url, managed]);
+  }, [preview, managed]);
 
-  const options = Array.isArray(online) ? rows.concat(online) : rows;
+  const options = Array.isArray(loaded) ? loaded : rows;
   return (
     <>
       {options.map((row) => {
-        const key = versionKey(row);
+        const key = manifestKey(row);
         return (
           <button
             type="button"
@@ -69,18 +72,16 @@ function Options({ rows, selected, select, managed, url }: ManifestMenuProps & {
             aria-pressed={current === key}
             onClick={() => select(row)}
           >
-            <Entry row={row} channels={!!url} />
+            <Entry row={row} channels={preview} />
             {current === key && <Icon name="check" size={14} />}
           </button>
         );
       })}
-      {url && (!Array.isArray(online) || !online.length) && (
+      {preview && !Array.isArray(loaded) && (
         <small className="versions-note" role="status">
-          {!online
+          {!loaded
             ? t('正在更新版本列表…', 'Updating versions…')
-            : online === 'failed'
-              ? t('在线版本加载失败，重新展开可重试。', 'Could not load online versions. Reopen to retry.')
-              : t('暂无在线版本，可选随包清单。', 'No online versions. Bundled manifests are available.')}
+            : t('本地版本表加载失败，重新展开可重试。', 'Could not load the local version list. Reopen to retry.')}
         </small>
       )}
     </>
@@ -92,7 +93,7 @@ export function ManifestMenu(props: ManifestMenuProps) {
   const [open, set] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const url = capabilities.riotCdn?.pairs?.length ? versionsUrl(browserHost) : undefined;
+  const preview = !!capabilities.riotCdn?.pairs?.length && hasPreviewTable();
   useEffect(() => {
     if (!open) return;
     const outside = (e: Event) => {
@@ -107,7 +108,7 @@ export function ManifestMenu(props: ManifestMenuProps) {
   }, [open]);
   const label = t('选择游戏版本', 'Select game version');
   const name = selected
-    ? [label, url && channel(selected), displayVersion(selected), manifestLabel(selected)]
+    ? [label, preview && channel(selected), displayVersion(selected), manifestLabel(selected)]
         .filter(Boolean)
         .join(' · ')
     : label;
@@ -145,7 +146,7 @@ export function ManifestMenu(props: ManifestMenuProps) {
     >
       <button ref={toggle} type="button" aria-expanded={open} aria-label={name} onClick={() => set(!open)}>
         <Icon name="file" />
-        {selected ? <Entry row={selected} channels={!!url} /> : <span>{label}</span>}
+        {selected ? <Entry row={selected} channels={preview} /> : <span>{label}</span>}
         <Icon name="chevronDown" />
       </button>
       {open && (
@@ -158,7 +159,7 @@ export function ManifestMenu(props: ManifestMenuProps) {
             }
           }}
         >
-          <Options {...props} url={url} />
+          <Options {...props} preview={preview} />
         </div>
       )}
       {!selected && (

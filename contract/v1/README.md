@@ -14,7 +14,7 @@ API 1.3 为浏览器下载增加两个独立的可选能力 [delivery.progress �
 
 API 1.2 增加可选的 `riotCdn.pairs`。提供方同时支持单 GAME 和成对输入时才声明，继续提供 `manifests` 给旧工作台。未声明 `pairs` 时只发送旧请求。声明后，`inspectManifest` 须接受两份 ID、文件及混合输入，核实 GAME 和 LCU 的角色、身份与游戏主次版本。响应在原 GAME 结果上增加 `lcu`，一个 `source_ref` 绑定整对。用户明确省略 LCU 时仍走单 GAME。不要在配对失败时自动降级。见[请求和状态](riot-cdn.md#请求和状态)及[类型示例](examples/riot-cdn.ts)。
 
-提供非空 `pairs` 时，工作台可在展开列表时读取[在线选版表 v1](riot-cdn.md#在线选版表-v1)。该静态文件由前端直接读取，握手和业务 API 不变。`pairs: []` 保留仅手动输入模式。
+部署版与离线版只列后端候选。`pairs: []` 时直接显示输入框，不显示版本菜单。仅[本地开发预览](riot-cdn.md#本地预览选版表-v1)可为非空 `pairs` 追加静态候选。工作台按 GAME、LCU 双 ID 去重，后端记录优先。握手和业务 API 不变。
 
 配音切换复用当前目录或清单提供的语言列表。使用 `source_ref` 的提供方应允许对当前引用使用所选 `locale` 再次 `open`，返回一致的引用及配音。切换失败时保留原会话。初次配置本机 CDN 存储沿用 [setup](operations.md)，工作台的清单历史按 ID 区分。浏览器另记上次成功来源的恢复偏好，参见[权限与恢复](#权限与恢复)。旧提供方返回的 `bookmarks` 会被忽略，无需增加方法或迁移原有数据。
 
@@ -137,7 +137,7 @@ The workbench requires API 1.0 and resource format 1. [Riot CDN](riot-cdn.md) is
 
 API 1.2 providers can add `riotCdn.pairs` while keeping `manifests` and single GAME inputs for older clients. Each pair has a GAME and an LCU entry. Accept IDs and files independently for each role. Check the roles, IDs and numeric major/minor game versions. A paired result adds `lcu` to the existing GAME response. Bind both to one `source_ref` and keep the same `open` call. Reject a broken pair and preserve the active source. When the user leaves LCU blank, the workbench explicitly sends the single GAME request. See the [typed examples](examples/riot-cdn.ts).
 
-With nonempty `pairs`, opening the list can fetch the [v1 version table](riot-cdn.md#在线选版表-v1) directly from `/audio-data/v1/versions.json` on the host origin or the configured desktop origin. No new backend method is required. Use `pairs: []` for manual input only.
+The deployed site and desktop workbench list only backend candidates. With `pairs: []`, the form shows manual input without a version menu. Only [local development previews](riot-cdn.md#本地预览选版表-v1) can supplement nonempty `pairs` with a static table. The backend entry takes precedence when both IDs match. No new backend method is required.
 
 The optional `delivery.zip` capability requires `download`, `exportPreview` and `previewDelivery`. Preview with the same selection, language, layout and filter options as the download, omitting only `submission`. Return ordered relative paths in `files`, a suggested ZIP name in `archive` when applicable, and the number of shared positions excluded in `skipped`. A ZIP counts as one started download. Reject stale positions and cancel before initiating a download if the source changes. Use `selection: 'session'` for selections across listings and `delivery.multiple` for multiple positions.
 

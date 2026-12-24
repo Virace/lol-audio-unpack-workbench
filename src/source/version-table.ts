@@ -1,37 +1,41 @@
-import { manifestKey, parseVersionTable, versionTablePath as path, type VersionRow } from '../shared/manifests';
+import {
+  manifestKey,
+  parseVersionTable,
+  previewVersionsMeta,
+  versionTablePath,
+  type VersionRow,
+} from '../shared/manifests';
 import { beginRead } from '../shared/read-trace';
 
 export type { VersionRow };
 
-// 渠道只区分选版行。检测、来源和历史仍按原有的有序清单 ID 识别。
-export function versionKey(row: VersionRow) {
-  return (row.channel ?? 'bundled') + ':' + manifestKey(row);
+// 仅本地装配的宿主页声明预览表。部署包即使在回环地址验收也只用后端候选。
+export function hasPreviewTable() {
+  return (
+    ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) &&
+    !!window.frameElement?.ownerDocument.querySelector(`meta[name="${previewVersionsMeta}"]`)
+  );
 }
 
-export function versionsUrl(browserHost: boolean) {
-  if (browserHost) return path;
-  const origin = import.meta.env.VITE_LAU_VERSIONS_ORIGIN;
-  if (!origin) return;
-  let url: URL;
-  try {
-    url = new URL(origin);
-  } catch {
-    return;
+export function mergeVersions(rows: VersionRow[], preview: VersionRow[]) {
+  const entries = new Map(rows.map((row) => [manifestKey(row), row]));
+  for (const row of preview) {
+    const key = manifestKey(row);
+    if (!entries.has(key)) entries.set(key, row);
   }
-  if (url.protocol === 'https:' && !url.username && !url.password && url.href === url.origin + '/')
-    return url.origin + path;
+  return [...entries.values()];
 }
 
-export async function loadVersions(url: string, signal: AbortSignal) {
+export async function loadVersions(signal: AbortSignal) {
   const request = crypto.randomUUID();
   const record = beginRead('versions', request);
   const timeout = AbortSignal.timeout(15000);
   let status: number | undefined;
   let bytes = 0;
   try {
-    const response = await fetch(url, {
+    const response = await fetch(versionTablePath, {
       signal: AbortSignal.any([signal, timeout]),
-      mode: url === path ? 'same-origin' : 'cors',
+      mode: 'same-origin',
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       redirect: 'error',

@@ -22,7 +22,6 @@ let listing = new AbortController();
 export let backend: Backend<Blob | Uint8Array>;
 export let capabilities: Capabilities;
 export let description: Description;
-export let browserHost = false;
 export let directoryHandles = false;
 export const webVersion = import.meta.env.VITE_WEB_VERSION;
 export const has = (name: Feature) => capabilities.features?.includes(name) === true;
@@ -181,7 +180,6 @@ export async function connect(provider: Backend<Blob | Uint8Array>, host?: { dir
   backend = provider;
   description = info;
   capabilities = info.capabilities;
-  browserHost = !!host;
   directoryHandles =
     !!host?.directoryHandles && has('browserPreferences') && !has('setup') && window.isSecureContext;
 }

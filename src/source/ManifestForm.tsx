@@ -15,20 +15,12 @@ import { t, useLanguage } from '../shared/i18n';
 import { permissionError } from '../shared/permission';
 import { useTaskBlocked } from '../tasks/ExportButton';
 import { ManifestPicker, MissingLcu } from './ManifestPicker';
-import { versionKey, type VersionRow } from './version-table';
+import type { VersionRow } from './version-table';
 import { AudioLocales } from './AudioLocales';
 import { ManifestHistory, rememberManifest, useManifestHistory } from './ManifestHistory';
 import { usePreparation } from './Preparation';
 import { startupSource } from './recent-source';
 
-// 未声明 CDN 时仅供预览，不用随包样本补配后端的单 GAME 记录。
-const bundled = [
-  {
-    version: '16.24.8469498',
-    manifest_id: '71598DE0893FA296',
-    lcu: { version: '16.24.848.5056', manifest_id: '02E01938AE89B069' },
-  },
-];
 export default function ManifestForm({
   attach,
   managed,
@@ -42,7 +34,7 @@ export default function ManifestForm({
   useLanguage();
   const supported = capabilities.riotCdn;
   const blocked = useTaskBlocked();
-  const rows = supported ? manifestRows(supported) : bundled;
+  const rows = supported ? manifestRows(supported) : [];
   const history = useManifestHistory();
   const [manual, setManual] = useState<ManifestDraft | undefined>(() =>
     initialKey ? draftFromKey(initialKey) : rows.length ? undefined : { game: '', lcu: '' },
@@ -207,7 +199,10 @@ export default function ManifestForm({
             supported={!!supported}
             edit={edit}
             select={(row) => {
-              if (!manual && row && selected && versionKey(row) === versionKey(selected)) return;
+              if (!manual && row && selected && manifestKey(row) === manifestKey(selected)) {
+                if (row.channel !== selected.channel) setSelected(row);
+                return;
+              }
               reset();
               setSelected(row);
               setManual(undefined);

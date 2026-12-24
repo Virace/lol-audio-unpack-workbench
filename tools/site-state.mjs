@@ -28,8 +28,7 @@ export function siteId(version, index, headers) {
 }
 
 export function checkTable(table) {
-  const { live } = parseVersionTable(table);
-  assert(live.length >= 2, '首发站点至少要有两个不同的正式服版本');
+  parseVersionTable(table);
   return { path: versionTablePath, size: table.length, sha256: sha(table) };
 }
 
@@ -37,7 +36,7 @@ export function checkSite(version, read) {
   const { build, files, gameVersions } = version;
   assert(files.length > 0 && files.length <= 2048);
   assert.equal(buildId(files), build);
-  assert.deepEqual(checkTable(read(versionTablePath.slice(1))), gameVersions);
+  if (gameVersions !== undefined) assert.deepEqual(checkTable(read(versionTablePath.slice(1))), gameVersions);
   assert.equal(siteId(version, read('index.html'), read('_headers')), version.id, '站点根文件与组合不符');
   const assets = new Map();
   for (const item of files) {

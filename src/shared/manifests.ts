@@ -3,6 +3,7 @@ import type { Capabilities, ManifestChoice, ManifestEntry, ManifestInput, Manife
 export type ManifestRow = ManifestEntry & { lcu?: ManifestEntry };
 export type VersionRow = ManifestRow & { channel?: 'live' | 'pbe' };
 export const versionTablePath = '/audio-data/v1/versions.json';
+export const previewVersionsMeta = 'lau-preview-versions';
 type Id = Pick<ManifestEntry, 'manifest_id'>;
 export type ManifestIdentity = Id & { lcu?: Id };
 type Catalog = NonNullable<Capabilities['riotCdn']>;
@@ -53,7 +54,7 @@ function versionRow(value: unknown, channel: 'live' | 'pbe'): VersionRow {
   return { channel, version: patch, manifest_id: gameId, lcu: { version: patch, manifest_id: lcuId } };
 }
 
-// 站点装配和浏览器按同一份规则验表。v1 允许空表，首发要求的版本数量由装配器检查。
+// 本地预览装配和浏览器按同一份规则验表，允许空表。
 export function parseVersionTable(bytes: ArrayBufferView) {
   const data: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   if (!record(data) || !Array.isArray(data.live) || Object.keys(data).length !== 2)

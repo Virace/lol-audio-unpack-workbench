@@ -20,7 +20,7 @@
 
 网页来源页与本机对话框共用[清单选择器](src/source/ManifestPicker.tsx)。版本列只显示主次号，右侧按 GAME、LCU 分行显示 ID，窄屏优先保留末位。手动输入时分别选择 ID 或文件，LCU 可留空。表单提前提示单 GAME 的资料限制，进入后目录保留内联说明。已配对来源和本机目录仍按实际资料报告缺失。
 
-[版本菜单](src/source/ManifestMenu.tsx)在展开时异步读取[选版表](src/source/version-table.ts)，用渠道和有序双 ID 区分随包、正式服和 PBE。刷新不会把选择移到同补丁的另一对。表单关闭或改用手动输入时取消读取。
+[版本菜单](src/source/ManifestMenu.tsx)按后端顺序列出候选。无候选时直接显示清单输入框，隐藏菜单和模式切换。文件只从对应的 GAME 或 LCU 行选择。仅本地开发预览在展开菜单时读取[静态表](src/source/version-table.ts)，按有序双 ID 合并，优先保留后端记录。收起菜单或离开表单时取消读取。
 
 [清单身份](src/shared/manifests.ts)按有序双 ID 或单 GAME 区分，版本只用于展示和校验。[检测](src/source/manifest-input.ts)核对回执，[会话](src/source/manifest-session.tsx)仅在成功打开后登记，历史记录和来源列表共用同一身份。更改分片地址或提供文件时必须重新检测。
 

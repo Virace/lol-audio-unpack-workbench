@@ -54,7 +54,7 @@ function snapshot(root) {
   }
   add('/index.html', index);
   add('/versions.json', manifest);
-  add(gameVersions.path, read(gameVersions.path.slice(1)));
+  if (gameVersions) add(gameVersions.path, read(gameVersions.path.slice(1)));
   for (const [path, data] of assets) add('/' + path, data);
   return { paths, version, index };
 }

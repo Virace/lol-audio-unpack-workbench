@@ -116,9 +116,9 @@ export function ManifestPicker({ manual, paired, supported, edit, ...menu }: Pro
     <div>
       <div className="label modes">
         <b>{manual ? t('游戏清单', 'Manifests') : t('游戏版本', 'Game version')}</b>
-        <div>
-          {manual ? (
-            rows.length > 0 && (
+        {rows.length > 0 && (
+          <div>
+            {manual ? (
               <button
                 className="text-button"
                 type="button"
@@ -134,9 +134,7 @@ export function ManifestPicker({ manual, paired, supported, edit, ...menu }: Pro
                 <Icon size={14} name="watch" />
                 {t('版本列表', 'Version list')}
               </button>
-            )
-          ) : (
-            <>
+            ) : (
               <button
                 className="text-button"
                 type="button"
@@ -146,15 +144,11 @@ export function ManifestPicker({ manual, paired, supported, edit, ...menu }: Pro
                 }}
               >
                 <Icon size={14} name="id" />
-                {t('输入 ID', 'Enter ID')}
+                {t('输入 ID 或选择文件', 'Enter IDs or choose files')}
               </button>
-              <button className="text-button" type="button" onClick={() => chooseFile('game')}>
-                <Icon size={14} name="file" />
-                {t('选择文件', 'Choose file')}
-              </button>
-            </>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
       <input
         hidden
@@ -172,9 +166,7 @@ export function ManifestPicker({ manual, paired, supported, edit, ...menu }: Pro
           {paired && field('lcu', manual.lcu)}
         </div>
       ) : (
-        <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, 'game')}>
-          <ManifestMenu {...menu} />
-        </div>
+        <ManifestMenu {...menu} />
       )}
       <Expand open={supported && (manual ? !hasLcu(manual) : !!selected && !selected.lcu)}>
         <MissingLcu paired={paired} />
