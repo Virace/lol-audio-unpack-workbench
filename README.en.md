@@ -16,7 +16,7 @@ The [online workbench](https://lauw.oogoo.top/) uses the [LAU Web](https://githu
 
 Find sounds and Batch share one champion and map list for the current game. Library lists saved entries. Switch to **Library** in the top bar to see a wave of sound around the record. Switch back to **Game** and the ring flips over. With reduced motion enabled, the top bar highlights the active source without playing the animation.
 
-After opening a game source, select a champion, map or item in the left pane. Without a specific target, the workbench waits for your selection before loading sounds. On narrow screens, tap **Choose a champion**. Returning from the library with a specific entry opens that entry.
+Opening Riot CDN selects Amumu and loads the base skin's sound list without starting playback. If Amumu is missing, the workbench selects the first champion in the regular roster. When you open a game folder, it waits for you to choose an entry before loading sounds. A specific entry from the library takes priority when you return. On narrow screens, tap the current name or **Choose a champion** to open the directory.
 
 When a champion or skin takes time to load, the center pane shows the target, current step and elapsed time. You can still choose another entry in the left pane. Badges before event names identify the audio types in the filtered results. In **Mixed** groups and Media view, look for the type next to each sound.
 

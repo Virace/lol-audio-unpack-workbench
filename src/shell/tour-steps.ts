@@ -31,8 +31,8 @@ export function tourSteps(request: TourRequest) {
     '#open-roster, #find .col-left',
     t('查找英雄、地图或装备', 'Find a champion, map or item'),
     t(
-      '打开对象目录，按名称或编号搜索。比如在英雄中输入「亚索」或 Yasuo，选中名字就能查看声音。',
-      'Open the directory and search by name or ID. Try Yasuo under Champions, then choose the name to see the sounds.',
+      '在目录中按名称或编号搜索。选中英雄、地图或装备，就能在中栏查看声音。手机上点当前名称打开目录。',
+      'Search the directory by name or ID. Choose a champion, map or item to see its sounds. On a phone, tap the current name to open the directory.',
     ),
   );
   add(

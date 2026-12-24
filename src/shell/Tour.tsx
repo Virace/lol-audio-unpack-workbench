@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../shared/Icon';
 import { t, useLanguage } from '../shared/i18n';
+import { locationHighlight } from '../shared/interaction';
 import type { Mode } from '../shared/navigation';
 import { has, lifetime } from '../shared/runtime';
 import { chapterTitle, tourSteps, type Chapter, type TourRequest } from './tour-steps';
@@ -20,9 +21,11 @@ const navigation: Record<Chapter, string[]> = {
   batch: ['#mobile-mode', '#batch-tab'],
 };
 
-function visibleTarget(selector: string) {
+function visibleTarget(selector: string, container?: Element) {
+  const bounds = container?.getBoundingClientRect();
   return Array.from(document.querySelectorAll(selector)).find((node) => {
     const { width, height, left, top, right, bottom } = node.getBoundingClientRect();
+    if (bounds && (top < bounds.top || bottom > bounds.bottom)) return false;
     return width && height && right > 0 && left < innerWidth && bottom > 0 && top < innerHeight;
   });
 }
@@ -88,16 +91,24 @@ function Walkthrough({ request, finish }: { request: TourRequest; finish: () => 
   useLayoutEffect(() => {
     // 章节可从任何页面重播。没有对应控件时指向入口，不切换真实来源或移动列表。
     const observer = new ResizeObserver(measure);
+    // 头像进度收起或最近名单出现时，选中行会移动，行高本身没有变。
+    const roster = chapter === 'find' && ordinal === 1 ? visibleTarget('#roster') : undefined;
+    if (roster) observer.observe(roster);
+    const highlight = locationHighlight();
+    let clearHighlight: (() => void) | undefined;
     let current: Element | undefined;
     function measure() {
+      const active = roster ? visibleTarget('#roster .roster-item.active', roster) : undefined;
       const target =
         visibleTarget(`#offline-page [data-chapter="${chapter}"] li:nth-child(${ordinal})`) ??
+        active ??
         visibleTarget(selector) ??
         (chapter === 'find' ? visibleTarget('#results') : undefined) ??
-        navigation[chapter].map(visibleTarget).find(Boolean) ??
+        navigation[chapter].map((id) => visibleTarget(id)).find(Boolean) ??
         document.querySelector('.topbar')!;
       if (current !== target) {
         if (current) observer.unobserve(current);
+        if (target === active) clearHighlight = highlight(target);
         observer.observe(target);
         current = target;
       }
@@ -107,6 +118,7 @@ function Walkthrough({ request, finish }: { request: TourRequest; finish: () => 
     observer.observe(panel.current!);
     window.addEventListener('resize', measure);
     return () => {
+      clearHighlight?.();
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };

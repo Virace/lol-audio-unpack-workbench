@@ -3,7 +3,7 @@ import { capabilities, has, invalidateListing, lifetime } from '../shared/runtim
 import { cancelRead } from '../shared/read-progress';
 import { t } from '../shared/i18n';
 import { renderRoster, type CatalogEntry } from './FindRoster';
-import type { Section } from './roster-model';
+import { defaultChampion, type Section } from './roster-model';
 import type { FreshCatalog } from './source-cache';
 import { activateSkinSession, loadSkinSharing } from '../skins/skin-session';
 import { rosterName } from '../shared/roster';
@@ -159,9 +159,12 @@ export function resumeGame(target: Entry | null, initial = false) {
   const previous = initial ? undefined : model;
   const id = target?.id?.toLowerCase().replace(/^map-/, 'map:');
   const match = id && entries.find((e) => e.id.toLowerCase() === id);
-  const entry = match || (id && target ? { ...target, unavailable: true } : previous?.entry);
+  const entry =
+    match ||
+    (id && target ? { ...target, unavailable: true } : previous?.entry) ||
+    (initial && catalog.source.manifest && defaultChampion(entries));
   if (!entry) {
-    // 只打开名单。没有明确目标时不签发媒体位置，也不为占位内容创建参数探测或试听会话。
+    // 目录来源或没有普通英雄的清单仍等用户选择，不自动读取地图或装备。
     leaveListing(initial ? 'source' : 'selection');
     model = undefined;
     activateSkinSession();

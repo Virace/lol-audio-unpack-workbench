@@ -60,6 +60,12 @@ export function groupedEntries(
   return { pool, groups };
 }
 
+// 名单不含语音条数。优先选原皮声音较少的阿木木，缺席时按左栏顺序选第一位普通英雄。
+export function defaultChampion(entries: CatalogEntry[]) {
+  const { pool } = groupedEntries(entries, 'champion', '', false, language());
+  return pool.find((entry) => entry.id.toLowerCase() === 'amumu') ?? pool[0];
+}
+
 /** 先按左栏初次展示的顺序准备普通英雄，再补充经典模式。 */
 export function prepareRoster(source: Source): CatalogEntry[] {
   const entries = rosterEntries(source);
