@@ -1,9 +1,16 @@
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { t, useLanguage } from '../shared/i18n';
+import { Icon } from '../shared/Icon';
 import { recordRenderer } from './record-renderer';
 
-type Appearance = { theme: 'hextech' | 'dark' | 'light'; source: 'game' | 'cdn'; done: boolean };
+type Appearance = {
+  theme: 'hextech' | 'dark' | 'light';
+  source: 'game' | 'cdn';
+  done: boolean;
+  openLibrary?: () => void;
+  disabled?: boolean;
+};
 
 // 前后两层共享轨迹和时钟，光点转到唱片背后时被唱片本身遮住。
 function Track({ front = false }: { front?: boolean }) {
@@ -35,6 +42,8 @@ function RecordLayer({
   theme,
   source,
   done,
+  openLibrary,
+  disabled,
   paused,
   toggle,
 }: Appearance & { paused: boolean; toggle: () => void }) {
@@ -125,7 +134,26 @@ function RecordLayer({
         <canvas className="glints" />
         <Track front />
       </div>
-      {present && <button className="pause-art" aria-label={action} title={action} onClick={toggle} />}
+      {present && openLibrary && (
+        <button
+          className="record-library"
+          id="open-library"
+          type="button"
+          aria-haspopup="dialog"
+          disabled={disabled}
+          onClick={openLibrary}
+        >
+          <span>
+            <Icon name="library" />
+            {t('打开已有媒体库', 'Open existing library')}
+          </span>
+        </button>
+      )}
+      {present && (
+        <button className="pause-art" type="button" aria-label={action} title={action} onClick={toggle}>
+          {openLibrary && <Icon name={paused ? 'play' : 'pause'} size={14} />}
+        </button>
+      )}
     </motion.div>
   );
 }

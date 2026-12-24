@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Source } from '../shared/game-source';
-import { has, lifetime } from '../shared/runtime';
+import { capabilities, has, lifetime } from '../shared/runtime';
 import { t, useLanguage } from '../shared/i18n';
 import { showDialog, toast } from '../shared/dialog';
 import { Icon } from '../shared/Icon';
@@ -8,6 +8,7 @@ import { phone, savedDirectory, droppedDirectory, type Remembered } from '../sou
 import { FolderAccess, saveWarning, type InitialDirectory } from '../source/FolderAccess';
 import { ManifestForm, ManifestSources } from '../source/ManifestSources';
 import SourcePage from '../source/SourcePage';
+import { forgetFolderStartup, startupSource } from '../source/recent-source';
 import '../source/source.css';
 
 type Props = { source: Source | null; attach: (source: Source) => void; initial?: InitialDirectory };
@@ -51,40 +52,56 @@ export function listenForDrops(current: () => Source | null, attach: Props['atta
 
 export function SourceAccess({ source, attach, managed = false, initial }: Props & { managed?: boolean }) {
   useLanguage();
-  const [view, setView] = useState<View>(initial ? 'folder' : phone && !managed ? 'cdn' : 'home');
+  const [intent] = useState(() => (!managed && !initial ? startupSource() : undefined));
+  const [resume, setResume] = useState(() =>
+    intent?.kind === 'cdn' && intent.mode !== 'manual' ? intent : undefined,
+  );
+  const [view, setView] = useState<View>(initial ? 'folder' : resume || (phone && !managed) ? 'cdn' : 'home');
   const [input, setInput] = useState(initial);
   const [over, drag] = useState(false);
   const [editingManifest, setEditingManifest] = useState(false);
   const acceptsDirectory = !phone && view !== 'cdn' && !editingManifest;
   const [saved, setSaved] = useState<Remembered>();
-  const restore = useRef(!managed && !phone);
+  const [restoreError, setRestoreError] = useState(false);
+  const [attempt, retry] = useState(0);
+  const restore = useRef(!managed && !phone && !initial && (!intent || intent.kind === 'folder'));
   useEffect(() => {
     if (phone) return;
     let live = true;
     void savedDirectory()
       .then((value) => {
-        if (!live || !value || lifetime.aborted) return;
+        if (!live || lifetime.aborted) return;
         setSaved(value);
-        if (restore.current) {
+        if (!restore.current) return;
+        if (intent?.kind === 'folder' && value?.revision !== intent.revision) {
+          setRestoreError(true);
+          setView('folder');
+        } else if (value) {
+          setRestoreError(false);
           setInput({ saved: value });
           setView('folder');
         }
       })
       .catch(() => {
-        /* 禁用站点存储不影响手动选择。 */
+        if (live && !lifetime.aborted && restore.current && intent?.kind === 'folder') {
+          setRestoreError(true);
+          setView('folder');
+        }
       });
     return () => {
       live = false;
     };
-  }, []);
+  }, [attempt, intent]);
   function change(to: View) {
+    setRestoreError(false);
     restore.current = false;
+    setResume(undefined);
     setInput(undefined);
     setView(to);
     drag(false);
   }
   function drop(e: DragEvent) {
-    if (!acceptsDirectory) return;
+    if (!acceptsDirectory || e.currentTarget.querySelector('.source-preparation[data-committing]')) return;
     e.preventDefault();
     e.stopPropagation();
     change('folder');
@@ -98,6 +115,7 @@ export function SourceAccess({ source, attach, managed = false, initial }: Props
         try {
           if (input?.saved) change('home');
           await savedDirectory(null);
+          forgetFolderStartup(saved.revision);
           setSaved(undefined);
         } catch {
           toast(saveWarning());
@@ -111,17 +129,51 @@ export function SourceAccess({ source, attach, managed = false, initial }: Props
   const form =
     view === 'folder' ? (
       <>
-        <FolderAccess initial={input} managed={managed} attach={attach} />
+        {restoreError ? (
+          <div className="editor">
+            <p role="alert">{t('未能读取上次保存的目录。', 'Could not read the saved folder.')}</p>
+            <button type="button" className="btn btn-primary" onClick={() => retry(attempt + 1)}>
+              {t('重新读取', 'Try again')}
+            </button>
+            <button type="button" className="text-button" onClick={() => change('folder')}>
+              {t('重新选择目录', 'Choose the folder again')}
+            </button>
+          </div>
+        ) : (
+          <FolderAccess initial={input} managed={managed} attach={attach} />
+        )}
         {forget}
       </>
     ) : view === 'cdn' ? (
-      <ManifestForm source={source} attach={attach} />
+      resume && (!capabilities.riotCdn || (resume.key.includes(':') && !capabilities.riotCdn.pairs)) ? (
+        <div className="editor">
+          <p role="alert">
+            {t('当前服务无法恢复上次的清单组合。', 'The last manifest selection is unsupported by this backend.')}
+          </p>
+          <button type="button" className="text-button" onClick={() => change(phone ? 'cdn' : 'home')}>
+            {t('选择其他来源', 'Choose a different source')}
+          </button>
+        </div>
+      ) : (
+        <ManifestForm
+          key={resume?.key ?? 'new'}
+          source={source}
+          attach={attach}
+          resume={resume}
+          initialKey={resume?.key}
+          cancelRestore={() => change(phone ? 'cdn' : 'home')}
+        />
+      )
     ) : null;
   return (
     <div
       className="source-view"
       onDragOver={(e) => {
-        if (acceptsDirectory && e.dataTransfer.types.includes('Files')) {
+        if (
+          acceptsDirectory &&
+          e.dataTransfer.types.includes('Files') &&
+          !e.currentTarget.querySelector('.source-preparation[data-committing]')
+        ) {
           e.preventDefault();
           drag(true);
         }

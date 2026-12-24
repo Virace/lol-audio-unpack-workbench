@@ -1,0 +1,165 @@
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { t, useLanguage } from '../shared/i18n';
+import { localeName } from '../shared/game-locales';
+import { displayVersion } from '../shared/manifests';
+import { OrbitProgress } from '../shared/OrbitProgress';
+import { CacheNotice, ReadFeedback } from '../shared/ReadFeedback';
+import { cancelRead } from '../shared/read-progress';
+import { portraitBatch, type PortraitBatch } from '../shared/portrait-batch';
+import { has, lifetime } from '../shared/runtime';
+import type { Source } from '../shared/game-source';
+import { openSource, type Preparation, type OpenRequest } from './open-source';
+import './preparation.css';
+
+const stageLabel = {
+  open: () => t('正在打开来源', 'Opening source'),
+  roster: () => t('正在准备名单和搜索资料', 'Preparing roster and search'),
+  portraits: () => t('正在准备英雄头像', 'Preparing champion portraits'),
+  commit: () => t('正在进入工作台', 'Opening workbench'),
+};
+
+function BatchMeter({ batch, enter }: { batch: PortraitBatch; enter?: () => void }) {
+  useLanguage();
+  const state = useSyncExternalStore(batch.subscribe, batch.state);
+  const { total, failed, missing, completed, running, front, paused } = state;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!enter || slow) return;
+    const timer = window.setTimeout(() => setSlow(true), 2500);
+    return () => clearTimeout(timer);
+  }, [enter, slow]);
+  if (completed === total && !enter) return null;
+  const progress = t(`头像 ${completed} / ${total}`, `Portraits ${completed} / ${total}`);
+  const error = failed ? t(`${failed} 张加载失败`, `${failed} failed`) : '';
+  const note = missing ? t(`${missing} 张暂无图片`, `${missing} unavailable`) : '';
+  const pending = paused || (!running && completed < total);
+  const caption = [progress, error, note].filter(Boolean).join(' · ');
+  return (
+    <div className={enter ? 'portrait-progress' : 'portrait-status'}>
+      <div className="line wrap">
+        <span role="status" title={caption}>
+          {[progress, error, enter && note].filter(Boolean).join(' · ')}
+        </span>
+        {!enter && running && !paused && (
+          <button type="button" className="btn btn-xs btn-ghost" onClick={batch.pause}>
+            {t('暂停', 'Pause')}
+          </button>
+        )}
+        {pending && !running && (
+          <button type="button" className="btn btn-xs btn-sec" onClick={batch.retry}>
+            {paused
+              ? failed
+                ? t('重试并继续', 'Retry and resume')
+                : t('继续加载', 'Resume')
+              : t('重试失败项', 'Retry failed')}
+          </button>
+        )}
+      </div>
+      <progress aria-label={progress} value={completed} max={total} />
+      {!enter && running && <ReadFeedback signal={batch.group.signal} compact />}
+      {enter && (front || pending || slow) && completed < total && (
+        <button type="button" className="btn btn-primary" onClick={enter}>
+          {pending
+            ? t('先进入工作台', 'Open workbench now')
+            : t('先进入，后台继续', 'Enter and load the rest in the background')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function PortraitStatus({ source }: { source: Source }) {
+  const batch = portraitBatch(source);
+  return batch ? <BatchMeter batch={batch} /> : null;
+}
+
+type View = Preparation & { request: OpenRequest; start: number; cancel: () => void };
+function Preparing({ state }: { state: View }) {
+  useLanguage();
+  const main = useRef<HTMLDivElement>(null);
+  const { stage, request, start, canCancel, source, batch, enter } = state;
+  const { input, signal, manifest } = request;
+  const locale = source?.locale || input.locale;
+  const name = manifest ? 'Riot CDN · ' + displayVersion(manifest) : source?.label || t('游戏目录', 'Game folder');
+  const unavailable = !has('portraits') || (manifest && !manifest.lcu && !source?.metadata_locale);
+  useLayoutEffect(() => {
+    main.current?.focus({ preventScroll: true });
+    main.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
+  useLayoutEffect(() => {
+    if (canCancel) return;
+    const dialog = main.current?.closest('dialog');
+    if (!dialog) return;
+    const close = dialog.querySelector<HTMLButtonElement>('#close');
+    const prevent = (event: Event) => event.preventDefault();
+    if (close) close.disabled = true;
+    dialog.addEventListener('cancel', prevent, true);
+    return () => {
+      if (close) close.disabled = false;
+      dialog.removeEventListener('cancel', prevent, true);
+    };
+  }, [canCancel]);
+  return (
+    <div
+      ref={main}
+      className="source-preparation"
+      data-committing={!canCancel || undefined}
+      tabIndex={-1}
+      aria-label={stageLabel[stage]()}
+    >
+      <OrbitProgress
+        start={start}
+        title={stageLabel[stage]()}
+        detail={
+          <span>
+            {name}
+            {locale && ' · ' + localeName(locale)}
+          </span>
+        }
+        hint={
+          unavailable
+            ? t('当前来源没有头像资料，将使用默认图标。', 'Portraits are unavailable. Default icons will be used.')
+            : undefined
+        }
+      />
+      <div className="source-read-status">
+        <ReadFeedback signal={stage === 'portraits' && batch ? batch.group.signal : signal} />
+        <CacheNotice />
+      </div>
+      {batch && <BatchMeter batch={batch} enter={enter} />}
+      {canCancel && (
+        <button type="button" className="link" onClick={state.cancel}>
+          {t('取消，选择其他来源', 'Cancel and choose another source')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// 表单、配音切换和恢复只管理输入。第一次挂载和换源都通过同一准备操作交接。
+export function usePreparation() {
+  const [state, show] = useState<View>();
+  const active = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => active.current?.abort(), []);
+  async function prepare(options: OpenRequest) {
+    active.current?.abort();
+    const controller = (active.current = new AbortController());
+    const signal = AbortSignal.any([controller.signal, options.signal, lifetime]);
+    const request = { ...options, signal };
+    const start = performance.now();
+    const cancel = () => cancelRead(controller, 'user');
+    try {
+      return await openSource(request, (next) => {
+        if (!signal.aborted) show({ ...next, start, request, cancel });
+      });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    } finally {
+      if (active.current === controller) {
+        active.current = null;
+        show(undefined);
+      }
+    }
+  }
+  return { prepare, view: state && <Preparing state={state} /> };
+}

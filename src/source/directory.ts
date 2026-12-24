@@ -1,5 +1,6 @@
 import { directoryHandles } from '../shared/runtime';
 import type { Source } from '../shared/game-source';
+import { saveFolderStartup } from './recent-source';
 
 // 浏览器会在小窗口和分屏中改变可用宽度。缩放时不能丢失已选的目录。
 export const phone =
@@ -34,6 +35,7 @@ export function rememberDirectory(source: Source, handle: Directory, saved?: Rem
   const restored = saved?.handle === handle;
   const revision = (restored && saved.revision) || crypto.randomUUID();
   revisions.set(source, revision);
+  saveFolderStartup(revision);
   if (!restored) return savedDirectory({ handle, locale: source.locale, revision });
   if (saved.revision && saved.locale === source.locale) return Promise.resolve();
   return savedDirectory({ previous: saved.revision, revision, locale: source.locale });

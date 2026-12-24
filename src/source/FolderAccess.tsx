@@ -17,7 +17,8 @@ import {
   type Remembered,
 } from './directory';
 import { AudioLocales } from './AudioLocales';
-import { openSource } from './open-source';
+import { usePreparation } from './Preparation';
+import { saveFolderStartup } from './recent-source';
 import { FolderArt } from './FolderArt';
 
 type Status = { error?: string; pending?: Pending; choice?: SourceChoice; busy?: boolean; ask?: boolean };
@@ -31,6 +32,7 @@ export function FolderAccess({ initial, managed, attach }: Props) {
   const [remember, setRemember] = useState(true);
   const [folder, setFolder] = useState<Directory>();
   const [state, show] = useState<Status>({});
+  const { prepare, view } = usePreparation();
   const active = useRef<AbortController | null>(null);
   const canSave = canRemember();
   const canPick = !directoryHandles || typeof Reflect.get(window, 'showDirectoryPicker') === 'function';
@@ -55,13 +57,18 @@ export function FolderAccess({ initial, managed, attach }: Props) {
     if (ctx.signal.aborted) return;
     show({ busy: true });
     try {
-      const source = await openSource({ source_ref: choice.source_ref, locale: choice.locale }, ctx);
-      if (ctx.signal.aborted) return;
+      const source = await prepare({
+        input: { source_ref: choice.source_ref, locale: choice.locale },
+        attach,
+        active: managed,
+        signal: ctx.signal as AbortSignal,
+      });
+      if (!source) return show({ choice: choice.locales?.length ? choice : undefined });
+      if (!dir || !canSave || !remember) saveFolderStartup();
       if (dir && canSave)
         void (remember ? rememberDirectory(source, dir, initial?.saved) : savedDirectory(null)).catch(() =>
           toast(saveWarning()),
         );
-      attach(source);
     } catch (error) {
       failed(ctx, error);
     }
@@ -80,6 +87,14 @@ export function FolderAccess({ initial, managed, attach }: Props) {
         if (!result.source_ref || (result.locale && result.locales && !result.locales.includes(result.locale)))
           return show({ error: unavailable() });
         const locale = preferred && result.locales?.includes(preferred) ? preferred : undefined;
+        if (preferred && !locale && preferred !== result.locale)
+          return show({
+            choice: result.locales?.length ? result : undefined,
+            error: t(
+              `上次的配音 ${preferred} 已不可用，请重新选择。`,
+              `Audio ${preferred} is no longer available. Choose again.`,
+            ),
+          });
         if (!locale && result.locales && result.locales.length > 1) return show({ choice: result });
         return open({ ...result, locale: locale ?? result.locale ?? result.locales?.[0] }, dir, ctx);
       }
@@ -114,8 +129,7 @@ export function FolderAccess({ initial, managed, attach }: Props) {
 
       if (permission === 'prompt') return show({ ask: true });
       if (permission !== 'granted') {
-        setFolder(undefined);
-        return show({ error: permissionMessage({ status: 'denied' }) });
+        return show({ ask: true, error: permissionMessage({ status: 'denied' }) });
       }
       await choose({ kind: 'drop', handle: Promise.resolve(dir) }, dir, restore.locale, ctx);
     } catch (error) {
@@ -149,6 +163,7 @@ export function FolderAccess({ initial, managed, attach }: Props) {
     show({});
     setFolder(undefined);
   };
+  if (view) return view;
   return (
     <div className="editor">
       <button
@@ -223,7 +238,13 @@ export function FolderAccess({ initial, managed, attach }: Props) {
             className="cta"
             id="continue-read"
             onClick={() =>
-              pending ? void choose(pending, folder) : void stage(Promise.resolve(folder!), initial?.saved, true)
+              pending
+                ? void choose(
+                    pending,
+                    folder,
+                    folder === initial?.saved?.handle ? initial?.saved?.locale : undefined,
+                  )
+                : void stage(Promise.resolve(folder!), initial?.saved, true)
             }
           >
             {t('允许读取目录', 'Allow read access')}
@@ -243,7 +264,13 @@ export function FolderAccess({ initial, managed, attach }: Props) {
           busy={busy}
           icon="forward"
           onClick={() =>
-            folder ? void choose({ kind: 'drop', handle: Promise.resolve(folder) }, folder) : pick()
+            folder
+              ? void choose(
+                  { kind: 'drop', handle: Promise.resolve(folder) },
+                  folder,
+                  folder === initial?.saved?.handle ? initial?.saved?.locale : undefined,
+                )
+              : pick()
           }
         >
           {busy

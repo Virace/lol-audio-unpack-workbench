@@ -2,7 +2,7 @@ import { Icon } from './Icon';
 import { label } from './labels';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useOnline } from './http';
-import { portraitUrl, portraitGeneration, portraitReady, remotePortraits } from './portraits';
+import { portraitImage, portraitGeneration, portraitReady, remotePortraits, preparedPortraits } from './portraits';
 
 type Entry = {
   id?: string | number;
@@ -32,7 +32,8 @@ function ImageSlot({
   size?: number;
 }) {
   const node = useRef<HTMLSpanElement>(null);
-  const [url, setUrl] = useState('');
+  const batch = preparedPortraits(name);
+  const [url, setUrl] = useState(() => batch?.initial(name) ?? '');
   const connected = useOnline();
   useEffect(() => {
     if (!connected) return;
@@ -41,16 +42,12 @@ function ImageSlot({
     let pending: AbortController | undefined;
     let timer: number | undefined;
     const load = async (signal: AbortSignal) => {
-      const src = await portraitUrl(name, signal);
-      if (signal.aborted || !src) return;
-      const image = new Image();
-      image.src = src;
       try {
-        await image.decode();
+        const image = await portraitImage(name, signal);
+        if (!signal.aborted && image) setUrl(image.src);
       } catch {
         return;
       }
-      if (!signal.aborted) setUrl(src);
     };
     function release() {
       clearTimeout(timer);
@@ -68,7 +65,10 @@ function ImageSlot({
       if (pending) return;
       pending = new AbortController();
       const { signal } = pending;
-      if (roster && !portraitReady(name)) timer = window.setTimeout(() => void load(signal), 140);
+      if (batch) {
+        batch.watch(name, () => void load(signal), signal);
+        void load(signal);
+      } else if (roster && !portraitReady(name)) timer = window.setTimeout(() => void load(signal), 140);
       else {
         if (!roster) observer.unobserve(target);
         void load(signal);
@@ -80,7 +80,7 @@ function ImageSlot({
       observer.unobserve(target);
       visible.delete(target);
     };
-  }, [name, connected]);
+  }, [name, connected, batch]);
   return (
     <span
       className={className}

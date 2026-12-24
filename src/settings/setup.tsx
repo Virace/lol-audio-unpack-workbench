@@ -5,6 +5,7 @@ import { errorText, errorWithId } from '../shared/http';
 import { t, useLanguage } from '../shared/i18n';
 import { sourceLabel } from '../shared/track-labels';
 import { AudioLocales } from '../source/AudioLocales';
+import { ActionButton } from '../shared/ActionButton';
 import { Icon } from '../shared/Icon';
 import { cleanPath, directories } from '../shared/paths';
 import { clearProblem, closeDialog, DialogFooter, PathField, problem, showDialog } from '../shared/dialog';
@@ -12,7 +13,8 @@ import { useTaskBlocked } from '../tasks/ExportButton';
 import { settings, versionLabel } from './preferences';
 import type { Boot, RememberedClient as Client } from '../../contract/v1';
 import type { Source } from '../shared/game-source';
-import { ManifestSources } from '../source/ManifestSources';
+import { ManifestForm, ManifestSources } from '../source/ManifestSources';
+import type { SourceProps } from '../source/manifest-session';
 export { migrationView } from './Migration';
 
 export type { Boot };
@@ -295,39 +297,29 @@ function ClientPicker({
         <button id="cancel-client" className="btn btn-sec" onClick={closeDialog}>
           {t('取消', 'Cancel')}
         </button>
-        <button
+        <ActionButton
           id="load"
           className="btn btn-primary"
           onClick={submit}
+          busy={loading}
           disabled={disabled}
           title={blocked ? t('请等待当前任务结束', 'Wait for the current task to finish') : ''}
         >
-          {boot.onboarding
-            ? output.moving
-              ? t('保存并迁移', 'Save and move')
-              : t('进入工作台', 'Open workbench')
-            : t('应用切换', 'Switch client')}
-        </button>
+          {loading
+            ? t('正在连接…', 'Connecting…')
+            : boot.onboarding
+              ? output.moving
+                ? t('保存并迁移', 'Save and move')
+                : t('进入工作台', 'Open workbench')
+              : t('应用切换', 'Switch client')}
+        </ActionButton>
       </DialogFooter>
     </>
   );
 }
 
-function ClientSources({
-  boot,
-  apply,
-  source,
-  attach,
-}: {
-  boot: Boot;
-  apply: Apply;
-  source: Source | null;
-  attach: (source: Source) => void;
-}) {
-  useLanguage();
-  const [editing, setEditing] = useState(false);
-  const [clients, setClients] = useState(false);
-  const [loading, setLoading] = useState(false);
+// 首屏与切换来源共用存储预览和确认，选择 CDN 时无需扫描本机客户端。
+function useSourceStorage(boot: Boot, source: Source | null) {
   const [root, setRoot] = useState(boot.custom);
   const output = useOutput(boot, root);
   const storage = { boot, value: root, onChange: setRoot, output };
@@ -340,9 +332,46 @@ function ClientSources({
     if (result.moving) throw new Error(changed);
     Object.assign(settings, result.paths);
   }
+  const manifestStorage: SourceProps['storage'] =
+    boot.onboarding && (!source || !!boot.outputError || boot.paths.root !== settings.root)
+      ? {
+          invalid: output.invalid || output.moving,
+          field: (busy) => (
+            <OutputField {...storage} output={output.moving ? { ...output, note: changed } : output} busy={busy} />
+          ),
+          save: saveStorage,
+        }
+      : undefined;
+  return { storage, manifestStorage };
+}
+
+export function NativeManifest({ boot, attach }: { boot: Boot; attach: SourceProps['attach'] }) {
+  useLanguage();
+  const { manifestStorage } = useSourceStorage(boot, null);
+  return <ManifestForm source={null} attach={attach} storage={manifestStorage} />;
+}
+
+function ClientSources({
+  boot,
+  apply,
+  source,
+  attach,
+  folderOnly,
+}: {
+  boot: Boot;
+  apply: Apply;
+  source: Source | null;
+  attach: SourceProps['attach'];
+  folderOnly: boolean;
+}) {
+  useLanguage();
+  const [editing, setEditing] = useState(false);
+  const [clients, setClients] = useState(folderOnly);
+  const [loading, setLoading] = useState(false);
+  const { storage, manifestStorage } = useSourceStorage(boot, source);
   return (
     <>
-      {clients && (
+      {clients && !folderOnly && (
         <div className="source-view">
           <button
             type="button"
@@ -367,21 +396,7 @@ function ClientSources({
             source={source}
             attach={attach}
             back={source?.manifest ? () => setClients(true) : undefined}
-            storage={
-              boot.onboarding && (!source || !!boot.outputError || boot.paths.root !== settings.root)
-                ? {
-                    invalid: output.invalid || output.moving,
-                    field: (busy) => (
-                      <OutputField
-                        {...storage}
-                        output={output.moving ? { ...output, note: changed } : output}
-                        busy={busy}
-                      />
-                    ),
-                    save: saveStorage,
-                  }
-                : undefined
-            }
+            storage={manifestStorage}
             editing={(value) => {
               clearProblem();
               setEditing(value);
@@ -393,26 +408,31 @@ function ClientSources({
   );
 }
 
-export function chooseClient(boot: Boot, apply: Apply, source: Source | null, attach: (source: Source) => void) {
+export function setupVersionWarning() {
+  return t(
+    '当前页面和服务版本不一致。请重启 lau-web 后刷新页面。',
+    'The page and service versions differ. Restart lau-web and refresh the page.',
+  );
+}
+
+export function chooseClient(
+  boot: Boot,
+  apply: Apply,
+  source: Source | null,
+  attach: SourceProps['attach'],
+  target?: 'folder',
+) {
   if (typeof boot.onboarding !== 'boolean') {
-    showDialog(
-      () => t('请重启本机服务', 'Restart the local service'),
-      <p>
-        {t(
-          '当前页面和服务版本不一致。请重启 lau-web 后刷新页面。',
-          'The page and service versions differ. Restart lau-web and refresh the page.',
-        )}
-      </p>,
-    );
+    showDialog(() => t('请重启本机服务', 'Restart the local service'), <p>{setupVersionWarning()}</p>);
     return;
   }
   showDialog(
     () =>
-      boot.onboarding && !source
-        ? capabilities.riotCdn
+      target === 'folder' || (boot.onboarding && !source && !capabilities.riotCdn)
+        ? t('连接游戏目录', 'Connect a game client')
+        : boot.onboarding && !source
           ? t('选择游戏来源', 'Choose game source')
-          : t('连接游戏目录', 'Connect a game client')
-        : t('切换游戏来源', 'Switch game source'),
-    <ClientSources boot={boot} apply={apply} source={source} attach={attach} />,
+          : t('切换游戏来源', 'Switch game source'),
+    <ClientSources boot={boot} apply={apply} source={source} attach={attach} folderOnly={target === 'folder'} />,
   );
 }

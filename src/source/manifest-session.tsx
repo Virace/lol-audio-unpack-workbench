@@ -2,18 +2,25 @@ import { openedManifests as opened, type CheckedManifest, type Source } from '..
 import { gameVersion, manifestKey, type ManifestIdentity, type ManifestRow } from '../shared/manifests';
 import { RequestFailure } from '../shared/http';
 import type { ReactNode } from 'react';
+import type { RecentManifest } from './recent-source';
 
 export { opened };
 export type SourceProps = {
   source: Source | null;
-  attach: (source: Source) => void;
+  attach: (source: Source) => void | Promise<void>;
   storage?: {
     field: (busy: boolean) => ReactNode;
     invalid: boolean;
     save: (signal: AbortSignal) => Promise<void>;
   };
 };
-export type EntryProps = SourceProps & { managed?: boolean; existing?: CheckedManifest; initialKey?: string };
+export type EntryProps = SourceProps & {
+  managed?: boolean;
+  existing?: CheckedManifest;
+  initialKey?: string;
+  resume?: RecentManifest;
+  cancelRestore?: () => void;
+};
 
 export function expired(reason: unknown) {
   const issue = reason instanceof RequestFailure ? reason.record : reason;
@@ -22,7 +29,6 @@ export function expired(reason: unknown) {
 
 export function withManifest(source: Source, entry: CheckedManifest): Source {
   const manifest = { ...entry, locale: source.locale, locales: source.locales };
-  opened.set(manifestKey(manifest), manifest);
   const version = gameVersion(entry.version);
   const label = version ? source.label.replace(entry.version, version) : source.label;
   return { ...source, label, manifest };

@@ -63,7 +63,7 @@ const ctx = Object.assign(host, tasks.commands);
 function render() {
   renderShell({
     mode,
-    onboarding: !!boot?.onboarding,
+    boot,
     attach,
     source: ctx.source,
     connecting,
@@ -156,7 +156,7 @@ function enterLibrary(manual = false) {
 
 function attach(source: Source, manual = true) {
   closeDialog();
-  stop();
+  stop(false, 'source');
   invalidateListing();
   ctx.source = source;
   setNameSource(source);
@@ -208,7 +208,7 @@ async function applySetup(path: string, locale: string, root?: string) {
 }
 
 let pendingSource = 0;
-async function choose(): Promise<void> {
+async function choose(target?: 'folder'): Promise<void> {
   if (!has('setup')) return chooseWebSource(ctx.source, attach);
   const token = ++pendingSource;
   try {
@@ -217,7 +217,7 @@ async function choose(): Promise<void> {
     if (info.moving) return migrationView(() => preferences('delivery'));
     boot = info;
     if (!boot.onboarding && boot.outputError) return preferences('delivery');
-    chooseClient(boot, applySetup, ctx.source, attach);
+    chooseClient(boot, applySetup, ctx.source, attach, target);
   } catch (error) {
     if (token === pendingSource) problem(error);
   }
@@ -303,9 +303,9 @@ async function init(): Promise<void> {
       if (has('favorites')) setFavorites(profile.favorites);
     } else restoreBrowser();
     applyPreferences();
-    render();
     window.dispatchEvent(new Event('profile-loaded'));
     if (!info) {
+      render();
       if (has('tasks')) void tasks.poll();
       $('welcome').hidden = false;
       return;
@@ -313,6 +313,7 @@ async function init(): Promise<void> {
     boot = info;
     Object.assign(directories, boot.directories);
     Object.assign(settings, boot.paths);
+    render();
     if (has('tasks')) tasks.showTask(boot.task, false);
     const opened = history.state?.openLibrary;
     if (opened) history.replaceState(null, '');
@@ -345,7 +346,10 @@ async function init(): Promise<void> {
     mountFind(ctx);
     if (
       has('library') &&
-      (opened || preferred === 'library' || boot.stored || (has('favorites') && profile?.favorites.length))
+      (opened ||
+        (!boot.onboarding && preferred === 'library') ||
+        boot.stored ||
+        (has('favorites') && profile?.favorites.length))
     )
       return enterLibrary();
     $('welcome').hidden = false;
@@ -370,6 +374,6 @@ export function dispose() {
   closeMobilePlayer();
   clearSourceTransition();
   ++pendingSource;
-  stop();
+  stop(false, 'closed');
   closeDialog();
 }

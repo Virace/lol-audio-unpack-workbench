@@ -36,7 +36,7 @@ export function ManifestSources({
 }: SourceProps & { back?: () => void; editing?: (value: boolean) => void }) {
   useLanguage();
   const [selection, setSelection] = useState<string>();
-  const { ids, forget } = useManifestHistory();
+  const { ids, forget, remember } = useManifestHistory();
   const current = source?.manifest && manifestKey(source.manifest);
   function select(target?: string) {
     editing?.(!!target);
@@ -69,6 +69,7 @@ export function ManifestSources({
           source={source}
           attach={attach}
           storage={storage}
+          remember={remember}
           forget={current && ids.includes(current) ? forget : undefined}
           check={select}
         />

@@ -5,6 +5,8 @@ import { toast } from '../shared/dialog';
 import { t } from '../shared/i18n';
 import { displayVersion, identity, manifestKey, manifestLabel, manifestRows, validId } from '../shared/manifests';
 import { opened, ManifestIds } from './manifest-session';
+import { forgetManifestStartup, saveManifestStartup } from './recent-source';
+import type { CheckedManifest } from '../shared/game-source';
 
 const key = 'lau.manifests.v1';
 const pairedKey = 'lau.manifests.v2';
@@ -48,6 +50,7 @@ function historyIds(): string[] {
 
 // 只保存确认打开的 ID。版本和来源引用在当前会话中由提供方给出。
 function update(id: string, forget: boolean) {
+  if (forget) forgetManifestStartup(id);
   const ids = historyIds().filter((item) => item !== id);
   if (!forget) ids.unshift(id);
   session = ids;
@@ -71,13 +74,20 @@ function update(id: string, forget: boolean) {
   return ids;
 }
 
-export function rememberManifest(id: string) {
+export function rememberManifest(manifest: CheckedManifest, auto: boolean) {
+  const id = manifestKey(manifest);
+  opened.set(id, manifest);
   update(id, false);
+  saveManifestStartup(manifest, auto);
 }
 
 export function useManifestHistory() {
   const [ids, setIds] = useState(historyIds);
-  return { ids, forget: (id: string) => setIds(update(id, true)) };
+  return {
+    ids,
+    forget: (id: string) => setIds(update(id, true)),
+    remember: (id: string) => setIds(update(id, false)),
+  };
 }
 
 function ForgetManifest({ id, forget }: { id: string; forget: (id: string) => void }) {
@@ -93,7 +103,7 @@ export function ManifestHistory({
   ids,
   forget,
   choose,
-}: ReturnType<typeof useManifestHistory> & { choose: (id: string) => void }) {
+}: Pick<ReturnType<typeof useManifestHistory>, 'ids' | 'forget'> & { choose: (id: string) => void }) {
   if (!ids.length || !capabilities.riotCdn) return null;
   const candidates = new Map(manifestRows(capabilities.riotCdn).map((row) => [manifestKey(row), row]));
   return (

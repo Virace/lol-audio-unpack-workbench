@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { displayVersion, gameVersion, manifestKey, manifestRows } from '../shared/manifests';
 import { draftFromKey, inspectDraft, type ManifestDraft } from './manifest-input';
-import { capabilities, context } from '../shared/runtime';
-import { expired, opened, sameVersion, ManifestIds, withManifest, type EntryProps } from './manifest-session';
+import { capabilities, context, has } from '../shared/runtime';
+import { expired, opened, sameVersion, ManifestIds, type EntryProps } from './manifest-session';
+import { cancelRead, readCall } from '../shared/read-progress';
+import { CacheNotice, ReadFeedback } from '../shared/ReadFeedback';
 import { expireManifest } from '../shared/game-source';
 import { dialogSignal } from '../shared/dialog';
 import { Icon } from '../shared/Icon';
@@ -16,7 +18,8 @@ import { ManifestPicker, MissingLcu } from './ManifestPicker';
 import { versionKey, type VersionRow } from './version-table';
 import { AudioLocales } from './AudioLocales';
 import { ManifestHistory, rememberManifest, useManifestHistory } from './ManifestHistory';
-import { openSource } from './open-source';
+import { usePreparation } from './Preparation';
+import { startupSource } from './recent-source';
 
 // 未声明 CDN 时仅供预览，不用随包样本补配后端的单 GAME 记录。
 const bundled = [
@@ -26,7 +29,16 @@ const bundled = [
     lcu: { version: '16.24.848.5056', manifest_id: '02E01938AE89B069' },
   },
 ];
-export default function ManifestForm({ attach, managed, source, existing, initialKey, storage }: EntryProps) {
+export default function ManifestForm({
+  attach,
+  managed,
+  source,
+  existing,
+  initialKey,
+  storage,
+  resume,
+  cancelRestore,
+}: EntryProps) {
   useLanguage();
   const supported = capabilities.riotCdn;
   const blocked = useTaskBlocked();
@@ -38,23 +50,38 @@ export default function ManifestForm({ attach, managed, source, existing, initia
   const [selected, setSelected] = useState<VersionRow | undefined>(() => rows[0]);
   const [bundle, setBundle] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState<AbortSignal>();
+  const busy = !!checking;
+  const [preferred, setPreferred] = useState(() => resume?.locale);
+  const [confirm, setConfirm] = useState(resume?.mode === 'confirm');
+  const [automatic, toggle] = useState(() => {
+    const saved = startupSource();
+    return saved?.kind !== 'cdn' || saved.mode !== 'manual';
+  });
+  const { prepare, view } = usePreparation();
   const [result, setResult] = useState(existing);
   const [locale, pick] = useState(existing?.locale ?? '');
   const actions = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
-  useLayoutEffect(() => () => active.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (!managed && resume?.mode === 'auto') void submit(true);
+    return () => {
+      if (active.current) cancelRead(active.current, 'closed');
+    };
+  }, []);
   const checkLabel = t('检测可用性', 'Check availability');
   const same = result && opened.get(manifestKey(result))?.source_ref === result.source_ref;
   const other = result && !same && sameVersion(result);
   const current = result && source?.manifest?.source_ref === result.source_ref && source.locale === locale;
   const disabled =
-    !!current || busy || blocked || !supported || (result ? storage?.invalid : !manual && !selected);
+    !!current || busy || blocked || !supported || (result ? !locale || storage?.invalid : !manual && !selected);
   function reset() {
-    active.current?.abort();
+    if (active.current) cancelRead(active.current, 'selection');
+    setPreferred(undefined);
+    setConfirm(false);
     setResult(undefined);
     setError('');
-    setBusy(false);
+    setChecking(undefined);
     pick('');
   }
   function edit(draft: ManifestDraft, error = '') {
@@ -69,7 +96,7 @@ export default function ManifestForm({ attach, managed, source, existing, initia
   async function inspect(ctx: ReturnType<typeof context>) {
     const input = manual ?? (selected && draftFromKey(manifestKey(selected)));
     if (!input) return;
-    const entry = await inspectDraft(input, bundle, ctx);
+    const entry = await readCall(ctx, () => inspectDraft(input, bundle, ctx));
     if (ctx.signal.aborted) return;
     if (!manual && selected?.lcu && gameVersion(selected.version) !== gameVersion(entry.version))
       throw new Error(
@@ -80,42 +107,78 @@ export default function ManifestForm({ attach, managed, source, existing, initia
       );
     const previous = opened.get(manifestKey(entry));
     setResult(entry);
-    const preferred = [previous?.locale, source?.locale, 'zh_CN', entry.locale];
-    pick(preferred.find((code) => code && entry.locales.includes(code)) ?? entry.locales[0]);
+    if (preferred && !entry.locales.includes(preferred)) {
+      pick('');
+      setError(
+        t(
+          `上次的配音 ${preferred} 已不可用，请重新选择。`,
+          `Audio ${preferred} is no longer available. Choose again.`,
+        ),
+      );
+      return;
+    }
+    const choices = [preferred, previous?.locale, source?.locale, 'zh_CN', entry.locale];
+    const code = choices.find((code) => code && entry.locales.includes(code)) ?? entry.locales[0];
+    pick(code);
+    return { entry, code };
   }
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(restoring = false) {
     if (disabled) return;
-    active.current?.abort();
+    if (active.current) cancelRead(active.current, 'selection');
     const controller = (active.current = new AbortController());
     const signal = managed ? AbortSignal.any([controller.signal, dialogSignal()]) : controller.signal;
-    const ctx = context(signal);
+    let manifest = result;
+    let code = locale;
     setError('');
-    setBusy(true);
+    setChecking(signal);
     try {
-      if (!result) return await inspect(ctx);
-      const next = await openSource({ kind: 'cdn', source_ref: result.source_ref, locale }, ctx);
-      if (ctx.signal.aborted) return;
-      // 首次使用本机清单时，只有来源和存储位置均已确认，才挂载并记入本次会话。
-      if (storage) await storage.save(signal);
-      if (ctx.signal.aborted) return;
-      rememberManifest(manifestKey(result));
-      attach(withManifest(next, result));
+      if (!manifest) {
+        const checked = await inspect(context(signal, 'inspectManifest'));
+        if (!restoring || !checked || signal.aborted) return;
+        manifest = checked.entry;
+        code = checked.code;
+      }
+      const next = await prepare({
+        input: { kind: 'cdn', source_ref: manifest.source_ref, locale: code },
+        manifest,
+        storage,
+        signal,
+        attach,
+        active: !!source,
+      });
+      if (next?.manifest) rememberManifest(next.manifest, automatic);
+      else if (!next && restoring && !signal.aborted) cancelRestore?.();
     } catch (reason) {
-      if (!ctx.signal.aborted) {
-        if (result && expired(reason)) {
-          if (result === existing) setManual(draftFromKey(manifestKey(result)));
-          expireManifest(result);
+      if (!signal.aborted) {
+        if (manifest && expired(reason)) {
+          if (manifest === existing) {
+            setManual(draftFromKey(manifestKey(manifest)));
+            setConfirm(!manifest.fromDefaultIds);
+          }
+          expireManifest(manifest);
           setResult(undefined);
+          setPreferred(code);
         }
         setError(permissionError(reason));
       }
     } finally {
-      if (!ctx.signal.aborted) setBusy(false);
+      if (active.current === controller) {
+        active.current = null;
+        setChecking(undefined);
+      }
     }
   }
+  if (view) return view;
   return (
-    <form className="editor manifest" noValidate autoComplete="off" onSubmit={submit}>
+    <form
+      className="editor manifest"
+      noValidate
+      autoComplete="off"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
       {existing && result === existing ? (
         <div>
           <div className="entry-option">
@@ -126,6 +189,14 @@ export default function ManifestForm({ attach, managed, source, existing, initia
         </div>
       ) : (
         <>
+          {confirm && (
+            <p className="warning" role="status">
+              {t(
+                '上次使用了本地清单或自定义地址。请重新选择文件或填写地址。直接检测将按 ID 使用 Riot 默认地址。',
+                'You used a file or a custom URL last time. Choose the file or enter the URL again. Checking the IDs alone uses the default Riot URL.',
+              )}
+            </p>
+          )}
           <ManifestPicker
             rows={rows}
             selected={selected}
@@ -162,6 +233,29 @@ export default function ManifestForm({ attach, managed, source, existing, initia
         </>
       )}
       <div className="manifest-actions" ref={actions}>
+        {checking && !result && (
+          <div className="line wrap">
+            <span role="status">
+              {preferred
+                ? t('正在重新检测上次的清单', 'Checking previous manifests')
+                : t('正在检测清单', 'Checking manifests')}
+            </span>
+            <ReadFeedback signal={checking} />
+            <button
+              className="link"
+              type="button"
+              onClick={() => {
+                if (active.current) cancelRead(active.current, 'user');
+                setChecking(undefined);
+                if (preferred && resume?.mode === 'auto') cancelRestore?.();
+              }}
+            >
+              {preferred && resume?.mode === 'auto'
+                ? t('取消，选择其他来源', 'Cancel and choose another source')
+                : t('取消检测', 'Cancel check')}
+            </button>
+          </div>
+        )}
         <Expand
           open={!!result || !!error || !supported}
           onOpened={() => {
@@ -173,6 +267,7 @@ export default function ManifestForm({ attach, managed, source, existing, initia
           }}
         >
           <div role="status" className="feedback">
+            <CacheNotice />
             {!supported && (
               <small>
                 {t(
@@ -209,7 +304,26 @@ export default function ManifestForm({ attach, managed, source, existing, initia
           </div>
           {result && (
             <div className="manifest-details">
-              <AudioLocales locales={result.locales} value={locale} disabled={busy} onChange={pick} />
+              <AudioLocales
+                locales={result.locales}
+                value={locale}
+                disabled={busy}
+                onChange={(code) => {
+                  pick(code);
+                  setError('');
+                }}
+              />
+              {has('browserPreferences') && result.fromDefaultIds && (
+                <label className="remember">
+                  <input
+                    type="checkbox"
+                    checked={automatic}
+                    disabled={busy}
+                    onChange={(event) => toggle(event.currentTarget.checked)}
+                  />
+                  {t('下次自动打开这组清单', 'Open these manifests automatically next time')}
+                </label>
+              )}
               {storage?.field(busy)}
               {other && (
                 <button
@@ -263,7 +377,7 @@ export default function ManifestForm({ attach, managed, source, existing, initia
                         : t('进入工作台', 'Open workbench')}
           </ActionButton>
         )}
-        <Expand open={!managed && !result && !!history.ids.length}>
+        <Expand open={!managed && !busy && !result && !!history.ids.length}>
           <ManifestHistory {...history} choose={restore} />
         </Expand>
       </div>

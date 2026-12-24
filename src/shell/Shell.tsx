@@ -1,7 +1,7 @@
 import { Icon } from '../shared/Icon';
 import { createRoot } from 'react-dom/client';
 import { createPortal, flushSync } from 'react-dom';
-import { useOnline, errorWithId, type ErrorRecord } from '../shared/http';
+import { useOnline } from '../shared/http';
 import { t, useLanguage } from '../shared/i18n';
 import { LanguagePicker } from '../shared/LanguagePicker';
 import { Brand, ProjectLinks } from './Project';
@@ -14,9 +14,10 @@ import { versionLabel } from '../settings/preferences';
 import { Segments } from '../shared/Segments';
 import { offlinePage, type Mode } from '../shared/navigation';
 import { SourceAccess } from './source-access';
+import { NativeSources, type NativeProps } from './NativeSources';
 import { displayVersion, manifestLabel } from '../shared/manifests';
 import type { Source } from '../shared/game-source';
-import { has, capabilities } from '../shared/runtime';
+import { has } from '../shared/runtime';
 
 function gameLabel(source: Source) {
   if (source.manifest) {
@@ -28,17 +29,10 @@ function gameLabel(source: Source) {
   return client + ' · ' + t('配音 ', 'Audio ') + localeName(source.locale);
 }
 
-type ShellProps = {
-  attach: (source: Source) => void;
+type ShellProps = NativeProps & {
   mode: Mode;
-  onboarding: boolean;
   connecting: boolean;
-  message?: ErrorRecord;
   source: Source | null;
-  choose: () => void;
-  preferences: () => void;
-  openLibrary: () => void;
-  retry: () => void;
   openFind: () => void;
   openBatch: () => void;
   openGameSource: () => void;
@@ -47,7 +41,7 @@ type ShellProps = {
 
 function Header({
   mode,
-  onboarding,
+  boot,
   attach,
   source,
   connecting,
@@ -131,7 +125,7 @@ function Header({
           aria-label={t('切换游戏来源', 'Switch game source') + (source ? ' · ' + gameLabel(source) : '')}
           hidden={local || welcome || !!preview}
           disabled={blocked}
-          onClick={choose}
+          onClick={() => choose()}
           title={
             blocked
               ? t('请等待当前任务结束', 'Wait for the current task to finish')
@@ -160,34 +154,29 @@ function Header({
         </button>
         <ProjectLinks />
       </div>
-      <Tour mode={mode} onboarding={onboarding} />
+      <Tour mode={mode} onboarding={!!boot?.onboarding} />
       {preview &&
         createPortal(
           <OfflinePage key={preview} page={preview} onReturn={openGameSource} />,
           document.getElementById('offline-page')!,
         )}
       {createPortal(
-        !has('setup') ? (
-          welcome && <SourceAccess source={source} attach={attach} />
-        ) : (
-          <div className="onboard-card">
-            <h2>{t('选择音频来源', 'Choose an audio source')}</h2>
-            <p>
-              {message
-                ? errorWithId(message)
-                : t(
-                    '从游戏客户端读取声音，或直接打开已保存的本地媒体库。',
-                    'Read sounds from your game client or open a saved library on this computer.',
-                  )}
-            </p>
-            <button className="btn btn-primary" id="choose" onClick={choose}>
-              {capabilities.riotCdn ? t('选择游戏来源', 'Choose game source') : t('设置客户端', 'Set up client')}
-            </button>{' '}
-            <button className="btn btn-sec" id="open-library" hidden={!has('library')} onClick={openLibrary}>
-              {t('打开已有媒体库', 'Open existing library')}
-            </button>
-          </div>
-        ),
+        welcome &&
+          (web ? (
+            <SourceAccess source={source} attach={attach} />
+          ) : (
+            <NativeSources
+              boot={boot}
+              message={message}
+              attach={attach}
+              choose={choose}
+              preferences={preferences}
+              openLibrary={openLibrary}
+              retry={retry}
+              blocked={blocked}
+              connected={connected}
+            />
+          )),
         document.getElementById('welcome')!,
       )}
       {createPortal(

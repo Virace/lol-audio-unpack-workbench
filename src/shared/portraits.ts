@@ -2,10 +2,13 @@ import { operations } from './operations';
 import { ServiceDisconnected } from './http';
 import { has, lifetime } from './runtime';
 import type { Source } from './game-source';
+import { portraitBatch, type PortraitBatch } from './portrait-batch';
 
 let generation = 0;
 let currentScope: Source['scope'] | undefined;
 let remote = false;
+let prepared: PortraitBatch | undefined;
+let unavailable = false;
 export const portraitGeneration = () => generation;
 export const remotePortraits = () => remote;
 
@@ -76,6 +79,10 @@ function discard(key: string, image: ImageRequest) {
 
 function clearPortraits(library = false) {
   generation++;
+  if (!library) {
+    prepared?.dispose();
+    prepared = undefined;
+  }
   for (const [key, image] of images) {
     if (!library || key.startsWith('library:')) discard(key, image);
   }
@@ -89,7 +96,9 @@ export function clearLibraryPortraits() {
 export function setPortraitSource(source: Source) {
   clearPortraits();
   currentScope = source.scope;
-  remote = !has('setup') && !!source.manifest;
+  remote = !!source.manifest;
+  prepared = portraitBatch(source);
+  unavailable = !!source.manifest && !source.manifest.lcu && !source.metadata_locale;
 }
 
 function createImage(key: string) {
@@ -120,13 +129,29 @@ export function releaseIdlePortraits(keep = 0) {
 }
 
 export function portraitReady(key: string) {
-  return images.get(key)?.done;
+  return prepared?.ready(key) || images.get(key)?.done;
+}
+
+export function preparedPortraits(key: string) {
+  return prepared?.owns(key) ? prepared : undefined;
+}
+
+export async function portraitImage(key: string, signal: AbortSignal) {
+  if (prepared?.owns(key)) return prepared.image(key, signal);
+  const url = await portraitUrl(key, signal);
+  if (!url || signal.aborted) return null;
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return signal.aborted ? null : image;
 }
 
 // 名单、中栏和原皮配色共用同一份请求。最后一位使用者离开才可取消，不能撤销仍在显示的 URL。
 export function portraitUrl(key: string, signal: AbortSignal) {
   if (signal.aborted || !has('portraits') || (key.startsWith('item:') && !has('items')))
     return Promise.resolve(null);
+  if (unavailable && !key.startsWith('library:')) return Promise.resolve(null);
+  if (prepared?.owns(key)) return prepared.url(key, signal);
   const image = images.get(key) ?? createImage(key);
   images.delete(key);
   images.set(key, image);

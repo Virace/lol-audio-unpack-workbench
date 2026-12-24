@@ -6,22 +6,26 @@ import { ActionButton } from '../shared/ActionButton';
 import { Expand } from '../shared/Expand';
 import { t } from '../shared/i18n';
 import { permissionError } from '../shared/permission';
-import { context } from '../shared/runtime';
+import { has } from '../shared/runtime';
+import { CacheNotice } from '../shared/ReadFeedback';
 import { displayVersion, manifestKey } from '../shared/manifests';
 import { useTaskBlocked } from '../tasks/ExportButton';
 import { AudioLocales } from './AudioLocales';
 import { rememberLocale } from './directory';
 import { saveWarning } from './FolderAccess';
-import { expired, ManifestIds, opened, withManifest, type SourceProps } from './manifest-session';
-import { openSource } from './open-source';
+import { expired, ManifestIds, opened, type SourceProps } from './manifest-session';
+import { usePreparation, PortraitStatus } from './Preparation';
+import { rememberManifest } from './ManifestHistory';
+import { saveManifestStartup, startupSource } from './recent-source';
 
 type Props = SourceProps & {
   source: Source;
   forget?: (id: string) => void;
+  remember: (id: string) => void;
   check: (id: string) => void;
 };
 
-export function CurrentSource({ source, attach, storage, forget, check }: Props) {
+export function CurrentSource({ source, attach, storage, forget, remember, check }: Props) {
   const [locale, pick] = useState(source.locale);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -29,6 +33,11 @@ export function CurrentSource({ source, attach, storage, forget, check }: Props)
   const blocked = useTaskBlocked();
   useLayoutEffect(() => () => active.current?.abort(), []);
   const { manifest } = source;
+  const { prepare, view } = usePreparation();
+  const [automatic, toggle] = useState(() => {
+    const saved = startupSource();
+    return !!manifest && saved?.kind === 'cdn' && saved.key === manifestKey(manifest) && saved.mode === 'auto';
+  });
   const source_ref = source.scope.source_ref;
   const stale = manifest && opened.get(manifestKey(manifest))?.source_ref !== manifest.source_ref;
   const disabled = busy || blocked || !!storage?.invalid || locale === source.locale;
@@ -38,28 +47,33 @@ export function CurrentSource({ source, attach, storage, forget, check }: Props)
     active.current?.abort();
     const controller = (active.current = new AbortController());
     const signal = AbortSignal.any([controller.signal, dialogSignal()]);
-    const ctx = context(signal);
     setBusy(true);
     setError('');
     try {
-      const next = await openSource(manifest ? { kind: 'cdn', source_ref, locale } : { source_ref, locale }, ctx);
-      if (ctx.signal.aborted) return;
-      if (manifest) {
-        if (storage) await storage.save(signal);
-        if (!ctx.signal.aborted) attach(withManifest(next, manifest));
+      const next = await prepare({
+        input: manifest ? { kind: 'cdn', source_ref, locale } : { source_ref, locale },
+        active: true,
+        manifest,
+        storage,
+        signal,
+        attach,
+      });
+      if (!next) return;
+      if (next.manifest) {
+        rememberManifest(next.manifest, automatic);
       } else {
         void rememberLocale(source, next)?.catch(() => toast(saveWarning()));
-        attach(next);
       }
     } catch (reason) {
-      if (ctx.signal.aborted) return;
+      if (signal.aborted) return;
       if (manifest && expired(reason)) expireManifest(manifest);
       setError(permissionError(reason));
     } finally {
-      if (!ctx.signal.aborted) setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
 
+  if (view) return view;
   return (
     <section className="current-source">
       <div className="line wrap">
@@ -71,12 +85,37 @@ export function CurrentSource({ source, attach, storage, forget, check }: Props)
         <div className="line wrap">
           <ManifestIds entry={manifest} />
           {forget && (
-            <button type="button" className="text-button" onClick={() => forget(manifestKey(manifest))}>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                toggle(false);
+                forget(manifestKey(manifest));
+              }}
+            >
               {t('移除记录', 'Forget entry')}
             </button>
           )}
         </div>
       )}
+      {manifest?.fromDefaultIds && has('browserPreferences') && (
+        <label className="remember">
+          <input
+            type="checkbox"
+            checked={automatic}
+            disabled={busy}
+            onChange={(event) => {
+              const enabled = event.currentTarget.checked;
+              toggle(enabled);
+              if (enabled && !forget) remember(manifestKey(manifest));
+              saveManifestStartup(manifest, enabled);
+            }}
+          />
+          {t('下次自动打开这组清单', 'Open these manifests automatically next time')}
+        </label>
+      )}
+      <CacheNotice />
+      <PortraitStatus source={source} />
       <AudioLocales
         value={locale}
         locales={source.locales}
