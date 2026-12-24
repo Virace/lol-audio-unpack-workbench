@@ -2,18 +2,13 @@ import { useRef, type DragEvent } from 'react';
 import { Icon } from '../shared/Icon';
 import { Expand } from '../shared/Expand';
 import { t } from '../shared/i18n';
-import { displayVersion, manifestKey, manifestLabel, type ManifestRow } from '../shared/manifests';
-import { ManifestIds } from './manifest-session';
-import { ManifestMenu } from './ManifestMenu';
+import { ManifestMenu, type ManifestMenuProps } from './ManifestMenu';
 import { fileError, hasLcu, type ManifestDraft, type Role } from './manifest-input';
 
-type Props = {
-  rows: ManifestRow[];
-  index: number;
+type Props = ManifestMenuProps & {
   manual?: ManifestDraft;
   paired: boolean;
   supported: boolean;
-  select: (index: number) => void;
   edit: (draft: ManifestDraft, error?: string) => void;
 };
 
@@ -34,11 +29,11 @@ export function MissingLcu({ paired }: { paired: boolean }) {
   );
 }
 
-export function ManifestPicker({ rows, index, manual, paired, supported, select, edit }: Props) {
+export function ManifestPicker({ manual, paired, supported, edit, ...menu }: Props) {
+  const { rows, selected, select } = menu;
   const upload = useRef<HTMLInputElement>(null);
   const gameInput = useRef<HTMLInputElement>(null);
   const target = useRef<Role>('game');
-  const selected = rows[index];
   const empty = { game: '', lcu: '' };
   const typed = useRef<ManifestDraft>(empty);
 
@@ -133,7 +128,7 @@ export function ManifestPicker({ rows, index, manual, paired, supported, select,
                     game: typeof manual.game === 'string' ? manual.game : '',
                     lcu: typeof manual.lcu === 'string' ? manual.lcu : '',
                   };
-                  select(index);
+                  select(selected);
                 }}
               >
                 <Icon size={14} name="watch" />
@@ -178,37 +173,10 @@ export function ManifestPicker({ rows, index, manual, paired, supported, select,
         </div>
       ) : (
         <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, 'game')}>
-          <ManifestMenu
-            name={[
-              t('选择游戏版本', 'Select game version'),
-              displayVersion(selected),
-              manifestLabel(selected),
-            ].join(' · ')}
-            label={
-              <>
-                <Icon name="file" />
-                <strong>{displayVersion(selected)}</strong>
-                <ManifestIds entry={selected} />
-              </>
-            }
-          >
-            {rows.map((row, i) => (
-              <button
-                type="button"
-                key={manifestKey(row)}
-                className={index === i ? 'selected' : ''}
-                aria-pressed={index === i}
-                onClick={() => select(i)}
-              >
-                <b>{displayVersion(row)}</b>
-                <ManifestIds entry={row} />
-                {index === i && <Icon name="check" size={14} />}
-              </button>
-            ))}
-          </ManifestMenu>
+          <ManifestMenu {...menu} />
         </div>
       )}
-      <Expand open={supported && !(manual ? hasLcu(manual) : selected.lcu)}>
+      <Expand open={supported && (manual ? !hasLcu(manual) : !!selected && !selected.lcu)}>
         <MissingLcu paired={paired} />
       </Expand>
     </div>

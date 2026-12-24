@@ -69,7 +69,7 @@ async function start() {
         t('页面与脚本版本不一致，请重新安装工作台。', 'Page and script versions differ. Reinstall the workbench.'),
       );
     const adapter = bridge ? bridge.backend : (await import('./adapters/local')).localBackend();
-    await connect(adapter, bridge?.directoryHandles);
+    await connect(adapter, bridge);
     lifetime.throwIfAborted();
     welcome.replaceChildren();
     welcome.hidden = true;

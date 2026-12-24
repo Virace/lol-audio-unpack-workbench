@@ -23,11 +23,31 @@ const riotCdn = { manifests: [game], pairs: [{ game, lcu }] };
 - 声明 CDN 却缺少 `inspectManifest`、列表结构错误、候选身份重复、配对跨主次版本，或 API 1.2 之前声明 `pairs` 时握手失败。握手不查询远端、不读清单、不申请权限。
 - 未声明 CDN 时的随包样例取自 [EUW1 Windows 候选快照](https://github.com/Morilli/riot-manifests/tree/6f3882ccb145a6ac5fafee2dd53d241276ff95e4/LoL/EUW1/windows)，只用于展示。接入方自行提供候选及出处，真实身份以检测为准。
 
+## 在线选版表 v1
+
+只有 `riotCdn.pairs` 非空时才使用在线选版。工作台在每次展开列表时异步 GET `/audio-data/v1/versions.json`。网页挂载入口使用同源路径。本机入口使用构建时配置的 HTTPS 站点源 `VITE_LAU_VERSIONS_ORIGIN`，留空或无效时只显示随包候选。两种入口都不向业务后端增加操作，不请求完整索引、快照或差异报告。
+
+静态服务返回 HTTP 200 和 UTF-8 JSON。在线工作台使用 `ETag` 和 `Cache-Control: no-cache`，相同内容按 `If-None-Match` 返回 304。站点组合另见根 `/versions.json`。示例中的 `pbe` 表示没有有效预览。
+
+```json
+{
+  "live": [
+    { "patch": "10.11", "gameId": "0B0F3C271A92C902", "lcuId": "B7BB62282C6C68D2" },
+    { "patch": "16.24", "gameId": "71598DE0893FA296", "lcuId": "02E01938AE89B069" }
+  ],
+  "pbe": null
+}
+```
+
+- `live` 按数值主次号升序排列，每个补丁最多一对，可为空数组。`pbe` 是同格式的一条记录或 `null`。供表方按同一地区、同一补丁核实 Windows 配对，排除缺侧、过期和重复配对。每行只含三个字符串，`patch` 为规范主次号，双 ID 遵循上面的格式。相同补丁可分属两个渠道。
+- 请求不携带凭据，不跟随重定向。浏览器用 HTTP 缓存重验证，命中 304 时复用已缓存的响应。收起列表、离开表单或关闭工作台会取消读取。超时、网络失败或表结构无效时可以重新展开重试，随包候选、手填和文件入口仍可用，当前来源保持不变。
+- 随包候选保留原顺序，随后显示有效 PBE 和从新到旧的正式服版本。选中一行只填入对应的 GAME 和 LCU。刷新按渠道和有序双 ID 保留选择。该行消失或主次号变更时清除待确认的检测结果，要求重选。渠道和补丁号不写入检测请求或清单历史。
+
 ## 请求和状态
 
 ### 检测
 
-切换列表、输入或选择文件时不联网。点击「检测可用性」后调用 `inspectManifest(input, ctx)`。手输 ID 去除首尾空白并转大写。单个角色使用 `{ manifest_id }` 或 `{ file: Uint8Array }` 之一。只在检测时读取非空的 `.manifest` 文件，每份最多 64 MiB。
+展开列表只读取选版表。选中候选、输入或选择文件时均不读取清单。点击「检测可用性」后调用 `inspectManifest(input, ctx)`，可复用的已打开会话见下节。手输 ID 去除首尾空白并转大写。单个角色使用 `{ manifest_id }` 或 `{ file: Uint8Array }` 之一。只在检测时读取非空的 `.manifest` 文件，每份最多 64 MiB。
 
 - 单 GAME 沿用 `{ manifest_id, bundle_url? }` 或 `{ file, bundle_url? }`。响应为 `{ manifest_id, version, source_ref, locales, locale? }`。
 - 配对输入为 `{ game, lcu, bundle_url? }`。两侧可独立用 ID 或文件，缺件、重复字段或混入顶层单份输入均拒绝。只有用户主动留空 LCU 才发单份输入。

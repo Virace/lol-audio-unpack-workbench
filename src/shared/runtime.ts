@@ -21,6 +21,7 @@ let listing = new AbortController();
 export let backend: Backend<Blob | Uint8Array>;
 export let capabilities: Capabilities;
 export let description: Description;
+export let browserHost = false;
 export let directoryHandles = false;
 export const webVersion = import.meta.env.VITE_WEB_VERSION;
 export const has = (name: Feature) => capabilities.features?.includes(name) === true;
@@ -157,7 +158,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     throw incompatible(value, 'delivery.samples');
 }
 
-export async function connect(provider: Backend<Blob | Uint8Array>, handles = false) {
+export async function connect(provider: Backend<Blob | Uint8Array>, host?: { directoryHandles?: boolean }) {
   if (typeof provider?.describe !== 'function') throw incompatible();
   const info = await provider.describe(context()).catch((error) => {
     if (error instanceof RequestFailure && (error.status === 404 || error.record.error_code === 'unknown_route'))
@@ -172,7 +173,9 @@ export async function connect(provider: Backend<Blob | Uint8Array>, handles = fa
   backend = provider;
   description = info;
   capabilities = info.capabilities;
-  directoryHandles = handles && has('browserPreferences') && !has('setup') && window.isSecureContext;
+  browserHost = !!host;
+  directoryHandles =
+    !!host?.directoryHandles && has('browserPreferences') && !has('setup') && window.isSecureContext;
 }
 
 // 来源引用不转换为文件路径，显示名、客户端版本和实际输入凭据保持分离。

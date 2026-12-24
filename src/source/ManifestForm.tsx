@@ -13,6 +13,7 @@ import { t, useLanguage } from '../shared/i18n';
 import { permissionError } from '../shared/permission';
 import { useTaskBlocked } from '../tasks/ExportButton';
 import { ManifestPicker, MissingLcu } from './ManifestPicker';
+import { versionKey, type VersionRow } from './version-table';
 import { AudioLocales } from './AudioLocales';
 import { ManifestHistory, rememberManifest, useManifestHistory } from './ManifestHistory';
 import { openSource } from './open-source';
@@ -34,7 +35,7 @@ export default function ManifestForm({ attach, managed, source, existing, initia
   const [manual, setManual] = useState<ManifestDraft | undefined>(() =>
     initialKey ? draftFromKey(initialKey) : rows.length ? undefined : { game: '', lcu: '' },
   );
-  const [index, setIndex] = useState(0);
+  const [selected, setSelected] = useState<VersionRow | undefined>(() => rows[0]);
   const [bundle, setBundle] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,7 +44,6 @@ export default function ManifestForm({ attach, managed, source, existing, initia
   const actions = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => active.current?.abort(), []);
-  const selected = rows[index];
   const checkLabel = t('检测可用性', 'Check availability');
   const same = result && opened.get(manifestKey(result))?.source_ref === result.source_ref;
   const other = result && !same && sameVersion(result);
@@ -67,10 +67,11 @@ export default function ManifestForm({ attach, managed, source, existing, initia
     setBundle('');
   }
   async function inspect(ctx: ReturnType<typeof context>) {
-    const input = manual ?? draftFromKey(manifestKey(selected));
+    const input = manual ?? (selected && draftFromKey(manifestKey(selected)));
+    if (!input) return;
     const entry = await inspectDraft(input, bundle, ctx);
     if (ctx.signal.aborted) return;
-    if (!manual && selected.lcu && gameVersion(selected.version) !== gameVersion(entry.version))
+    if (!manual && selected?.lcu && gameVersion(selected.version) !== gameVersion(entry.version))
       throw new Error(
         t(
           '检测到的游戏版本与所选版本不符，请重新选择。',
@@ -127,15 +128,16 @@ export default function ManifestForm({ attach, managed, source, existing, initia
         <>
           <ManifestPicker
             rows={rows}
-            index={index}
+            selected={selected}
+            managed={managed}
             manual={manual}
             paired={!supported || !!supported.pairs}
             supported={!!supported}
             edit={edit}
-            select={(i) => {
-              if (!manual && i === index) return;
+            select={(row) => {
+              if (!manual && row && selected && versionKey(row) === versionKey(selected)) return;
               reset();
-              setIndex(i);
+              setSelected(row);
               setManual(undefined);
             }}
           />
@@ -184,30 +186,25 @@ export default function ManifestForm({ attach, managed, source, existing, initia
                 {error}
               </p>
             )}
-            {result && (
-              <>
-                <div className="found">
-                  <Icon name="check" />
-                  {!manual && !existing && displayVersion(selected) === displayVersion(result) ? (
-                    t('清单可用', 'Manifest available')
-                  ) : (
-                    <>
-                      {t('游戏版本', 'Game version')} <strong>{displayVersion(result)}</strong>
-                    </>
-                  )}
-                </div>
-                {same && !existing && (
-                  <p>{t('这份清单已添加，无需重复添加。', 'This manifest is already available.')}</p>
+            {result && !error && (
+              <div className="found">
+                <Icon name="check" />
+                {!manual && !existing && selected && displayVersion(selected) === displayVersion(result) ? (
+                  t('清单可用', 'Manifest available')
+                ) : (
+                  <>
+                    {t('游戏版本', 'Game version')} <strong>{displayVersion(result)}</strong>
+                  </>
                 )}
-                {other && (
-                  <p className="warning">
-                    {t(
-                      '此版本已有另一份清单，可分别保留。',
-                      'Another manifest has this version. Both can be kept.',
-                    )}
-                  </p>
-                )}
-              </>
+              </div>
+            )}
+            {same && !existing && !error && (
+              <p>{t('这份清单已添加，无需重复添加。', 'This manifest is already available.')}</p>
+            )}
+            {other && (
+              <p className="warning">
+                {t('此版本已有另一份清单，可分别保留。', 'Another manifest has this version. Both can be kept.')}
+              </p>
             )}
           </div>
           {result && (

@@ -571,6 +571,9 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     min-height: 48px;
     padding-block: 9px;
   }
+  .manifest-select > button > span:not(.manifest-ids) {
+    margin-inline-end: auto;
+  }
   .manifest-select > button [data-icon='chevronDown'] {
     transition: transform var(--control-motion);
   }
@@ -1057,9 +1060,23 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
-  .manifest-select strong,
   .manifest-select b {
+    display: grid;
     white-space: nowrap;
+    text-align: left;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+  .manifest-select b small {
+    color: var(--muted);
+    font: 500 11px/1.3 var(--ui);
+  }
+  .versions-note {
+    display: block;
+    padding: 6px 8px;
+    color: var(--muted);
+    white-space: normal;
+    line-height: 1.4;
   }
   .manifest-select .options {
     min-width: 0;

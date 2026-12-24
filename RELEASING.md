@@ -20,6 +20,10 @@ aube run package
 
 `aube run package` 会重新构建 `dist/`，再运行 [打包器](tools/package.mjs)。使用 `aube run watch` 时，等本轮构建完成后也可以在另一终端直接运行 `aube run package:dist`，复用当前 `dist/`。保留旧版本以备回退时，将同一版本的三个文件一起留存。再次构建相同版本会更新本地同名文件。
 
+如需让桌面版读取[在线选版表](contract/v1/riot-cdn.md#在线选版表-v1)，构建前将 `VITE_LAU_VERSIONS_ORIGIN` 设为公开的 HTTPS 站点源，例如 `https://versions.example.org`。不要填写路径、查询、片段或凭据。该值会写入静态包。未配置时沿用随包候选。联调时核对本机页面的 `connect-src` 和静态服务对本机来源的 CORS 响应。
+
+网页挂载入口始终从同源 `/audio-data/v1/versions.json` 选版。站点根目录的 `/versions.json` 只记录装配版本。两份文件独立提供。
+
 以 Web 1.1.0 为例，三个文件都在 `release/` 下。
 
 | 文件 | 用途 |
