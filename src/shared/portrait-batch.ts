@@ -20,6 +20,7 @@ export function portraitBatch(source: Source) {
 
 const byteLimit = 32 * 1024 * 1024;
 const maxImages = 768;
+const sliceMs = 8;
 
 // 每个候选来源保留一份压缩图和少量解码对象。提交后原样交给左栏，不进入按可见行淘汰的缓存。
 export class PortraitBatch {
@@ -35,6 +36,9 @@ export class PortraitBatch {
   private readonly total: number;
   private snapshot: Progress;
   private scheduled = 0;
+  private resumeTimer = 0;
+  private lastPump = -Infinity;
+  private burstStart = 0;
   private bytes = 0;
   private missing = 0;
   private streak = 0;
@@ -139,9 +143,23 @@ export class PortraitBatch {
     this.decoded.delete(key);
   }
   private pump = () => {
-    if (this.closed || this.paused || !this.waiting.size) return;
+    if (this.closed || this.paused || this.resumeTimer || !this.waiting.size) return;
     if (this.background && deferWhileReading(this.pump)) return;
     const limit = this.background ? 2 : this.concurrency;
+    if (this.active.size >= limit) return;
+
+    // 缓存连续命中时，分批补充队列，给绘制和取消留出机会。网络等待后直接补位。
+    const now = performance.now();
+    if (now - this.lastPump >= sliceMs) this.burstStart = now;
+    this.lastPump = now;
+    if (!document.hidden && now - this.burstStart >= sliceMs) {
+      this.resumeTimer = window.setTimeout(() => {
+        this.resumeTimer = 0;
+        this.burstStart = performance.now();
+        this.pump();
+      }, 0);
+      return;
+    }
     while (this.active.size < limit && this.waiting.size) {
       const key = this.waiting.values().next().value!;
       this.waiting.delete(key);
@@ -186,6 +204,7 @@ export class PortraitBatch {
     cancelDeferred(this.pump);
     cancelRead(this.controller, typeof reason === 'string' ? reason : lifetime.aborted ? 'closed' : 'source');
     this.group.abort();
+    clearTimeout(this.resumeTimer);
     clearTimeout(this.scheduled);
     for (const url of this.images.values()) if (url) URL.revokeObjectURL(url);
     this.images.clear();
