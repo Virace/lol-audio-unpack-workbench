@@ -6,7 +6,7 @@
 
 ## 后端接入与兼容性
 
-v1 可按名称独立协商 [prepareSource 与 readProgress](reading.md)。前者依赖头像能力，以独立的候选句柄预备可复用名单和图标，正式 `open` 只通过上下文绑定候选，失败不替换来源。后者在调用上下文接收读取进度和脱敏诊断，与下载进度分开。两项均缺省关闭，不改变本机 HTTP 正文和最低 API 版本。见[类型示例](examples/reading.ts)。
+v1 可按名称独立协商 [prepareSource 与 readProgress](reading.md)。前者依赖头像能力，以独立的候选句柄预备可复用名单和图标，正式 `open` 只通过上下文绑定候选，失败不替换来源。后者在调用上下文接收读取进度和脱敏诊断，与下载进度分开。共享读取只取消退出的订阅，允许在取消后补报既有物理尝试的诊断。两项均缺省关闭，不改变本机 HTTP 正文和最低 API 版本。见[类型示例](examples/reading.ts)。
 
 API 1.3 为浏览器下载增加两个独立的可选能力 [delivery.progress 和 delivery.partialZip](delivery.md)。前者仅在请求上下文提供 `onProgress` 时回报，后者仅在预览和提交都显式请求 `allowPartial: true` 时允许交付成功部分。原调用继续要求完整交付。本机 HTTP、目录写入、任务和资源格式不变。见[类型样本](examples/delivery.ts)。
 
@@ -129,7 +129,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ## English quick start
 
-The optional v1 [source preparation and read feedback features](reading.md#provider-checklist) are negotiated independently by name. With `prepareSource`, keep the current session active until a successful commit. With `readProgress`, send per-call snapshots and sanitized traces via optional context callbacks. Existing open payloads and delivery callbacks remain valid. See the [typed example](examples/reading.ts).
+The optional v1 [source preparation and read feedback features](reading.md#provider-checklist) are negotiated independently by name. With `prepareSource`, keep the current session active until a successful commit. With `readProgress`, send per-call snapshots and sanitized traces via optional context callbacks. Cancellation detaches one consumer. Late worker traces can complete the diagnostic record of an existing attempt. Existing open payloads and delivery callbacks remain valid. See the [typed example](examples/reading.ts).
 
 API 1.3 adds independent [progress and partial download capabilities](delivery.md#provider-checklist). Each requires `delivery.zip`. Send progress only through the optional call context callback. Keep all-or-nothing behavior unless a capable client explicitly requests `allowPartial: true` for preview and delivery. See the [typed sample](examples/delivery.ts). Local HTTP, directory writes and tasks are unchanged.
 

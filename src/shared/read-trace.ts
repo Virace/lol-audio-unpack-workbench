@@ -12,7 +12,7 @@ type Call = {
 };
 type Attempt = Omit<ReadTrace, 'request_id' | 'execution_id'> & {
   execution: number;
-  consumers: Set<Call>;
+  consumers: Map<Call, ReadTrace['outcome']>;
 };
 
 const requests: Call[] = [];
@@ -40,12 +40,13 @@ export function beginRead(action: string, request: string) {
     const key = event.execution_id;
     const row: Attempt = attempts.get(key) ?? {
       execution: ++serial,
-      consumers: new Set(),
+      consumers: new Map(),
       attempt: event.attempt,
       received_bytes: 0,
       outcome: event.outcome,
     };
-    if (row.consumers.size < 64) row.consumers.add(call);
+    const prior = row.consumers.get(call);
+    if (prior === 'started' || (!prior && row.consumers.size < 64)) row.consumers.set(call, event.outcome);
     if (event.role === 'GAME' || event.role === 'LCU') row.role = event.role;
     if (typeof event.bundle === 'string' && /^[\da-f]{16}(\.bundle)?$/i.test(event.bundle))
       row.bundle = event.bundle;
@@ -55,7 +56,8 @@ export function beginRead(action: string, request: string) {
     }
     if (integer(event.status) && event.status >= 100 && event.status < 600) row.status = event.status;
     row.received_bytes = Math.max(row.received_bytes, event.received_bytes);
-    if (row.outcome === 'started' || (event.outcome !== 'started' && row.outcome !== 'success')) {
+    // 退出订阅可以早于物理读取结束。迟到的取消不能覆盖已经确认的失败、重试或成功。
+    if (row.outcome === 'started' || (row.outcome === 'cancelled' && event.outcome !== 'started')) {
       row.outcome = event.outcome;
       row.reason =
         event.reason &&
@@ -79,14 +81,24 @@ export function beginRead(action: string, request: string) {
 export function readHistory() {
   return {
     requests: requests.map((call) => ({ ...call })).reverse(),
-    attempts: Array.from(attempts.values(), ({ consumers, ...row }) => ({
-      ...row,
-      consumers: [...consumers].map(({ action, request, result, cancelledBy }) => ({
-        action,
-        request,
-        result,
-        cancelledBy,
-      })),
-    })).reverse(),
+    attempts: Array.from(attempts.values(), ({ consumers, ...row }) => {
+      // 只调整当前快照。还有调用方等待同一次响应时，取消原因仅属于离开的调用方。
+      if (
+        row.outcome === 'cancelled' &&
+        [...consumers].some(([call, state]) => !call.result && state === 'started')
+      ) {
+        row.outcome = 'started';
+        delete row.reason;
+      }
+      return {
+        ...row,
+        consumers: Array.from(consumers.keys(), ({ action, request, result, cancelledBy }) => ({
+          action,
+          request,
+          result,
+          cancelledBy,
+        })),
+      };
+    }).reverse(),
   };
 }
