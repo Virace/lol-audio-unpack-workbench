@@ -1,6 +1,7 @@
 import { FindDialog, openPanel, useMobileFind } from '../find/MobileFind';
 import { has } from '../shared/runtime';
 import { Icon } from '../shared/Icon';
+import { DropdownLabel } from '../shared/DropdownLabel';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatNumber, t, uiLocale, useLanguage, type Language } from '../shared/i18n';
@@ -424,13 +425,13 @@ export function LibraryFilters(props: Navigation) {
             <Icon name="chevronDown" />
           </button>
           <button
-            className="btn btn-sec"
+            className="btn btn-sec dropdown-button"
             id="open-library-filters"
             aria-haspopup="dialog"
             data-active={active}
             onClick={() => openPanel('library-filter-dialog')}
           >
-            {t('筛选', 'Filters')} <Icon name="chevronDown" />
+            <DropdownLabel>{t('筛选', 'Filters')}</DropdownLabel>
           </button>
         </div>
         {searchBar}

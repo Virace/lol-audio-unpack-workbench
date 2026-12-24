@@ -261,8 +261,6 @@ body:not(.collapsed) #favorite-export {
   }
   .library-mobile #library-object .object-title { min-width: 0; }
   #library-object .object-title :is(b, small) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  #open-library-filters { height: 34px; }
-  #open-library-filters[data-active=true] { color: var(--primary); border-color: var(--primary); }
   .library-mobile > .filter-bar { margin-top: 6px; gap: 6px; flex-wrap: wrap; }
   #favorites .library-mobile #favorite-search { flex: 1 1 180px; width: auto; }
   #library-types { max-width: 100%; }

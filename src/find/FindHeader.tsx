@@ -1,6 +1,7 @@
 import type { Details } from '../../contract/v1';
 import { gameLocales, nameLanguage } from '../shared/game-names';
 import { Icon } from '../shared/Icon';
+import { DropdownLabel } from '../shared/DropdownLabel';
 import { t, useLanguage } from '../shared/i18n';
 import { label } from '../shared/labels';
 import { nameOf } from '../skins/skin-model';
@@ -78,6 +79,8 @@ function Header({
     : mixed
       ? t('普通 + 经典', 'Both modes')
       : label(selection.has(entry.id) ? 'ordinary' : 'classic');
+  const skinDetail =
+    mode || (mobile ? undefined : classic ? t('含经典', 'Incl. Classic') : '(' + skins.length + ')');
   const placeholder =
     entry.group === 'item'
       ? t('搜装备名称、装备 ID、事件或媒体 ID', 'Item name, ID, event or media ID')
@@ -150,19 +153,15 @@ function Header({
           )}
           {skin || classic ? (
             <button
-              className="skin-inline-btn"
+              className="skin-inline-btn dropdown-button"
               id="skin"
               data-tip={t('选择皮肤', 'Choose skins')}
               aria-label={[t('选择皮肤', 'Choose skins'), text, mode].filter(Boolean).join(' · ')}
               onClick={onSkins}
             >
-              <span title={text}>
+              <DropdownLabel title={text} detail={skinDetail}>
                 {mobile && skin && numbers.length === 1 ? nameOf(skin) : text || t('选择皮肤', 'Choose skins')}
-              </span>
-              {(!mobile || mode) && (
-                <small>{mode || (classic ? t('含经典', 'Incl. Classic') : '(' + skins.length + ')')}</small>
-              )}
-              <Icon name="chevronDown" />
+              </DropdownLabel>
             </button>
           ) : entry.group === 'champion' && busy ? (
             <span className="skin-loading" />

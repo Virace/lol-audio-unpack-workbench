@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
+import { Expand } from '../shared/Expand';
+import { DropdownLabel } from '../shared/DropdownLabel';
 import { Icon } from '../shared/Icon';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { tags } from './catalog';
@@ -145,10 +147,11 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
     };
   }, [open, panel, families, reduce, mobile]);
   useLayoutEffect(() => {
-    if (mobile && open) popup.current?.scrollIntoView({ block: 'nearest' });
     if (keyboardOpen.current && pinned && open) {
       keyboardOpen.current = false;
-      popup.current?.querySelector<HTMLElement>('input,button')?.focus({ preventScroll: true });
+      popup.current
+        ?.querySelector<HTMLElement>('input:not([inert] *),button:not([inert] *)')
+        ?.focus({ preventScroll: true });
     }
   }, [pinned, open, panel, mobile]);
   useEffect(() => {
@@ -192,8 +195,7 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
         onPress={(e) => toggle(id, e.target as HTMLButtonElement, e.pointerType === 'keyboard')}
       >
         {id === 'scope' && <Icon name="settings" size={14} />}
-        {summary && <span data-tip={summary}>{summary}</span>}
-        <Icon name="chevronDown" />
+        {summary ? <DropdownLabel tip={summary}>{summary}</DropdownLabel> : <Icon name="chevronDown" />}
       </Button>
     );
   }
@@ -213,6 +215,59 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
       />
     );
   }
+  const optionsPanel = open && (
+    <div className="facet-panel" key={panel}>
+      {panel === 'raw' ? (
+        <>
+          {raw.length > 8 && needle(t('搜索原始分类', 'Search original categories'))}
+          <Options
+            title={t('原始分类', 'Original category')}
+            selected={m.raw}
+            values={[['', label('ALL')], ...raw.filter(contains).map((v): Option => [v, v])]}
+            choose={(raw) => {
+              apply({ raw });
+              close();
+            }}
+          />
+        </>
+      ) : panel === 'scope' ? (
+        <ScopeOptions m={m} options={options} apply={apply} />
+      ) : (
+        <>
+          {(actions.length > 1 || action) && (
+            <Options
+              title={panel === 'ability' ? t('技能键位', 'Ability key') : t('动作', 'Action')}
+              selected={action}
+              values={[['', label('ALL')], ...actions]}
+              choose={(tag) => {
+                search('');
+                apply({ group: panel!, tag, subject: '' });
+                if (
+                  !pinned &&
+                  !branch.some(({ section }) => (!tag || section.tag === tag) && section.subjects.length)
+                )
+                  close();
+              }}
+            />
+          )}
+          {(names.size > 0 || who) && (
+            <>
+              {subjectsCount > 14 && needle(t('搜索关联对象', 'Search related names'))}
+              <RelatedOptions
+                names={names}
+                selected={who}
+                matches={contains}
+                choose={(subject) => {
+                  apply({ group: panel!, tag: action, subject });
+                  close();
+                }}
+              />
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
   const content = (
     <div
       className="facets"
@@ -230,6 +285,7 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
             (group && items.some(({ section }) => section.tag !== items[0].section.tag)) ||
             items.some(({ section }) => section.subjects.length) ||
             (selected && (m.tag || m.subject));
+          const dropdown = mobile && !!more;
           const target =
             selected && m.subject
               ? items.flatMap((item) => item.section.subjects).find((s) => s.name === m.subject)
@@ -254,16 +310,24 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
               }}
             >
               <Button
+                className={dropdown ? 'facet-expand' : undefined}
                 aria-pressed={selected}
+                aria-expanded={dropdown ? panel === group : undefined}
                 data-tip={caption}
-                onPress={() => {
+                onPress={(event) => {
+                  if (dropdown) {
+                    toggle(group, event.target as HTMLButtonElement, event.pointerType === 'keyboard');
+                    if (!selected) apply({ group, tag: '', subject: '' });
+                    return;
+                  }
                   close();
                   apply({ group, tag: '', subject: '' });
                 }}
               >
-                {caption}
+                {dropdown ? <DropdownLabel>{caption}</DropdownLabel> : caption}
               </Button>
-              {more &&
+              {!mobile &&
+                more &&
                 expander(group, t('细分', 'Filter ') + (group ? label(group) : t('全部事件', 'all events')))}
             </div>
           );
@@ -284,71 +348,33 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
           )}
         </div>
       )}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            ref={popup}
-            className="facet-popover"
-            onMouseEnter={cancel}
-            initial={reduce ? false : { opacity: 0, y: -7 }}
-            animate={{ opacity: 1, y: 0, pointerEvents: 'auto' }}
-            exit={{ opacity: 0, y: -3, pointerEvents: 'none' }}
-            transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
+      {mobile ? (
+        <div ref={popup} className="facet-popover">
+          <Expand
+            open={open}
+            panelKey={panel ?? undefined}
+            onOpened={() => popup.current?.scrollIntoView({ block: 'nearest' })}
           >
-            <div className="facet-panel" key={panel}>
-              {panel === 'raw' ? (
-                <>
-                  {raw.length > 8 && needle(t('搜索原始分类', 'Search original categories'))}
-                  <Options
-                    title={t('原始分类', 'Original category')}
-                    selected={m.raw}
-                    values={[['', label('ALL')], ...raw.filter(contains).map((v): Option => [v, v])]}
-                    choose={(raw) => {
-                      apply({ raw });
-                      close();
-                    }}
-                  />
-                </>
-              ) : panel === 'scope' ? (
-                <ScopeOptions m={m} options={options} apply={apply} />
-              ) : (
-                <>
-                  {(actions.length > 1 || action) && (
-                    <Options
-                      title={panel === 'ability' ? t('技能键位', 'Ability key') : t('动作', 'Action')}
-                      selected={action}
-                      values={[['', label('ALL')], ...actions]}
-                      choose={(tag) => {
-                        search('');
-                        apply({ group: panel!, tag, subject: '' });
-                        if (
-                          !pinned &&
-                          !branch.some(({ section }) => (!tag || section.tag === tag) && section.subjects.length)
-                        )
-                          close();
-                      }}
-                    />
-                  )}
-                  {(names.size > 0 || who) && (
-                    <>
-                      {subjectsCount > 14 && needle(t('搜索关联对象', 'Search related names'))}
-                      <RelatedOptions
-                        names={names}
-                        selected={who}
-                        matches={contains}
-                        choose={(subject) => {
-                          apply({ group: panel!, tag: action, subject });
-                          close();
-                        }}
-                      />
-                    </>
-                  )}
-                </>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            {optionsPanel}
+          </Expand>
+        </div>
+      ) : (
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              ref={popup}
+              className="facet-popover"
+              onMouseEnter={cancel}
+              initial={reduce ? false : { opacity: 0, y: -7 }}
+              animate={{ opacity: 1, y: 0, pointerEvents: 'auto' }}
+              exit={{ opacity: 0, y: -3, pointerEvents: 'none' }}
+              transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
+            >
+              {optionsPanel}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
     </div>
   );
 
@@ -358,15 +384,14 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
     <>
       <button
         id="open-filters"
-        className="btn btn-sec"
+        className="btn btn-sec dropdown-button"
         aria-haspopup="dialog"
         aria-controls="filter-dialog"
         data-active={active}
         aria-label={active ? t('筛选已生效', 'Filters applied') : undefined}
         onClick={() => openPanel('filter-dialog')}
       >
-        {t('筛选', 'Filters')}
-        <Icon name="chevronDown" size={14} />
+        <DropdownLabel>{t('筛选', 'Filters')}</DropdownLabel>
       </button>
       <FindDialog id="filter-dialog" title={t('筛选', 'Filters')} onClose={close}>
         {content}

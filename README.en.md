@@ -8,7 +8,11 @@ Select the record or title in the upper left to open **About** on either the sou
 
 The tour starts the first time you enter the web workbench or complete offline setup. It covers search and playback, favorites and the library, batch processing and job history. Use **Next**, **Back** or the arrow keys. Select **Skip tour** or press Esc to exit. In **Settings → Help**, choose a chapter or select **Restart tour** to replay the full guide. On the web, open **Library** or **Batch** to see what each feature does and where to download the offline app. The tour marks unavailable steps **Offline app only**.
 
-On a phone, switch workspaces in the top bar. Tap the current name to open the directory, or the skin name to change skins. Tap the track title at the bottom to expand the player and details. Collapse it to keep listening, skip tracks or export while browsing. In **Settings → Appearance & layout**, enable **Compact rows** and choose **Save settings** to return to the workbench. **Reset column widths** closes Settings immediately and discards other unsaved changes.
+On a phone, switch workspaces in the top bar. Tap the current name to open the directory, or the skin name to change skins. In **Filters**, tap an event category with an arrow to select it and show its options. Tap it again to collapse the options.
+
+Tap the track title at the bottom to expand the player and details. Collapse it to keep listening, skip tracks or export while browsing.
+
+In **Settings → Appearance & layout**, enable **Compact rows** and choose **Save settings** to return to the workbench. **Reset column widths** closes Settings immediately and discards other unsaved changes.
 
 **Web 1.1.0** remains compatible with API 1.0 and resource format 1. A compatible LAU service or same-origin host supplies game data and audio. The static ZIP alone cannot read a game installation.
 

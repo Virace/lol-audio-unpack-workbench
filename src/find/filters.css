@@ -77,11 +77,8 @@
 .facet-pair .facet-expand {
   padding-inline: 3px 6px;
 }
-.facet-expand span {
-  overflow: hidden;
+.facet-expand .dropdown-text {
   max-width: 145px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .facets .facet-expand[aria-expanded='true'] svg:last-child {
   transform: rotate(180deg);
@@ -167,7 +164,7 @@ body[data-theme='hextech'] .facet-panel {
   .facet-pair .facet-expand {
     padding-inline: 2px 3px;
   }
-  .facet-expand span {
+  .facet-expand .dropdown-text {
     max-width: 92px;
   }
   .facet-pair > button:first-child {
@@ -195,7 +192,7 @@ body[data-theme='hextech'] .facet-panel {
   margin-top: 10px;
 }
 #filter-dialog .facet-summary span,
-#filter-dialog .facet-expand span,
+#filter-dialog .facet-expand .dropdown-text,
 #filter-dialog .facet-pair > button:first-child {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -208,18 +205,24 @@ body[data-theme='hextech'] .facet-panel {
   min-height: 34px;
   padding-inline: 9px;
   font-size: 13px;
+  line-height: 1.25;
 }
-#filter-dialog .facet-pair .facet-expand {
-  min-width: 34px;
-  padding-inline: 4px;
-  border-left: 1px solid var(--border-strong);
+#filter-dialog .facet-strip button {
+  display: inline-flex;
+  min-width: 0;
+  gap: 4px;
+  text-align: center;
 }
 #filter-dialog .facet-popover {
   position: static;
+  padding-top: 0;
   width: 100%;
   max-width: none;
 }
+/* 将面板上方的间距一起计入展开高度，避免开合时外边距跳出动画容器。 */
+#filter-dialog .facet-popover > div { display: flow-root; }
 #filter-dialog .facet-panel {
+  margin-top: 8px;
   overflow: visible;
   max-height: none;
   box-shadow: none;

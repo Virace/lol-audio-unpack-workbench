@@ -22,6 +22,6 @@ function Panel({ children, onOpened }: PanelProps) {
 }
 
 // 内容按实际高度展开。收起时立即退出键盘顺序，避免继续操作已过期的选项。
-export function Expand({ open, ...props }: PanelProps & { open: boolean }) {
-  return <AnimatePresence initial={false}>{open && <Panel {...props} />}</AnimatePresence>;
+export function Expand({ open, panelKey, ...props }: PanelProps & { open: boolean; panelKey?: string }) {
+  return <AnimatePresence initial={false}>{open && <Panel key={panelKey} {...props} />}</AnimatePresence>;
 }

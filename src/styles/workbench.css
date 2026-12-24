@@ -69,9 +69,6 @@ input:checked + .common-icon { color: var(--primary); }
 .object-title b { font-size: 15px; }
 #hero { flex: 1; }
 #hero .skin-inline-btn { min-width: 0; }
-#hero .skin-inline-btn span {
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
 #hero small { white-space: nowrap; }
 #skin-search { flex: none; }
 #hidden-skins { flex: none; }
