@@ -57,7 +57,7 @@ The offline app and web hosts with site preferences enabled keep recent manifest
 
 The web workbench remembers the last source and audio language you opened successfully. With IDs and the default URL, it goes straight to the orbit animation while checking the manifests and audio language. Even with cached manifests and portraits, checking the version and loading the roster and champion sounds may require additional CDN requests. Cancel while waiting, or clear **Open these manifests automatically next time** in the source selector. If the check fails or the audio language is unavailable, the form reopens so you can retry or choose another language. After using files or a custom URL, reselect the files or reenter the URL before checking the prefilled IDs. If site storage is unavailable, changes last only for the session. See [manifest handling](contract/v1/riot-cdn.md).
 
-With read feedback enabled, the workbench shows bytes received and the rate during sustained transfers. In **Settings → Help → Recent reads**, search for an action, request ID, bundle or byte range to distinguish retries, errors and cancellations. The log stays on this page. Retry failed audio details in place. If the browser blocks playback, click **Play** to continue.
+With read feedback enabled, the workbench shows bytes received and the transfer rate in KB/s. During a read, “— KB/s” means the rate is not yet available. In **Settings → Help → Recent reads**, search for an action, request ID, bundle or byte range to distinguish retries, errors and cancellations. The log stays on this page. Retry failed audio details in place. If the browser blocks playback, click **Play** to continue.
 
 ### Browser selection and downloads
 

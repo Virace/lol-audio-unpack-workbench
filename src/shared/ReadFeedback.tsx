@@ -19,6 +19,12 @@ export function byteLabel(total: number) {
   return (total / (1024 * 1024)).toFixed(2) + ' MiB';
 }
 
+function speedLabel(bytesPerSecond?: number) {
+  if (bytesPerSecond == null) return '— KB/s';
+  if (bytesPerSecond < 1000) return '<1 KB/s';
+  return Math.round(bytesPerSecond / 1000) + ' KB/s';
+}
+
 export function ReadFeedback({ signal, compact }: { signal: AbortSignal; compact?: boolean }) {
   useLanguage();
   const meter = readMeter(signal);
@@ -33,21 +39,22 @@ export function ReadFeedback({ signal, compact }: { signal: AbortSignal; compact
     processing: t('正在处理', 'Processing'),
     reading: t('正在读取', 'Reading'),
   }[phase];
-  const amount = bytes > 0 && byteLabel(bytes);
-  const rate = speed && byteLabel(speed) + '/s';
-  const title = [
+  const compactStage = retry && attempt ? stage + ' ' + attempt : stage;
+  const rate = phase === 'reading' && speedLabel(speed);
+  const detail = [
     role,
     stage,
     retry && attempt && [attempt, max_attempts].filter(Boolean).join('/'),
     total && completed != null && completed <= total && completed + '/' + total,
-    amount,
-    rate,
+    bytes > 0 && byteLabel(bytes),
   ]
     .filter(Boolean)
     .join(' · ');
   return (
-    <span className="read-feedback" title={title}>
-      {compact ? (retry ? stage + (attempt ? ' ' + attempt : '') : rate || amount || stage) : title}
+    <span className="read-feedback" title={rate ? detail + ' · ' + rate : detail}>
+      {!compact && detail}
+      {!compact && rate && ' · '}
+      {rate ? <span className="read-rate">{rate}</span> : compact && compactStage}
     </span>
   );
 }

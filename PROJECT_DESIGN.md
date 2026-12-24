@@ -52,7 +52,7 @@
 
 [等待提示](src/shared/OrbitProgress.tsx)与来源切换共用[原图图层](src/shared/orbit-art.ts)和[主题色](src/shared/orbit.css)。两颗星沿原轨道匀速移动，盘面转动，播放键保持朝右。系统要求减少动态效果时保留静态唱片、当前步骤和已用时间。[检索](src/find/SearchTransition.tsx)锁定旧内容，超过 230 毫秒才在中栏覆盖提示，步骤跟随实际调用。左栏仍可改选，取消、失败或首批媒体可用时解锁。切回游戏目录时先展示星环翻面。
 
-[读取进度](src/shared/read-progress.ts)按操作聚合已接收的正文，使用物理执行标识合并共享读，重试单独计量。速度取最近两秒的字节变化，空闲或处理中隐藏。组件独立订阅，避免每个数据包触发整页重绘。[读取记录](src/shared/read-trace.ts)只保留白名单字段，[使用帮助](src/settings/ReadingHistory.tsx)按需提取快照。无响应头的取消与 HTTP 错误分别显示。
+[读取进度](src/shared/read-progress.ts)按操作聚合已接收的正文，使用物理执行标识合并共享读，重试单独计量。速度取最近两秒的字节变化，按 1 KB = 1000 B 显示整数 KB/s。读取时样本不足显示「— KB/s」，其他阶段隐藏速度。紧凑视图将累计读取量留在悬停提示中。组件独立订阅，避免每个数据包触发整页重绘。[读取记录](src/shared/read-trace.ts)只保留白名单字段，[使用帮助](src/settings/ReadingHistory.tsx)按需提取快照。无响应头的取消与 HTTP 错误分别显示。
 
 [本机适配器](src/adapters/local.ts)负责 HTTP 操作名、二进制和试听流。[连接状态](src/shared/http.ts)与传输实现分离。断连只在工作台顶部提示一次并提供重新连接入口。恢复连接后可重新读取当前目录、可见头像和参数，提交结果不明时先核实任务状态，不自动重发提交。服务返回的业务错误和诊断编号仍在相关操作处显示。
 

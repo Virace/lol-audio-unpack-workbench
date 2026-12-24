@@ -21,6 +21,8 @@ select { font: inherit; color: inherit; }
 small, .muted { font-size: 11.5px; color: var(--text-2); }
 .mono, .info-card, .modal-body, .error { overflow-wrap: anywhere; }
 .read-feedback { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.read-rate { white-space: nowrap; }
+.progress-detail .read-rate { display: inline-block; min-width: 10ch; text-align: right; }
 .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .space { justify-content: space-between; }
 .wrap { flex-wrap: wrap; }
