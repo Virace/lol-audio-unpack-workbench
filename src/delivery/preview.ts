@@ -6,6 +6,7 @@ import { displayFolder } from '../shared/paths';
 
 import type { DeliveryPreview, DirectPreview, ExportPreview, Filename as FileName } from '../../contract/v1';
 import { backend, context, has, hasDownload } from '../shared/runtime';
+import { cancelRead, readCall } from '../shared/read-progress';
 import { trackDownload, validPlan, type DownloadProgress } from './download-feedback';
 type Preview = { payload: ExportPreview; lang: Language; files: FileName[]; error?: unknown };
 
@@ -43,21 +44,26 @@ export function useDownloadPreview(payload: DirectPreview | undefined, listing: 
     payload: DirectPreview;
     result?: DeliveryPreview;
     progress?: DownloadProgress;
+    signal?: AbortSignal;
     error?: unknown;
   }>();
   useEffect(() => {
     if (!payload) return;
     const controller = new AbortController();
-    const ctx = context(AbortSignal.any([controller.signal, listing, dialog]));
+    const signal = AbortSignal.any([controller.signal, listing, dialog]);
     const load = async () => {
-      if (ctx.signal.aborted) return;
+      if (signal.aborted) return;
+      const ctx = context(signal, 'previewDelivery');
       const progress = hasDownload('progress') ? trackDownload(ctx) : undefined;
-      if (progress) setState({ payload, progress });
+      if (progress || ctx.onReadProgress) setState({ payload, progress, signal });
       try {
-        const result = await backend.previewDelivery!(payload, ctx);
+        const result = await readCall(ctx, async () => {
+          const plan = await backend.previewDelivery!(payload, ctx);
+          if (!validPlan(plan, payload))
+            throw new Error(t('下载清单与当前选择不符。', 'The download plan does not match the selection.'));
+          return plan;
+        });
         if (ctx.signal.aborted) return;
-        if (!validPlan(result, payload))
-          throw new Error(t('下载清单与当前选择不符。', 'The download plan does not match the selection.'));
         setState({ payload, result });
       } catch (error) {
         if (!ctx.signal.aborted) setState({ payload, error });
@@ -69,7 +75,7 @@ export function useDownloadPreview(payload: DirectPreview | undefined, listing: 
     const timer = window.setTimeout(load, payload.filename ? 180 : 0);
     return () => {
       window.clearTimeout(timer);
-      controller.abort();
+      cancelRead(controller, 'selection');
     };
   }, [payload, listing, dialog]);
   return state?.payload === payload ? state : undefined;

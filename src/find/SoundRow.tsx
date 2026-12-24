@@ -6,6 +6,7 @@ import type { SoundHighlight } from '../shared/interaction';
 import type { Row, Track } from '../shared/track-types';
 import { errorWithId } from '../shared/http';
 import { followPlayback } from '../player/player';
+import { playControl, usePreviewActivity } from '../player/preview-activity';
 import { basename, size } from './catalog';
 import { choice } from './sound-selection';
 import { TrackDuration } from './AudioInfo';
@@ -47,6 +48,8 @@ export const SoundRow = memo(function SoundRow({ row, offset, view, highlight, s
   }, [active, highlight]);
   const activeKey = active ? view.selected?.t.key : undefined;
   const playing = active && view.playing === activeKey;
+  const activity = usePreviewActivity(activeKey);
+  const action = playControl(activity ?? (playing ? 'playing' : 'idle'), true);
   useLayoutEffect(() => {
     if (activeKey) return followPlayback(ref.current!, activeKey);
   }, [activeKey]);
@@ -97,10 +100,11 @@ export const SoundRow = memo(function SoundRow({ row, offset, view, highlight, s
       )}
       <button
         className="play-btn"
-        aria-label={(playing ? tr('暂停 ', 'Pause ') : tr('试听 ', 'Play ')) + title}
+        aria-label={action.label + ' ' + title}
+        data-tip={activity && action.label}
         disabled={!!t.issue}
       >
-        <Icon name={playing ? 'pause' : 'play'} size={14} />
+        <Icon name={action.icon} size={14} />
       </button>
       {has('favorites') && (
         <button

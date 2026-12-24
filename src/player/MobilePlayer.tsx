@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../shared/Icon';
 import { t } from '../shared/i18n';
+import { ReadFeedback } from '../shared/ReadFeedback';
 import type { PreviewState } from '../../contract/v1/playback';
 
 const inspector = document.getElementById('inspector')!;
@@ -26,10 +27,10 @@ function statusText({ phase, position, duration }: PreviewState) {
   return clock(position) + ' / ' + (duration ? clock(duration) : '–:––');
 }
 
-type Props = { title: string; state: PreviewState; progress: number };
+type Props = { title: string; state: PreviewState; progress: number; signal?: AbortSignal };
 
 // 标题按钮挂在检视栏的固定栏头，展开和收起共用原有的播放器、详情和导出操作。
-export function MobilePlayer({ title, state, progress }: Props) {
+export function MobilePlayer({ title, state, progress, signal }: Props) {
   const [expanded, setExpanded] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -73,7 +74,10 @@ export function MobilePlayer({ title, state, progress }: Props) {
         <Icon name="chevronDown" size={17} />
         <span className="mini-caption">
           <b>{title}</b>
-          <small id="mini-player-status">{statusText(state)}</small>
+          <small id="mini-player-status">
+            {statusText(state)}
+            {!expanded && state.phase === 'loading' && signal && <ReadFeedback signal={signal} compact />}
+          </small>
         </span>
       </button>
       <span className="mini-meter" aria-hidden="true">

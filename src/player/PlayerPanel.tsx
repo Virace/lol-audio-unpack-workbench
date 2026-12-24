@@ -1,6 +1,8 @@
 import { Icon } from '../shared/Icon';
 import { memo, useMemo, type ButtonHTMLAttributes } from 'react';
 import { t, useLanguage } from '../shared/i18n';
+import { errorText, errorWithId } from '../shared/http';
+import { ReadFeedback } from '../shared/ReadFeedback';
 import { Segments } from '../shared/Segments';
 import { trackName } from '../shared/track-labels';
 import { useGameNames } from '../shared/game-names';
@@ -10,6 +12,7 @@ import type { PreviewState } from '../../contract/v1/playback';
 import { capabilities, has } from '../shared/runtime';
 import { Locked } from '../shared/Locked';
 import { MobilePlayer } from './MobilePlayer';
+import { playControl } from './preview-activity';
 
 export const modes = [
   { id: 'once', zh: '单次播放', en: 'Play once' },
@@ -42,6 +45,7 @@ type PlayerProps = {
   favorite: boolean;
   mode: (typeof modes)[number];
   state: PreviewState;
+  signal?: AbortSignal;
   region?: Region;
   showRegion: boolean;
   speed: number;
@@ -90,16 +94,20 @@ const Peaks = memo(function Peaks({ peaks, played }: { peaks: number[]; played: 
   );
 });
 
-function Waveform({ state, region, actions, progress }: PlayerProps & { progress: number }) {
+function Waveform({ state, signal, region, actions, progress }: PlayerProps & { progress: number }) {
   const { waveform, seek } = capabilities.preview;
   const { position, phase } = state;
   const loading = phase === 'loading';
+  const failed = phase === 'failed';
+  const reason =
+    failed && state.error && ('error' in state.error ? errorWithId(state.error) : errorText(state.error));
+  const prompt = loading || failed || phase === 'blocked';
   const duration = state.duration ?? 0;
   const peaks = useMemo(() => displayPeaks(state.peaks), [state.peaks]);
   const label = clock(position);
   return (
     <>
-      <div className="big-wave-wrap" hidden={!waveform && !seek && !loading && phase !== 'blocked'}>
+      <div className="big-wave-wrap" hidden={!waveform && !seek && !prompt}>
         <div
           className="ab-region"
           data-ui="region"
@@ -113,27 +121,30 @@ function Waveform({ state, region, actions, progress }: PlayerProps & { progress
               : undefined
           }
         />
-        <div
-          className="big-wave"
-          data-ui="bars"
-          aria-busy={loading}
-          aria-label={loading && waveform ? t('正在读取并解码…', 'Reading and decoding…') : undefined}
-          role={loading && waveform ? 'status' : undefined}
-        >
-          {phase === 'blocked' ? (
-            <span className="playback-prompt" role="status">
-              {t('请点击播放继续试听', 'Click Play to continue.')}
-            </span>
-          ) : waveform ? (
-            <Peaks peaks={peaks} played={Math.ceil(progress * barCount)} />
-          ) : loading ? (
-            t('正在读取并解码…', 'Reading and decoding…')
-          ) : null}
+        <div className="big-wave" data-ui="bars" aria-busy={loading} aria-hidden={prompt}>
+          {waveform && <Peaks peaks={peaks} played={Math.ceil(progress * barCount)} />}
         </div>
+        {prompt && (
+          <div className="playback-prompt" data-state={phase} tabIndex={failed ? 0 : undefined}>
+            {failed ? (
+              <div role="status">
+                <strong>{t('试听失败', 'Playback failed')}</strong>
+                {reason && ' · ' + reason}
+              </div>
+            ) : loading ? (
+              <>
+                <span role="status">{t('正在准备试听…', 'Preparing audio…')}</span>
+                {signal && <ReadFeedback signal={signal} compact />}
+              </>
+            ) : (
+              <span role="status">{t('请点击播放继续试听', 'Click Play to continue.')}</span>
+            )}
+          </div>
+        )}
         <div
           className="playhead"
           data-ui="head"
-          hidden={!duration || phase === 'blocked'}
+          hidden={!duration || prompt}
           style={{ left: progress * 100 + '%' }}
         />
         {seek && (
@@ -145,7 +156,7 @@ function Waveform({ state, region, actions, progress }: PlayerProps & { progress
             step="0.01"
             aria-label={t('播放位置', 'Playback position')}
             value={position}
-            disabled={!duration || phase === 'blocked'}
+            disabled={!duration || prompt}
             aria-valuetext={label + ' / ' + clock(duration)}
             onChange={(event) => actions.seek(event.currentTarget.valueAsNumber)}
           />
@@ -160,11 +171,11 @@ function Waveform({ state, region, actions, progress }: PlayerProps & { progress
 }
 
 type TransportProps = Pick<PlayerProps, 'favorite' | 'mode' | 'actions'> & {
-  loading: boolean;
-  playing: boolean;
+  phase: PreviewState['phase'];
 };
-const Transport = memo(function Transport({ favorite, loading, playing, mode, actions }: TransportProps) {
+const Transport = memo(function Transport({ favorite, phase, mode, actions }: TransportProps) {
   const lang = useLanguage();
+  const action = playControl(phase);
   return (
     <div className="transport">
       {has('favorites') && (
@@ -180,13 +191,8 @@ const Transport = memo(function Transport({ favorite, loading, playing, mode, ac
       <PlayerButton name="previous" label={t('上一条', 'Previous track')} onClick={() => actions.skip(-1)}>
         <Icon name="previous" size={17} />
       </PlayerButton>
-      <PlayerButton
-        name="play"
-        label={loading ? t('取消加载', 'Cancel loading') : playing ? t('暂停', 'Pause') : t('播放', 'Play')}
-        data-state={loading ? 'loading' : playing ? 'playing' : 'ready'}
-        onClick={actions.toggle}
-      >
-        <Icon name={loading ? 'stop' : playing ? 'pause' : 'play'} size={21} />
+      <PlayerButton name="play" label={action.label} data-state={action.state} onClick={actions.toggle}>
+        <Icon name={action.icon} size={21} />
       </PlayerButton>
       <PlayerButton name="next" label={t('下一条', 'Next track')} onClick={() => actions.skip(1)}>
         <Icon name="next" size={17} />
@@ -257,15 +263,13 @@ const Volume = memo(function Volume({ speed, volume, muted, actions }: VolumePro
 
 export function PlayerPanel(props: PlayerProps) {
   const { track, favorite, state, mode, speed, volume, muted, region, actions } = props;
-  const loading = state.phase === 'loading',
-    playing = state.phase === 'playing';
   const revision = useGameNames();
   const title = useMemo(() => trackName(track) || 'ID ' + track.id, [track, revision]);
   const progress = state.duration ? Math.min(1, state.position / state.duration) : 0;
   const { type } = track;
   return (
     <div className="web-player">
-      <MobilePlayer title={title} state={state} progress={progress} />
+      <MobilePlayer title={title} state={state} progress={progress} signal={props.signal} />
       <div className="player-title">
         <b data-ui="title" data-tip={title}>
           {title}
@@ -282,7 +286,7 @@ export function PlayerPanel(props: PlayerProps) {
         </PlayerButton>
       </div>
       <Waveform {...props} progress={progress} />
-      <Transport {...{ favorite, loading, playing, mode, actions }} />
+      <Transport {...{ favorite, phase: state.phase, mode, actions }} />
       <Volume {...{ speed, volume, muted, actions }} />
       {capabilities.preview.seek && capabilities.preview.region && (
         <div className="ab-controls" data-ui="regionControls" hidden={!props.showRegion}>

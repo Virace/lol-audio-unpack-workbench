@@ -1,4 +1,5 @@
 import { manifestKey, parseVersionTable, versionTablePath as path, type VersionRow } from '../shared/manifests';
+import { beginRead } from '../shared/read-trace';
 
 export type { VersionRow };
 
@@ -22,17 +23,57 @@ export function versionsUrl(browserHost: boolean) {
 }
 
 export async function loadVersions(url: string, signal: AbortSignal) {
-  const response = await fetch(url, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-    mode: url === path ? 'same-origin' : 'cors',
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    redirect: 'error',
-    cache: 'no-cache',
-  });
-  if (response.status !== 200) throw new Error('Version table unavailable');
-  const { live, pbe } = parseVersionTable(new Uint8Array(await response.arrayBuffer()));
-  // 正式服按数值升序发布，菜单从最近的版本开始显示。
-  if (pbe) live.push(pbe);
-  return live.reverse();
+  const request = crypto.randomUUID();
+  const record = beginRead('versions', request);
+  const timeout = AbortSignal.timeout(15000);
+  let status: number | undefined;
+  let bytes = 0;
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.any([signal, timeout]),
+      mode: url === path ? 'same-origin' : 'cors',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+      cache: 'no-cache',
+    });
+    status = response.status || undefined;
+    if (response.status !== 200) throw new Error('Version table unavailable');
+    const body = new Uint8Array(await response.arrayBuffer());
+    bytes = body.byteLength;
+    const { live, pbe } = parseVersionTable(body);
+    // 正式服按数值升序发布，菜单从最近的版本开始显示。
+    if (pbe) live.push(pbe);
+    record.end(live.length ? 'success' : 'empty');
+    record.trace({
+      request_id: request,
+      execution_id: request,
+      attempt: 1,
+      received_bytes: bytes,
+      status,
+      outcome: 'success',
+    });
+    return live.reverse();
+  } catch (error) {
+    const outcome = signal.aborted ? 'cancelled' : 'failed';
+    record.end(outcome);
+    record.trace({
+      request_id: request,
+      execution_id: request,
+      attempt: 1,
+      received_bytes: bytes,
+      status,
+      outcome,
+      reason: signal.aborted
+        ? 'caller'
+        : timeout.aborted
+          ? 'timeout'
+          : !status
+            ? 'network'
+            : status === 200
+              ? 'invalid'
+              : 'http',
+    });
+    throw error;
+  }
 }

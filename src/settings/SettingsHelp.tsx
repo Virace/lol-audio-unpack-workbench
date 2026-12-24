@@ -5,6 +5,7 @@ import { mode } from '../shared/navigation';
 import { has } from '../shared/runtime';
 import { downloads, openAbout } from '../shell/Project';
 import { requestTour } from '../shell/Tour';
+import { ReadingHistory } from './ReadingHistory';
 
 export function SettingsHelp() {
   const welcome = mode === 'welcome';
@@ -63,6 +64,7 @@ export function SettingsHelp() {
           </a>
         )}
       </div>
+      {has('readProgress') && <ReadingHistory />}
     </>
   );
 }

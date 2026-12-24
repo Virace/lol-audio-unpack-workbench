@@ -3,7 +3,8 @@ import { settings, persist } from '../settings/preferences';
 import { t } from '../shared/i18n';
 import { PlayerPanel, modes, type PlayerActions } from './PlayerPanel';
 import { closeMobilePlayer } from './MobilePlayer';
-import { PreviewController, type Region } from './preview-stream';
+import { PreviewController, type Region, type UnloadReason } from './preview-stream';
+import { publishPreview } from './preview-activity';
 import { capabilities, has } from '../shared/runtime';
 import type { PreviewState } from '../../contract/v1/playback';
 import type { AudioInfo, Track } from '../shared/track-types';
@@ -106,6 +107,7 @@ function render(state = current?.stream.snapshot()) {
       volume={volume}
       muted={muted}
       state={state}
+      signal={stream.signal}
       region={stream.region}
       showRegion={!!(settings.region && capabilities.preview.region && capabilities.preview.seek)}
       actions={controls}
@@ -120,6 +122,7 @@ function update() {
   const playing = state.phase === 'playing',
     loading = state.phase === 'loading';
   const progress = state.duration ? Math.min(1, state.position / state.duration) : 0;
+  publishPreview(item.key, state.phase);
   render(state);
   if (playing && panelTimer == null) panelTimer = window.setInterval(update, 65);
   if (!playing && panelTimer != null) {
@@ -212,7 +215,7 @@ const controls: PlayerActions = {
   },
 };
 
-export function stop(keepPanel = false) {
+export function stop(keepPanel = false, reason: UnloadReason = 'selection') {
   if (!keepPanel) panel?.render(null);
   if (!current) return;
   const { stream, item, onState } = current;
@@ -222,7 +225,8 @@ export function stop(keepPanel = false) {
   for (const row of playbackRows.keys()) row.style.removeProperty('--played');
   clearInterval(panelTimer);
   panelTimer = undefined;
-  stream.unload();
+  stream.unload(reason);
+  publishPreview();
   onState({ key: item.key, playing: false, loading: false, progress: 0, duration: 0, channels: 0, rate: 0 });
 }
 

@@ -1,4 +1,5 @@
 import { has } from './runtime';
+import { cancelRead } from './read-progress';
 import { operations } from './operations';
 import { Icon } from './Icon';
 import { createContext, useContext, useState, useLayoutEffect, useRef, type ReactNode } from 'react';
@@ -96,7 +97,7 @@ export function clearProblem() {
   report?.(null);
 }
 export function closeDialog() {
-  session.abort();
+  cancelRead(session, 'dialog');
   dialog.close();
 }
 
@@ -178,7 +179,7 @@ export function showDialog(
   footer?: ReactNode,
   lockClose = false,
 ) {
-  session.abort();
+  cancelRead(session, 'dialog');
   session = new AbortController();
   flushSync(() =>
     dialogRoot.render(
@@ -192,7 +193,7 @@ export function showDialog(
 }
 dialog.addEventListener('close', () => {
   if (!dialog.open) {
-    session.abort();
+    cancelRead(session, 'dialog');
     dialogRoot.render(null);
   }
 });

@@ -10,6 +10,8 @@ import type {
 import { backend, capabilities, context, has, hasDownload, listingSignal } from '../shared/runtime';
 import { formatNumber, t, useLanguage } from '../shared/i18n';
 import { OrbitProgress } from '../shared/OrbitProgress';
+import { finishRead } from '../shared/read-progress';
+import { ReadFeedback } from '../shared/ReadFeedback';
 import { webSelectionLimit } from '../find/sound-selection';
 import { clearSources } from '../find/find-source';
 import { releaseIdlePortraits } from '../shared/portraits';
@@ -30,6 +32,7 @@ import { trackDownload, validReport, type DownloadProgress } from './download-fe
 
 type Submission = {
   start: number;
+  signal: AbortSignal;
   target: DirectDelivery['target'];
   download: DirectPreview;
   progress?: DownloadProgress;
@@ -37,12 +40,14 @@ type Submission = {
 
 function ZipProgress({
   start,
+  signal,
   selected,
   files,
   cdn,
   progress,
 }: {
   start: number;
+  signal: AbortSignal;
   selected: number;
   files: number;
   cdn: boolean;
@@ -58,6 +63,7 @@ function ZipProgress({
       detail={
         <>
           {progress && <DeliveryMeter progress={progress} />}
+          <ReadFeedback signal={signal} />
           <span>
             {t(
               `已选 ${count} 条声音 · 计划输出 ${planned} 个文件`,
@@ -160,9 +166,10 @@ function DirectExport({
   async function send(target: DirectDelivery['target'], resume?: Pending) {
     if (disabled || (!resume && checking) || running.current || (resume && pending !== resume)) return;
     running.current = true;
-    const ctx = context(AbortSignal.any([listing, request]));
+    const signal = AbortSignal.any([listing, request]);
+    const ctx = context(signal, 'deliver');
     const progress = target === 'download' && hasDownload('progress') ? trackDownload(ctx) : undefined;
-    setBusy({ start: performance.now(), target, download, progress });
+    setBusy({ start: performance.now(), target, download, progress, signal });
     setPending(undefined);
     setMessage('');
     try {
@@ -204,12 +211,22 @@ function DirectExport({
           result.action === 'write' &&
           result.request_ref &&
           backend.continueAction
-        )
+        ) {
+          finishRead(ctx, 'needs_action');
           return setPending(result);
+        }
         return setMessage(permissionMessage({ status: 'unavailable' }));
       }
       if (result.status === 'failed' || (result.status === 'download_started' && result.outcome !== undefined)) {
         if (!validReport(result, input)) return setMessage(unknown);
+        finishRead(
+          ctx,
+          result.status === 'failed'
+            ? 'failed'
+            : result.outcome === 'partial' || result.skipped
+              ? 'partial'
+              : 'success',
+        );
         if (result.outcome !== 'complete' || result.skipped) return setReport(result);
         closeDialog();
         const count = formatNumber(result.succeeded);
@@ -221,6 +238,7 @@ function DirectExport({
         );
       } else if (result.status === 'download_started') {
         if (input.allowPartial) return setMessage(unknown);
+        finishRead(ctx, 'success');
         closeDialog();
         toast(
           t(
@@ -237,6 +255,7 @@ function DirectExport({
           `Wrote ${count} of ${result.results.length} files.`,
         );
         if (!result.results.length || count !== result.count || count !== result.results.length) {
+          if (count > 0 && count < result.results.length) finishRead(ctx, 'partial');
           const failed = result.results.find((entry) => entry.status !== 'ok');
           return setMessage(
             text +
@@ -244,12 +263,18 @@ function DirectExport({
               ((failed && errorWithId(failed)) || t('请核对目标目录。', 'Check the destination folder.')),
           );
         }
+        finishRead(ctx, 'success');
         closeDialog();
         toast(text);
-      } else setMessage(permissionMessage(result));
+      } else {
+        if (result.status === 'cancelled') finishRead(ctx, 'cancelled');
+        setMessage(permissionMessage(result));
+      }
     } catch (error) {
       if (!ctx.signal.aborted) setMessage(permissionError(error));
     } finally {
+      // 未通过结构和计数校验的回执不能算成功。已确认的结果在关闭弹窗前就结束了记录。
+      finishRead(ctx, 'failed');
       progress?.finish();
       running.current = false;
       setBusy(undefined);
@@ -305,6 +330,7 @@ function DirectExport({
         {!pending && limits.zip && (
           <DownloadPaths items={items} result={plan?.result} error={plan?.error} progress={plan?.progress} />
         )}
+        {plan?.signal && !busy && <ReadFeedback signal={plan.signal} />}
         <p>
           {formats[format]} ·{' '}
           {items.length === 1 ? String(items[0].id) : t(`${items.length} 条`, `${items.length} sounds`)}
@@ -321,6 +347,7 @@ function DirectExport({
       </div>
       {archive && busy && (
         <ZipProgress
+          signal={busy.signal}
           start={busy.start}
           selected={items.length}
           files={archive.files.length}
@@ -329,6 +356,7 @@ function DirectExport({
         />
       )}
       {!archive && busy?.progress && <DeliveryMeter progress={busy.progress} />}
+      {!archive && busy && <ReadFeedback signal={busy.signal} />}
       {message && (
         <div className="error" role="alert">
           {message}

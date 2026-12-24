@@ -14,6 +14,7 @@ import { RequestFailure } from './http';
 import { acceptResources } from './resources';
 import type { Source } from './game-source';
 import { validCatalog } from './manifests';
+import { cancelRead, finishRead, observeCall } from './read-progress';
 
 const controller = new AbortController();
 export const lifetime = controller.signal;
@@ -32,19 +33,21 @@ export const hasLobby = (source: Source) => has('lobby') && (!source.manifest ||
 export const listingSignal = () => listing.signal;
 
 export function invalidateListing() {
-  listing.abort();
+  cancelRead(listing, 'selection');
   listing = new AbortController();
 }
 export function shutdown() {
-  listing.abort();
-  controller.abort();
+  cancelRead(listing, 'closed');
+  cancelRead(controller, 'closed');
 }
-export function context(signal?: AbortSignal): CallContext {
-  return {
+export function context(signal?: AbortSignal, action?: string, group = signal): CallContext {
+  const ctx = {
     language: language(),
     request_id: crypto.randomUUID(),
     signal: signal ? AbortSignal.any([lifetime, signal]) : lifetime,
   };
+  if (action && capabilities && has('readProgress')) observeCall(ctx, action, group ?? ctx.signal);
+  return ctx;
 }
 
 function incompatible(value?: Description, detail = '') {
@@ -114,6 +117,10 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     if (typeof provider[key] !== 'function') throw incompatible(value, key);
   }
   if (!enabled('setup') && typeof provider.chooseSource !== 'function') throw incompatible(value, 'chooseSource');
+  if (enabled('prepareSource')) {
+    for (const key of ['prepareSource', 'preparedPortrait', 'discardPreparation'] as const)
+      if (typeof provider[key] !== 'function') throw incompatible(value, key);
+  }
   if (
     caps.riotCdn !== undefined &&
     (typeof provider.inspectManifest !== 'function' || !validCatalog(caps.riotCdn, api.minor))
@@ -135,6 +142,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
       throw incompatible(value, 'previewDelivery');
   }
   need(enabled('skinArt'), 'cover');
+  need(enabled('prepareSource'), 'portraits');
   need(enabled('autoSave'), 'library');
   if ((enabled('batch') || enabled('saveSingle')) && !delivery.targets.includes('task'))
     throw incompatible(value, 'delivery.targets');
@@ -192,7 +200,23 @@ export function fromSource(opened: Opened, client?: string): Source {
   };
 }
 
-export function openPreview(item: Position, save: boolean) {
+const previewRequests = new WeakMap<AbortSignal, CallContext>();
+
+export function finishPreview(signal: AbortSignal, outcome: 'success' | 'failed' | 'cancelled') {
+  const request = previewRequests.get(signal);
+  if (request) finishRead(request, outcome);
+  previewRequests.delete(signal);
+}
+
+export function openPreview(item: Position, save: boolean, signal?: AbortSignal) {
   lifetime.throwIfAborted();
-  return backend.openPreview({ item, save: save && has('autoSave') }, context());
+  const ctx = context(signal, signal ? 'preview' : undefined);
+  try {
+    const stream = backend.openPreview({ item, save: save && has('autoSave') }, ctx);
+    if (signal && ctx.onReadProgress) previewRequests.set(signal, ctx);
+    return stream;
+  } catch (error) {
+    finishRead(ctx, 'failed');
+    throw error;
+  }
 }

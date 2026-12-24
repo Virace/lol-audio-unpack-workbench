@@ -1,0 +1,41 @@
+.sound-row button.parameter-retry[data-duration] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  min-height: 26px;
+  color: var(--primary);
+}
+.sound-row .parameter-retry:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.sound-row [data-duration][aria-busy='true'] {
+  max-width: 65px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.parameter-progress, .parameter-issue, .parameter-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  font-size: 12px;
+}
+#specs.parameter-progress { color: var(--text-2); }
+#specs.parameter-issue {
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.parameter-notice {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.parameter-notice details { flex: 1 1 120px; }
+.parameter-notice summary { cursor: pointer; line-height: 23px; margin-bottom: 0; color: var(--warn); }
+.parameter-notice details > div {
+  padding: 2px 0 3px;
+  color: var(--text-2);
+}
