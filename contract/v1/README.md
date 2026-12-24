@@ -1,10 +1,12 @@
-# 工作台接入指南 · API 1.2
+# 工作台接入指南 · API 1.3
 
 [业务接口](index.ts) · [挂载声明](browser.d.ts) · [基础示例](examples/basic.js) · [同源操作和示例](operations.md) · [试听](playback.md) · [Riot CDN 可选协议](riot-cdn.md) · [兼容范围](compatibility.json)
 
 工作台负责显示、筛选、勾选和操作反馈。接入方负责解释来源、核实原始位置、提供音频和交付文件。离线版直接访问 LAU 提供的首页。要在自己的页面接入另一种后端，请解压 `-contract.zip`，保留 `dist/` 与 `contract/v1/` 的相对位置。接入方无需安装 React、编译页面或提供 Python 路径。
 
 ## 后端接入与兼容性
+
+API 1.3 为浏览器下载增加两个独立的可选能力 [delivery.progress 和 delivery.partialZip](delivery.md)。前者仅在请求上下文提供 `onProgress` 时回报，后者仅在预览和提交都显式请求 `allowPartial: true` 时允许交付成功部分。原调用继续要求完整交付。本机 HTTP、目录写入、任务和资源格式不变。见[类型样本](examples/delivery.ts)。
 
 工作台最低要求 API 1.0 和资源格式 1。浏览器宿主注入 `Backend`，本机服务实现[同源 HTTP 操作](operations.md)。两种方式都通过握手声明能力。API 1.1 的 [Riot CDN 来源](riot-cdn.md)可选，未声明 `riotCdn` 时仍可使用目录来源。选取兼容版本见[选包规则](riot-cdn.md#下游选包)。
 
@@ -98,6 +100,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 | `browserPreferences` | 由工作台按站点保存界面、布局、播放偏好和教程已完成或跳过的标记。与本机 `profile`、`setup` 互斥 |
 | `bookmarks` | 已弃用。保留旧声明的类型兼容，工作台不读取、写入或删除既有记录。收藏原件使用 `favorites` |
 | `delivery.zip` | 要求 `download`、`exportPreview` 和 `previewDelivery`。多选另需 `delivery.multiple` |
+| `delivery.progress`、`delivery.partialZip` | API 1.3 起分别依赖 `delivery.zip`，缺省为关闭 |
 
 ### 浏览器选择与直接下载
 
@@ -107,7 +110,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 - 选择按首次出现的范围与 `stamp` 分组，组内相同 ID 和来源沿用第一次的 `preferred`。自定义 `filename` 只允许单位置文件名，不能带路径。`naming_language` 固定标签语言，`name_language` 决定游戏专名。
 - `organized` 启用对象目录后可按 `group_type`、`group_event` 分组。一个位置的不同关联事件分别保留。`unique_only` 只剔除已证实共用的内容。多文件或有目录时自动打包，`zip` 可强制单文件打包。这些开关默认关闭。
-- 无匹配时返回空列表，不提交。范围过期、来源变化、歧义或无法生成完整结果时拒绝操作。取消信号、切源和关闭应阻止迟到的下载。提交仍需唯一的 `submission`，一个包计一次 `download_started`，不代表已写入磁盘。
+- 无匹配时返回空列表，不提交。范围过期、来源变化或归属不清时拒绝操作。无法生成完整结果时默认拒绝，明确请求[部分交付](delivery.md)时才隔离可归属的失败。取消信号、切源和关闭应阻止迟到的下载。提交仍需唯一的 `submission`，一个包计一次 `download_started`，不代表已写入磁盘。
 
 ### 英雄和地图名单的双语约定
 
@@ -118,6 +121,8 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 工作台也接受地图的 `name_en`（地图名）和 `title_en`（默认模式名）。检索和批量处理共用一份来源名单，媒体库复用相同的字段解释，详见[名单与界面语言](operations.md#英雄名单与界面语言)。
 
 ## English quick start
+
+API 1.3 adds independent [progress and partial download capabilities](delivery.md#provider-checklist). Each requires `delivery.zip`. Send progress only through the optional call context callback. Keep all-or-nothing behavior unless a capable client explicitly requests `allowPartial: true` for preview and delivery. See the [typed sample](examples/delivery.ts). Local HTTP, directory writes and tasks are unchanged.
 
 The workbench requires API 1.0 and resource format 1. [Riot CDN](riot-cdn.md) is optional. Advertise `riotCdn` only when the provider supports manifest inspection and opening. Without it, directory access remains available and the workbench makes no CDN requests.
 

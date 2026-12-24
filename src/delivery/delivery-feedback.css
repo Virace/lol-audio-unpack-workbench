@@ -1,0 +1,54 @@
+.delivery-meter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  width: 100%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.delivery-meter progress {
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  accent-color: var(--primary);
+}
+.delivery-meter progress::-webkit-progress-bar { background: var(--surface-2); }
+.delivery-meter progress::-webkit-progress-value { background: var(--primary); }
+.delivery-current { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.delivery-warning { color: var(--warn); }
+.delivery-meter strong { color: var(--text); font-weight: 500; }
+.delivery-failures { font-size: 12px; line-height: 1.55; }
+.delivery-failures summary { cursor: pointer; color: var(--primary); }
+.delivery-failures .download-files { max-height: 15rem; overflow: auto; }
+.delivery-failure {
+  display: grid;
+  gap: 3px;
+  margin-top: 6px;
+  padding: 9px 11px;
+  background: var(--surface-2);
+  border-radius: var(--option-radius);
+  user-select: text;
+}
+.delivery-failure > :last-child, .delivery-failure summary { color: var(--warn); }
+.delivery-failures .line { margin-top: 8px; }
+.delivery-result { font-size: 13px; line-height: 1.6; }
+.delivery-result > [role=status] > strong { font-size: 15px; }
+.progress-message:has(.delivery-meter progress) .progress-light { display: none; }
+.progress-detail .delivery-meter { order: -1; width: min(92%, 344px); }
+.progress-detail .delivery-meter strong { color: var(--caption); }
+.progress-detail .delivery-meter progress { margin-block: 4px; }
+.progress-detail .delivery-meter progress::-webkit-progress-bar { background: color-mix(in srgb, var(--aura) 19%, transparent); }
+.progress-detail .delivery-meter progress::-webkit-progress-value { background: var(--flare); }
+@container waiting (height < 335px) {
+  .progress-content:has(.delivery-meter) .progress-art { width: 52px; }
+  .progress-message:has(.delivery-meter) > small { display: none; }
+}
+@container waiting (height < 230px) {
+  .progress-content:has(.delivery-meter) .progress-art { display: none; }
+  .progress-detail:has(.delivery-meter) > :not(.delivery-meter) { display: none; }
+  .delivery-meter { gap: 2px; }
+}

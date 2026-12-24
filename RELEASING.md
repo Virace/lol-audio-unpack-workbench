@@ -55,6 +55,8 @@ uv run --locked lau-web
 
 ## 在线工作台
 
+本地装配保留 API 1.2 的兼容组合，用于验证旧端等待和完整交付。网站首发候选还要实际协商 API 1.3 的 [下载进度与部分交付](contract/v1/delivery.md)。同一候选核实正常下载、可归属的单文件失败、全败、取消、切源和退避重试。回读成品、失败清单和下载次数，比较固定输入下进度开关的耗时与内存。仅有旧握手通过不足以确认这些交互。
+
 本仓的 [deploy-site](.github/workflows/deploy-site.yml) 从本仓和 [LAU Web](https://github.com/Virace/lol-audio-unpack-web) 的公开发行附件组装 [lauw.oogoo.top](https://lauw.oogoo.top/)。[宿主页](site/start.js) 在同一来源加载 `mountWorkbench`、`createBackend` 和后端配套资源。启动时不探测本机服务，未授权时不读游戏目录。这里不更新 LAU 本体或文档站。
 
 ### 本地装配
@@ -89,6 +91,8 @@ aube run site .temp/site-review/lol-audio-unpack-workbench-1.1.0-manifest.json /
 - 只改固定表时，普通提交不会触发站点更新。获得发布授权后用 `main` 上的 `build` 检查成品，再按授权运行 `sync` 或指定两份标签的 `deploy`。切换构建会保留上版延迟加载资源，单独换表复用原有目录。上线后若核验失败，检查 Worker 部署记录，按已批准的回退方案恢复上一个通过验收的 Worker 版本，再核对两个 JSON 和实际操作。指定旧标签仍会使用当前宿主和当前固定表。
 
 ## Handoff in English
+
+Keep API 1.2 combinations for backward compatibility checks. The first online release must also verify both [API 1.3 download capabilities](contract/v1/delivery.md#provider-checklist) on the same candidate. Check the archive and failure report, count download starts, exercise cancellation and source changes, and compare time and memory with progress enabled and disabled on identical inputs.
 
 For the website, keep both the static and contract ZIPs beside the workbench manifest. Keep the backend ZIP and resource JSON beside the Web manifest. Run `aube run site <workbench-manifest> <backend-manifest> --serve`. Open the printed loopback URL and stop with Ctrl+C. Restart with `node tools/site-preview.mjs <site-directory> [port]`. The site requires the version picker, API 1.2 or a compatible 1.x minor, nonempty `riotCdn.pairs`, resource format 1, source selection, and browser downloads. A backend advertising ZIP delivery must also provide export previews.
 

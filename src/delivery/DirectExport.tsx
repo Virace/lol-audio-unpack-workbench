@@ -1,7 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { DirectDelivery, DirectPreview, ExportFormat, Position, SelectionItem } from '../../contract/v1';
-import { backend, capabilities, context, has, listingSignal } from '../shared/runtime';
-import { t, useLanguage } from '../shared/i18n';
+import type {
+  DeliveryReport,
+  DirectDelivery,
+  DirectPreview,
+  ExportFormat,
+  Position,
+  SelectionItem,
+} from '../../contract/v1';
+import { backend, capabilities, context, has, hasDownload, listingSignal } from '../shared/runtime';
+import { formatNumber, t, useLanguage } from '../shared/i18n';
 import { webSelectionLimit } from '../find/sound-selection';
 import { clearSources } from '../find/find-source';
 import { releaseIdlePortraits } from '../shared/portraits';
@@ -17,6 +24,13 @@ import { DownloadOptions, downloadOptions } from './DownloadOptions';
 import { ExportNames, exportSource, useExportNames } from './ExportNames';
 import { DownloadPaths, ExportPaths } from './ExportPaths';
 import { useDownloadPreview, useExportPreview } from './preview';
+import { DeliveryMeter, DownloadResult } from './DeliveryFeedback';
+import { trackDownload, validReport, type DownloadProgress } from './download-feedback';
+
+type Submission = {
+  download: DirectPreview;
+  progress?: DownloadProgress;
+};
 
 function DirectExport({
   items,
@@ -42,7 +56,8 @@ function DirectExport({
   const { format, sample_format, group_type, group_event } = preferences;
   const [options, setOptions] = useState(() => downloadOptions(!single));
   const [pending, setPending] = useState<Pending>();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<Submission>();
+  const [report, setReport] = useState<DeliveryReport>();
   const [message, setMessage] = useState('');
   const running = useRef(false);
   const [listing] = useState(listingSignal);
@@ -65,6 +80,7 @@ function DirectExport({
       naming_language: lang,
       ...names.options,
       ...(limits.zip && {
+        ...(hasDownload('partialZip') && { allowPartial: true }),
         organized: options.organized,
         group_type: options.organized && group_type,
         group_event: options.organized && group_event,
@@ -77,22 +93,28 @@ function DirectExport({
     }),
     [items, format, sample_format, group_type, group_event, lang, limits.zip, names.options, options, single],
   );
-  const plan = useDownloadPreview(limits.zip && !pending ? download : undefined, listing, request);
+  const plan = useDownloadPreview(
+    limits.zip && !pending && !report ? (busy?.download ?? download) : undefined,
+    listing,
+    request,
+  );
   useLayoutEffect(() => {
     listing.addEventListener('abort', closeDialog, { once: true });
     return () => {
       listing.removeEventListener('abort', closeDialog);
     };
   }, [listing]);
-  const disabled = busy || listing.aborted || request.aborted;
+  if (report) return <DownloadResult result={report} items={items} />;
+  const disabled = !!busy || listing.aborted || request.aborted;
   const checking = limits.zip ? !plan?.result?.files.length : !!preview && !files;
   async function send(target: DirectDelivery['target'], resume?: Pending) {
     if (disabled || (!resume && checking) || running.current || (resume && pending !== resume)) return;
     running.current = true;
-    setBusy(true);
+    const ctx = context(AbortSignal.any([listing, request]));
+    const progress = target === 'download' && hasDownload('progress') ? trackDownload(ctx) : undefined;
+    setBusy({ download, progress });
     setPending(undefined);
     setMessage('');
-    const ctx = context(AbortSignal.any([listing, request]));
     try {
       // 手机批量下载前只丢弃可重建的缓存。当前目录、勾选快照和试听会话继续由工作台持有。
       if (phone && !single && target === 'download' && !resume) {
@@ -100,17 +122,22 @@ function DirectExport({
         releaseIdlePortraits();
       }
       // 用户点击直接进入适配器。继续授权只提交短期引用，不重新发送交付内容。
+      const input = { ...download, target };
+      if (target !== 'download') delete input.allowPartial;
       const result = await (resume
         ? backend.continueAction?.({ action: 'write', request_ref: resume.request_ref }, ctx)
         : backend.deliver(
             {
-              ...download,
-              target,
+              ...input,
               submission: crypto.randomUUID(),
             },
             ctx,
           ));
       if (ctx.signal.aborted) return;
+      const unknown = t(
+        '交付结果不明确，请核对文件后再操作。',
+        'Unknown delivery result. Check your files before trying again.',
+      );
       if (
         !result ||
         result.status === 'chosen' ||
@@ -119,12 +146,7 @@ function DirectExport({
           (target !== 'download' || !Number.isSafeInteger(result.count) || result.count < 1)) ||
         (result.status === 'written' && (target !== 'directory' || !Array.isArray(result.results)))
       )
-        return setMessage(
-          t(
-            '交付结果不明确，请核对文件后再操作。',
-            'Unknown delivery result. Check your files before trying again.',
-          ),
-        );
+        return setMessage(unknown);
       if (result.status === 'needs_action') {
         if (
           !resume &&
@@ -136,7 +158,19 @@ function DirectExport({
           return setPending(result);
         return setMessage(permissionMessage({ status: 'unavailable' }));
       }
-      if (result.status === 'download_started') {
+      if (result.status === 'failed' || (result.status === 'download_started' && result.outcome !== undefined)) {
+        if (!validReport(result, input)) return setMessage(unknown);
+        if (result.outcome !== 'complete' || result.skipped) return setReport(result);
+        closeDialog();
+        const count = formatNumber(result.succeeded);
+        toast(
+          t(
+            `成功导出 ${count} 个文件，已发起下载。`,
+            `Download started for ${count} ${result.succeeded === 1 ? 'file' : 'files'}.`,
+          ),
+        );
+      } else if (result.status === 'download_started') {
+        if (input.allowPartial) return setMessage(unknown);
         closeDialog();
         toast(
           t(
@@ -166,8 +200,9 @@ function DirectExport({
     } catch (error) {
       if (!ctx.signal.aborted) setMessage(permissionError(error));
     } finally {
+      progress?.finish();
       running.current = false;
-      setBusy(false);
+      setBusy(undefined);
     }
   }
   return (
@@ -216,7 +251,9 @@ function DirectExport({
           )}
         </small>
       )}
-      {!pending && limits.zip && <DownloadPaths result={plan?.result} error={plan?.error} />}
+      {!pending && limits.zip && (
+        <DownloadPaths items={items} result={plan?.result} error={plan?.error} progress={plan?.progress} />
+      )}
       <p>
         {formats[format]} ·{' '}
         {items.length === 1 ? String(items[0].id) : t(`${items.length} 条`, `${items.length} sounds`)}
@@ -230,6 +267,7 @@ function DirectExport({
         </p>
       )}
       {pending && <p role="status">{permissionMessage(pending)}</p>}
+      {busy?.progress && <DeliveryMeter progress={busy.progress} />}
       {message && <p role="alert">{message}</p>}
       <DialogFooter>
         <button className="btn btn-sec" onClick={closeDialog}>
