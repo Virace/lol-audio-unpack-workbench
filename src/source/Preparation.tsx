@@ -73,14 +73,24 @@ export function PortraitStatus({ source }: { source: Source }) {
   return batch ? <BatchMeter batch={batch} /> : null;
 }
 
-type View = Preparation & { request: OpenRequest; start: number; cancel: () => void };
-function Preparing({ state }: { state: View }) {
+type View = Preparation & {
+  start: number;
+  signal: AbortSignal;
+  locale?: string;
+  manifest?: OpenRequest['manifest'];
+  restoring?: boolean;
+  cancel: () => void;
+};
+export function Preparing({ state }: { state: View }) {
   useLanguage();
   const main = useRef<HTMLDivElement>(null);
-  const { stage, request, start, canCancel, source, batch, enter } = state;
-  const { input, signal, manifest } = request;
-  const locale = source?.locale || input.locale;
-  const name = manifest ? 'Riot CDN · ' + displayVersion(manifest) : source?.label || t('游戏目录', 'Game folder');
+  const { stage, signal, manifest, start, canCancel, source, batch, enter } = state;
+  const locale = source?.locale || state.locale;
+  const name = manifest
+    ? 'Riot CDN · ' + displayVersion(manifest)
+    : state.restoring
+      ? 'Riot CDN'
+      : source?.label || t('游戏目录', 'Game folder');
   const unavailable = !has('portraits') || (manifest && !manifest.lcu && !source?.metadata_locale);
   useLayoutEffect(() => {
     main.current?.focus({ preventScroll: true });
@@ -103,6 +113,7 @@ function Preparing({ state }: { state: View }) {
     <div
       ref={main}
       className="source-preparation"
+      data-restoring={state.restoring || undefined}
       data-committing={!canCancel || undefined}
       tabIndex={-1}
       aria-label={stageLabel[stage]()}
@@ -141,16 +152,18 @@ export function usePreparation() {
   const [state, show] = useState<View>();
   const active = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => active.current?.abort(), []);
-  async function prepare(options: OpenRequest) {
+  async function prepare(options: OpenRequest, restoreStart?: number) {
     active.current?.abort();
     const controller = (active.current = new AbortController());
     const signal = AbortSignal.any([controller.signal, options.signal, lifetime]);
     const request = { ...options, signal };
-    const start = performance.now();
+    const { input, manifest } = options;
+    const start = restoreStart ?? performance.now();
+    const restoring = restoreStart !== undefined;
     const cancel = () => cancelRead(controller, 'user');
     try {
       return await openSource(request, (next) => {
-        if (!signal.aborted) show({ ...next, start, request, cancel });
+        if (!signal.aborted) show({ ...next, start, signal, locale: input.locale, manifest, restoring, cancel });
       });
     } catch (error) {
       if (!signal.aborted) throw error;

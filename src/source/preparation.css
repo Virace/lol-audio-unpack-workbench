@@ -2,6 +2,10 @@
 .source-view:has(.source-preparation) .manifest-footer,
 .source-view:has(.source-preparation) .recent-manifests,
 .source-view:has(.source-preparation) > .text-button { display: none; }
+.source-view:has(.source-preparation[data-restoring]) {
+  .portal > :is(.back, h1, .entry-option),
+  .handheld .sky-scene .cosmos { display: none; }
+}
 .source-view .source-preparation {
   display: grid;
   justify-items: center;
@@ -18,6 +22,7 @@
   position: relative;
   width: 100%;
   height: 210px;
+  overflow: visible;
   background: none;
   backdrop-filter: none;
   color: var(--tone);

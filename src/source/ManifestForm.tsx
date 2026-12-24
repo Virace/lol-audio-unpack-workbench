@@ -18,7 +18,7 @@ import { ManifestPicker, MissingLcu } from './ManifestPicker';
 import type { VersionRow } from './version-table';
 import { AudioLocales } from './AudioLocales';
 import { ManifestHistory, rememberManifest, useManifestHistory } from './ManifestHistory';
-import { usePreparation } from './Preparation';
+import { Preparing, usePreparation } from './Preparation';
 import { startupSource } from './recent-source';
 
 export default function ManifestForm({
@@ -42,7 +42,7 @@ export default function ManifestForm({
   const [selected, setSelected] = useState<VersionRow | undefined>(() => rows[0]);
   const [bundle, setBundle] = useState('');
   const [error, setError] = useState('');
-  const [checking, setChecking] = useState<AbortSignal>();
+  const [checking, setChecking] = useState<{ signal: AbortSignal; restoreStart?: number }>();
   const busy = !!checking;
   const [preferred, setPreferred] = useState(() => resume?.locale);
   const [confirm, setConfirm] = useState(resume?.mode === 'confirm');
@@ -123,7 +123,8 @@ export default function ManifestForm({
     let manifest = result;
     let code = locale;
     setError('');
-    setChecking(signal);
+    const restoreStart = restoring ? performance.now() : undefined;
+    setChecking({ signal, restoreStart });
     try {
       if (!manifest) {
         const checked = await inspect(context(signal, 'inspectManifest'));
@@ -131,14 +132,17 @@ export default function ManifestForm({
         manifest = checked.entry;
         code = checked.code;
       }
-      const next = await prepare({
-        input: { kind: 'cdn', source_ref: manifest.source_ref, locale: code },
-        manifest,
-        storage,
-        signal,
-        attach,
-        active: !!source,
-      });
+      const next = await prepare(
+        {
+          input: { kind: 'cdn', source_ref: manifest.source_ref, locale: code },
+          manifest,
+          storage,
+          signal,
+          attach,
+          active: !!source,
+        },
+        restoreStart,
+      );
       if (next?.manifest) rememberManifest(next.manifest, automatic);
       else if (!next && restoring && !signal.aborted) cancelRestore?.();
     } catch (reason) {
@@ -161,7 +165,27 @@ export default function ManifestForm({
       }
     }
   }
+  function cancelCheck() {
+    if (active.current) cancelRead(active.current, 'user');
+    setChecking(undefined);
+    if (checking?.restoreStart !== undefined) cancelRestore?.();
+  }
   if (view) return view;
+  // 自动恢复从核对 ID 开始共用一个等待页，拿到新回执后再显示版本。
+  if (checking?.restoreStart !== undefined)
+    return (
+      <Preparing
+        state={{
+          stage: 'open',
+          start: checking.restoreStart,
+          signal: checking.signal,
+          locale: preferred,
+          restoring: true,
+          canCancel: true,
+          cancel: cancelCheck,
+        }}
+      />
+    );
   return (
     <form
       className="editor manifest"
@@ -236,19 +260,9 @@ export default function ManifestForm({
                 ? t('正在重新检测上次的清单', 'Checking previous manifests')
                 : t('正在检测清单', 'Checking manifests')}
             </span>
-            <ReadFeedback signal={checking} />
-            <button
-              className="link"
-              type="button"
-              onClick={() => {
-                if (active.current) cancelRead(active.current, 'user');
-                setChecking(undefined);
-                if (preferred && resume?.mode === 'auto') cancelRestore?.();
-              }}
-            >
-              {preferred && resume?.mode === 'auto'
-                ? t('取消，选择其他来源', 'Cancel and choose another source')
-                : t('取消检测', 'Cancel check')}
+            <ReadFeedback signal={checking.signal} />
+            <button className="link" type="button" onClick={cancelCheck}>
+              {t('取消检测', 'Cancel check')}
             </button>
           </div>
         )}
