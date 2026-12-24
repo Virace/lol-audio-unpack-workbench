@@ -21,6 +21,7 @@ import { GameNameToggle } from '../shared/GameNameToggle';
 import { gameLocales, nameFallback, nameLanguage, useGameNames } from '../shared/game-names';
 import type { TrackScope } from '../shared/track-types';
 import { FindDialog, useMobileFind } from './MobileFind';
+import { QueryInput } from './QueryInput';
 
 const sections = {
   champion: ['英雄', 'Champions'],
@@ -322,7 +323,7 @@ function Roster({
       </div>
       <div className="left-search-box">
         <div className="name-search-line">
-          <input
+          <QueryInput
             className="input"
             id="roster-search"
             type="search"
@@ -336,7 +337,7 @@ function Roster({
                   : t('搜名称、外号或拼音', 'Name or alias')
             }
             value={query}
-            onChange={(event) => onQuery(event.target.value)}
+            onQuery={onQuery}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && canLocate) locate();
             }}

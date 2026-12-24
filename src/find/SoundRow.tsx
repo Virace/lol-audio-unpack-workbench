@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { Icon } from '../shared/Icon';
-import { t as tr } from '../shared/i18n';
+import { t as tr, useLanguage } from '../shared/i18n';
 import { label } from '../shared/labels';
 import type { SoundHighlight } from '../shared/interaction';
 import type { Row, Track } from '../shared/track-types';
@@ -30,7 +30,8 @@ export type SoundView = {
 
 type SoundProps = { row: Row; offset: number; view: SoundView; highlight?: SoundHighlight };
 
-export function SoundRow({ row, offset, view, highlight }: SoundProps) {
+export const SoundRow = memo(function SoundRow({ row, offset, view, highlight }: SoundProps) {
+  useLanguage();
   const ref = useRef<HTMLDivElement>(null);
   const { t, index } = row,
     { parameters } = view;
@@ -153,4 +154,4 @@ export function SoundRow({ row, offset, view, highlight }: SoundProps) {
       )}
     </div>
   );
-}
+});

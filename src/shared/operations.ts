@@ -37,7 +37,12 @@ function extension<K extends ExtensionName>(key: K) {
     const value = await fn.call(backend.extensions, data ?? {}, ctx);
     ctx.signal.throwIfAborted();
     if (key === 'portrait' || key === 'item-icon' || key === 'cover') {
-      if (ArrayBuffer.isView(value)) return new Blob([new Uint8Array(value)]);
+      if (ArrayBuffer.isView(value)) {
+        // 浏览器后端和工作台在不同窗口，不能靠 instanceof 识别普通缓冲区。Blob 自行复制视图范围。
+        if (Object.prototype.toString.call(value.buffer) === '[object ArrayBuffer]')
+          return new Blob([value as Uint8Array<ArrayBuffer>]);
+        return new Blob([new Uint8Array(value)]);
+      }
     }
     return value;
   };

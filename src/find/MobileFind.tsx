@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../shared/Icon';
 import { t } from '../shared/i18n';
 import './mobile-find.css';
@@ -34,6 +34,8 @@ export function FindDialog({
   onClose?(): void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const roster = id === 'roster-dialog';
+  const [visible, setVisible] = useState(false);
   useLayoutEffect(() => {
     const dialog = ref.current!;
     const find = dialog.closest<HTMLElement>('#find')!;
@@ -41,13 +43,16 @@ export function FindDialog({
     const observer = new MutationObserver(() => {
       const library = id.startsWith('library-');
       if (dialog.open && (find.hidden || find.classList.contains('show-favorites') !== library)) dialog.close();
+      if (roster) setVisible(dialog.open);
     });
     observer.observe(find, { attributes: true, attributeFilter: ['hidden', 'class'] });
+    // 关闭的目录仍可由外部按钮打开。只保留对话框外壳，搜索词和当前英雄由检索会话维护。
+    if (roster) observer.observe(dialog, { attributes: true, attributeFilter: ['open'] });
     return () => {
       observer.disconnect();
       dialog.close();
     };
-  }, [id]);
+  }, [id, roster]);
   return (
     <dialog
       id={id}
@@ -66,7 +71,7 @@ export function FindDialog({
             <Icon name="close" />
           </button>
         </header>
-        {children}
+        {(!roster || visible) && children}
         {id.endsWith('filter-dialog') && (
           <div className="find-dialog-footer">
             <button className="btn btn-primary" onClick={() => ref.current?.close()}>

@@ -136,10 +136,14 @@ function DialogContent({
   useLanguage();
   const [host, setHost] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    if (!locked) return;
-    const prevent = (e: Event) => e.preventDefault();
-    dialog.addEventListener('cancel', prevent);
-    return () => dialog.removeEventListener('cancel', prevent);
+    // Esc 与关闭按钮同步撤销本次调用，不能等下一帧 close 事件后才中断清单读取。
+    const cancel = (event: Event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      if (!locked) closeDialog();
+    };
+    dialog.addEventListener('cancel', cancel);
+    return () => dialog.removeEventListener('cancel', cancel);
   }, [locked]);
   return (
     <>
@@ -186,11 +190,6 @@ export function showDialog(
   if (!dialog.open) dialog.showModal();
   return dialog;
 }
-dialog.addEventListener('cancel', (event) => {
-  queueMicrotask(() => {
-    if (!event.defaultPrevented && !dialog.open) session.abort();
-  });
-});
 dialog.addEventListener('close', () => {
   if (!dialog.open) {
     session.abort();

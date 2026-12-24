@@ -4,9 +4,9 @@ import { closeMobilePlayer, stop } from './player/player';
 import { deliverDirect } from './delivery/DirectExport';
 import { operations } from './shared/operations';
 import { ServiceDisconnected, errorText, type ErrorRecord } from './shared/http';
-import { languagePreference, setLanguage, t } from './shared/i18n';
-import { namingNote, restoreLanguage } from './shared/LanguagePicker';
-import { setNameSource, nameFallback } from './shared/game-names';
+import { t } from './shared/i18n';
+import { restoreLanguage } from './shared/LanguagePicker';
+import { setNameSource } from './shared/game-names';
 import { explainNames } from './shared/GameNameToggle';
 import { directories } from './shared/paths';
 import type { Task } from './tasks/task-types';
@@ -15,7 +15,7 @@ import type { SelectionItem } from './shared/track-types';
 import type { ExportFormat } from './delivery/formats';
 import type { Boot } from './settings/setup';
 import { closeDialog, dialogSignal } from './shared/dialog';
-import { appearance } from './shell/Studio';
+import { applyPreferences, restoreBrowser } from './shell/startup';
 import { $, problem, setPortraitSource, toast } from './shared/common';
 import { chooseClient, migrationView } from './settings/setup';
 import { openLibrary, openSettings } from './settings/SettingsDialog';
@@ -27,10 +27,8 @@ import { mountBatch, leaveBatch, showHistory } from './batch/batch';
 import { mountFind, showFavorites, gameEntry, resumeGame, suspendFind } from './find/find';
 import { clearSourceTransition, playSourceTransition } from './shell/source-transition';
 import { settings, loadSettings, persist } from './settings/preferences';
-import { browserPreferences } from './settings/browser-preferences';
 import { setFavorites, archiveFavorites, refreshLibrary, prepareLibrary, libraryEntry } from './library/favorites';
 import { revealChange } from './shared/interaction';
-import './shared/controls';
 
 let connecting = false;
 let message: ErrorRecord | undefined;
@@ -303,13 +301,8 @@ async function init(): Promise<void> {
       restoreLanguage(ui_language);
       loadSettings(savedSettings);
       if (has('favorites')) setFavorites(profile.favorites);
-    } else if (has('browserPreferences')) {
-      const { ui_language, ...savedSettings } = browserPreferences();
-      restoreLanguage(ui_language);
-      loadSettings(savedSettings);
-    }
-    appearance(settings);
-    document.body.classList.toggle('dense', settings.dense);
+    } else restoreBrowser();
+    applyPreferences();
     render();
     window.dispatchEvent(new Event('profile-loaded'));
     if (!info) {
@@ -365,13 +358,12 @@ async function init(): Promise<void> {
   }
 }
 
-window.addEventListener('languagechange', () => {
-  if (languagePreference() === 'auto' && setLanguage('auto')) toast(nameFallback() || namingNote());
-});
-window.addEventListener('language-save-error', (event) => toast((event as CustomEvent<string>).detail));
-
-export function start() {
+export function start(source?: Source) {
   listenForDrops(() => ctx.source, attach);
+  if (source) {
+    window.dispatchEvent(new Event('profile-loaded'));
+    return attach(source);
+  }
   return init();
 }
 export function dispose() {

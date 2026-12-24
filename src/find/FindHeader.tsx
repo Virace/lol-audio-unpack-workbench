@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { Portrait } from '../shared/Portrait';
 import { Segments } from '../shared/Segments';
 import { Filters } from './Filters';
+import { QueryInput } from './QueryInput';
 import type { filterResults, Selection } from './filter-results';
 import type { CatalogEntry } from './FindRoster';
 import { types } from '../shared/track-types';
@@ -175,7 +176,7 @@ function Header({
         </small>
       )}
       <div className="filter-bar">
-        <input
+        <QueryInput
           className="input"
           type="search"
           id="search"
@@ -183,7 +184,7 @@ function Header({
           aria-label={t('搜索当前对象', 'Search this entry')}
           title={placeholder}
           value={q}
-          onChange={(event) => onQuery(event.target.value)}
+          onQuery={onQuery}
         />
         {mobile ? panel : audioTypes}
       </div>

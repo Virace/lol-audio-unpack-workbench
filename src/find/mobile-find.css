@@ -140,7 +140,12 @@
   #roster-dialog .recent-strip { margin-top: 6px; padding: 0; }
   #roster-dialog .recent-pill { height: 30px; font-size: 12px; }
   #roster-dialog .roster-scroll { padding-inline: 8px; scroll-padding-top: 26px; }
-  #roster-dialog #roster .roster-item { gap: 7px; }
+  /* 首次弹出时只排版附近的名字。行内上下各有 5px 留白，测量过的多行标题沿用实际高度。 */
+  #roster-dialog #roster .roster-item {
+    gap: 7px;
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 34px;
+  }
   #roster-dialog #roster .entry-name, #roster-dialog .entry-name small, #roster-dialog .roster-item .muted {
     white-space: normal;
     overflow-wrap: anywhere;

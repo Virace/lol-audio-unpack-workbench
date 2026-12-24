@@ -3,6 +3,9 @@ import type { DirectDelivery, DirectPreview, ExportFormat, Position, SelectionIt
 import { backend, capabilities, context, has, listingSignal } from '../shared/runtime';
 import { t, useLanguage } from '../shared/i18n';
 import { webSelectionLimit } from '../find/sound-selection';
+import { clearSources } from '../find/find-source';
+import { releaseIdlePortraits } from '../shared/portraits';
+import { phone } from '../source/directory';
 import { showSelectionLimit } from '../find/SelectionLimit';
 import { closeDialog, dialogSignal, DialogFooter, showDialog, toast } from '../shared/dialog';
 import { errorWithId } from '../shared/http';
@@ -91,6 +94,11 @@ function DirectExport({
     setMessage('');
     const ctx = context(AbortSignal.any([listing, request]));
     try {
+      // 手机批量下载前只丢弃可重建的缓存。当前目录、勾选快照和试听会话继续由工作台持有。
+      if (phone && !single && target === 'download' && !resume) {
+        clearSources();
+        releaseIdlePortraits();
+      }
       // 用户点击直接进入适配器。继续授权只提交短期引用，不重新发送交付内容。
       const result = await (resume
         ? backend.continueAction?.({ action: 'write', request_ref: resume.request_ref }, ctx)

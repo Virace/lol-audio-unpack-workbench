@@ -1,15 +1,17 @@
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { t, useLanguage } from '../shared/i18n';
 import { Icon } from '../shared/Icon';
 import { capabilities, has } from '../shared/runtime';
 import { manifestKey } from '../shared/manifests';
 import { Locked } from '../shared/Locked';
 import { phone } from './directory';
-import { opened, type SourceProps, type EntryProps } from './manifest-session';
+import { opened, type SourceProps } from './manifest-session';
 import { ManifestHistory, useManifestHistory } from './ManifestHistory';
 import { CurrentSource } from './CurrentSource';
 
-const Form = lazy(() => import('./ManifestForm'));
+import ManifestForm from './ManifestForm';
+
+export { ManifestForm };
 
 export function PhoneFolder() {
   return (
@@ -25,14 +27,6 @@ export function PhoneFolder() {
   );
 }
 
-export function ManifestForm(props: EntryProps) {
-  useLanguage();
-  return (
-    <Suspense fallback={<p role="status">{t('正在载入清单表单…', 'Loading manifest form…')}</p>}>
-      <Form {...props} />
-    </Suspense>
-  );
-}
 export function ManifestSources({
   source,
   attach,

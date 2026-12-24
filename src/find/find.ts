@@ -229,7 +229,7 @@ async function enter(entry: CatalogEntry, number?: Choice, reason: LoadReason = 
   roster();
   // 新来源已确认，旧列表、勾选和导出目标应同时消失，不等待首批音频读完。
   if (reason === 'source') {
-    header();
+    if (current.busy && current.view === 'events') header();
     refresh();
   }
   function present() {
@@ -449,6 +449,10 @@ function selectFavorite(row: Row, play: boolean) {
 function select(row: Row, play: boolean) {
   if (!row || row.t.issue || rows[row.index] !== row) return;
   if (model.review) model.review.changed = true;
+  if (play && selected === row && audio?.key === row.t.key) {
+    reveal(row.index);
+    return toggle();
+  }
   if (play && selected?.index === row.index && selected.t.key !== row.t.key && audio?.key === selected.t.key) {
     return toggle();
   }

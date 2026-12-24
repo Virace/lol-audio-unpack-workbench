@@ -91,7 +91,7 @@ async function sampleArtwork(art: Artwork) {
   // 原皮头像更突出英雄本身。没有可用头像时才回到原画，其他款式只取自己的原画。
   if (art.portrait) {
     try {
-      const url = await portraitUrl(art.portrait);
+      const url = await portraitUrl(art.portrait, art.signal);
       if (url && art === currentArt && !art.signal.aborted) {
         const icon = new Image();
         icon.src = url;

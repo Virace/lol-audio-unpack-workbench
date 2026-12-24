@@ -1,6 +1,7 @@
 import { ServiceDisconnected } from '../shared/http';
 import { operations } from '../shared/operations';
 import { gameLocales, ownerNames } from '../shared/game-names';
+import { phone } from '../source/directory';
 import { capabilities, has } from '../shared/runtime';
 import { t } from '../shared/i18n';
 import { SearchError, warningFor, warningsFor, type Warning } from './warnings';
@@ -93,7 +94,7 @@ function rememberSource(key: string | undefined, model: SourceModel) {
     ordinary,
     hasBase,
   });
-  if (recentSources.size > 6) recentSources.delete(recentSources.keys().next().value!);
+  if (recentSources.size > (phone ? 2 : 6)) recentSources.delete(recentSources.keys().next().value!);
 }
 
 export function scopeFor(entry: CatalogEntry, source: Source) {

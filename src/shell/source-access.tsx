@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Source } from '../shared/game-source';
 import { has, lifetime } from '../shared/runtime';
 import { t, useLanguage } from '../shared/i18n';
@@ -7,9 +7,8 @@ import { Icon } from '../shared/Icon';
 import { phone, savedDirectory, droppedDirectory, type Remembered } from '../source/directory';
 import { FolderAccess, saveWarning, type InitialDirectory } from '../source/FolderAccess';
 import { ManifestForm, ManifestSources } from '../source/ManifestSources';
+import SourcePage from '../source/SourcePage';
 import '../source/source.css';
-
-const SourcePage = lazy(() => import('../source/SourcePage'));
 
 type Props = { source: Source | null; attach: (source: Source) => void; initial?: InitialDirectory };
 type View = 'folder' | 'cdn' | 'home';
@@ -29,14 +28,14 @@ export function chooseWebSource(source: Source | null, attach: Props['attach'], 
 }
 
 // 已在工作台时拖入目录也走相同的来源管理，不能拦截其他对话框的文件操作。
-export function listenForDrops(current: () => Source | null, attach: Props['attach']) {
+export function listenForDrops(current: () => Source | null, attach: Props['attach'], signal = lifetime) {
   if (has('setup')) return;
   window.addEventListener(
     'dragover',
     (event) => {
       if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
     },
-    { signal: lifetime },
+    { signal },
   );
   window.addEventListener(
     'drop',
@@ -46,7 +45,7 @@ export function listenForDrops(current: () => Source | null, attach: Props['atta
       if (phone || document.querySelector('dialog[open]') || !current()) return;
       chooseWebSource(current(), attach, fromDrop(event.dataTransfer));
     },
-    { signal: lifetime },
+    { signal },
   );
 }
 
@@ -133,11 +132,9 @@ export function SourceAccess({ source, attach, managed = false, initial }: Props
       onDrop={drop}
     >
       {!managed ? (
-        <Suspense fallback={<p role="status">{t('正在加载游戏来源…', 'Loading game sources…')}</p>}>
-          <SourcePage view={view} mobile={phone} change={change} over={over}>
-            {form}
-          </SourcePage>
-        </Suspense>
+        <SourcePage view={view} mobile={phone} change={change} over={over}>
+          {form}
+        </SourcePage>
       ) : view === 'folder' ? (
         <>
           <button type="button" className="back" onClick={() => change('home')}>

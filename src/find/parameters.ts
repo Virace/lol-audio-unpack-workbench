@@ -32,6 +32,9 @@ export function watchParameters(signal: AbortSignal) {
   let timer: number | undefined,
     loading = false;
   const probe = has('parameters');
+  const background = !has('setup') && probe && !has('autoSave');
+  const dialog = background ? document.querySelector<HTMLDialogElement>('#dialog') : null;
+  let request: { controller: AbortController; tracks: Track[] } | undefined;
   const canSave = (t: Track) => has('autoSave') && settings.save_visible && !t.scope.library && mode === 'find';
   const needsSave = (t: Track) => canSave(t) && !t.saveAttempted;
   if (probe) {
@@ -39,17 +42,28 @@ export function watchParameters(signal: AbortSignal) {
     window.addEventListener('resume-find', schedule, { signal });
     window.addEventListener('workbench-connection', schedule, { signal });
   }
+  if (dialog) {
+    // 导出或换源期间不再占用分片读取队列。本机可见即入库的任务不能这样取消。
+    const observer = new MutationObserver(schedule);
+    observer.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+  }
 
   function schedule() {
     clearTimeout(timer);
-    if (probe && online && !loading && !signal.aborted) timer = window.setTimeout(load, 100);
+    if (!probe || !online || signal.aborted) return;
+    if (request) {
+      const wanted = new Set([selected, ...visible.values()]);
+      if (dialog?.open || !request.tracks.some((track) => wanted.has(track))) request.controller.abort();
+    }
+    if (!loading && !dialog?.open) timer = window.setTimeout(load, background ? 160 : 100);
   }
 
   async function load() {
     const queue = [...new Set([selected, ...visible.values()])].filter(
       (t): t is Track & { stamp: string } => !!t?.stamp && !t.issue && (!t.info || needsSave(t)),
     );
-    if (!online || !queue.length || signal.aborted) return;
+    if (!online || !queue.length || signal.aborted || dialog?.open) return;
     loading = true;
     // 普通和经典可以同屏，各自的来源凭据与声明范围不能混用。
     const { scope, stamp } = queue[0];
@@ -59,10 +73,12 @@ export function watchParameters(signal: AbortSignal) {
       .filter((t) => t.scope === scope && t.stamp === stamp && needsSave(t) === save)
       .slice(0, 16);
     const items = pending.map(({ id, source }) => ({ id, source }));
+    if (background) request = { controller: new AbortController(), tracks: pending };
+    const read = request ? AbortSignal.any([signal, request.controller.signal]) : signal;
     try {
       if (save) for (const track of pending) track.saveAttempted = true;
-      const results = await operations.parameters({ scope, stamp, items, save }, signal);
-      if (signal.aborted) return;
+      const results = await operations.parameters({ scope, stamp, items, save }, read);
+      if (read.aborted) return;
       if (results.length !== pending.length)
         throw new Error(
           t('返回的音频参数与请求数量不符。', 'The number of audio details did not match the request.'),
@@ -76,7 +92,7 @@ export function watchParameters(signal: AbortSignal) {
         if (!('error' in results[i]) || !t.info) setInfo(t, results[i]);
       });
     } catch (error) {
-      if (signal.aborted || error instanceof ServiceDisconnected) return;
+      if (read.aborted || error instanceof ServiceDisconnected) return;
       if (save) toast(errorText(error, t('自动保存失败 · ', 'Auto-save failed · ')));
       const failure = {
         get error() {
@@ -86,6 +102,8 @@ export function watchParameters(signal: AbortSignal) {
       for (const track of pending) if (!track.info) setInfo(track, failure);
     } finally {
       loading = false;
+      request = undefined;
+      if (read.aborted) schedule();
     }
     schedule();
   }
@@ -105,6 +123,7 @@ export function watchParameters(signal: AbortSignal) {
     : null;
   function reset() {
     clearTimeout(timer);
+    request?.controller.abort();
     observer?.disconnect();
     visible.clear();
     selected = null;

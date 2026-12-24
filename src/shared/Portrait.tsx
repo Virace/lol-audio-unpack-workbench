@@ -2,7 +2,7 @@ import { Icon } from './Icon';
 import { label } from './labels';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useOnline } from './http';
-import { portraitUrl, portraitGeneration } from './portraits';
+import { portraitUrl, portraitGeneration, portraitReady, remotePortraits } from './portraits';
 
 type Entry = {
   id?: string | number;
@@ -12,12 +12,10 @@ type Entry = {
   icon?: unknown;
   offline?: boolean;
 };
-const visible = new WeakMap<Element, () => void>();
+const visible = new WeakMap<Element, (shown: boolean) => void>();
 const observer = new IntersectionObserver((entries) => {
   for (const { target, isIntersecting } of entries) {
-    if (!isIntersecting) continue;
-    observer.unobserve(target);
-    visible.get(target)?.();
+    visible.get(target)?.(isIntersecting);
   }
 });
 
@@ -37,12 +35,14 @@ function ImageSlot({
   const [url, setUrl] = useState('');
   const connected = useOnline();
   useEffect(() => {
-    if (!connected || url) return;
+    if (!connected) return;
     const target = node.current!;
-    let active = true;
-    visible.set(target, async () => {
-      const src = await portraitUrl(name);
-      if (!active || !src) return;
+    const roster = remotePortraits() && !!target.closest('#roster');
+    let pending: AbortController | undefined;
+    let timer: number | undefined;
+    const load = async (signal: AbortSignal) => {
+      const src = await portraitUrl(name, signal);
+      if (signal.aborted || !src) return;
       const image = new Image();
       image.src = src;
       try {
@@ -50,15 +50,37 @@ function ImageSlot({
       } catch {
         return;
       }
-      if (active) setUrl(src);
+      if (!signal.aborted) setUrl(src);
+    };
+    function release() {
+      clearTimeout(timer);
+      pending?.abort();
+      pending = undefined;
+    }
+    visible.set(target, (shown) => {
+      if (!shown) {
+        if (roster && pending) {
+          release();
+          setUrl('');
+        }
+        return;
+      }
+      if (pending) return;
+      pending = new AbortController();
+      const { signal } = pending;
+      if (roster && !portraitReady(name)) timer = window.setTimeout(() => void load(signal), 140);
+      else {
+        if (!roster) observer.unobserve(target);
+        void load(signal);
+      }
     });
     observer.observe(target);
     return () => {
-      active = false;
+      release();
       observer.unobserve(target);
       visible.delete(target);
     };
-  }, [name, connected, url]);
+  }, [name, connected]);
   return (
     <span
       className={className}
