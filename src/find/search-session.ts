@@ -1,6 +1,6 @@
 import { errorText } from '../shared/http';
 import { t } from '../shared/i18n';
-import { $, toast } from '../shared/common';
+import { toast } from '../shared/common';
 import { operations } from '../shared/operations';
 import { capabilities, has } from '../shared/runtime';
 import { chooseSkin, chooseFamily } from '../skins/skins';
@@ -79,40 +79,6 @@ export async function checkSource(m: Search, enter: Enter, renderSelection: () =
       }, 1000);
     }
   }
-}
-
-export function startTransition(current: Search, initial: boolean) {
-  const find = $('find');
-  find.classList.toggle('loading-source', initial);
-  find.classList.remove('source-wait');
-  find.setAttribute('aria-busy', 'true');
-  const opener = document.querySelector<HTMLButtonElement>('#cover-controls button:focus, #open-roster:focus');
-  document.querySelector<HTMLElement>('#find .col-mid')!.inert = true;
-  $('inspector').inert = true;
-  // 快速切换保留已排好的页面。慢请求才给进度反馈。
-  const timer = setTimeout(() => find.classList.add('source-wait'), 230);
-  current.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
-  return () => {
-    clearTimeout(timer);
-    const slow = find.classList.contains('source-wait') || initial;
-    find.classList.remove('loading-source', 'source-wait');
-    find.removeAttribute('aria-busy');
-    document.querySelector<HTMLElement>('#find .col-mid')!.inert = false;
-    $('inspector').inert = false;
-    if (opener && document.activeElement === document.body) opener.focus({ preventScroll: true });
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    for (const id of ['hero', 'results', 'details']) {
-      document
-        .getElementById(id)
-        ?.animate([{ opacity: slow ? 0.42 : 0.78 }, { opacity: 1 }], { duration: 165, easing: 'ease-out' });
-    }
-    document
-      .getElementById('filters')
-      ?.animate([{ backgroundPosition: '200% 0' }, { backgroundPosition: '-100% 0' }], {
-        duration: 320,
-        easing: 'ease-out',
-      });
-  };
 }
 
 // 按一次检索创建独立的取消、探测和筛选状态，命中相同来源时才会沿用皮肤共享证据。

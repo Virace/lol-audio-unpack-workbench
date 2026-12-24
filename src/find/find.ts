@@ -5,9 +5,9 @@ import { renderRoster, type CatalogEntry } from './FindRoster';
 import { searchMode } from '../shared/navigation';
 import { renderHeader } from './FindHeader';
 import { trackActions, type TrackActionContext } from './track-actions';
+import { startTransition } from './SearchTransition';
 import {
   prepareSearch,
-  startTransition,
   checkSource,
   openSkins,
   type Choice,
@@ -224,7 +224,7 @@ async function enter(entry: CatalogEntry, number?: Choice, reason: LoadReason = 
   const prepared = prepareSearch(catalog, signal, entry, number, keep ? model : undefined, mediaId, reloading);
   const { current, previousSharing } = prepared;
   model = current;
-  const finishTransition = startTransition(current, initial);
+  const transition = startTransition(current, catalog.source, initial);
   if (entry.events) showHints = !!entry.hint;
   roster();
   // 新来源已确认，旧列表、勾选和导出目标应同时消失，不等待首批音频读完。
@@ -236,20 +236,17 @@ async function enter(entry: CatalogEntry, number?: Choice, reason: LoadReason = 
     if (signal.aborted) return;
     recentEntries();
     refresh();
-    finishTransition();
+    transition.finish();
   }
-  await readSource(
-    current,
-    catalog,
-    {
-      number: prepared.number,
-      mediaId,
-      delay: !initial && !keep,
-      previousSharing,
-      hideBase: ctx.settings.hide_base,
-    },
-    present,
-  );
+  await readSource(current, catalog, {
+    number: prepared.number,
+    mediaId,
+    delay: !initial && !keep,
+    previousSharing,
+    hideBase: ctx.settings.hide_base,
+    onStage: transition.onStage,
+    onMedia: present,
+  });
   if (signal.aborted) return;
   if (current.interrupted && !current.tracks.length) {
     onReconnect(signal, () => {

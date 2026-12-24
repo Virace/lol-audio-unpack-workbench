@@ -186,16 +186,13 @@ body[data-theme='hextech'] .preferences nav button { border-radius: 2px; }
 @media (max-width:1130px) { .topbar .brand { display: none; } }
 .config-location { color: var(--text-2); border-top: 1px solid var(--border); padding-top: 12px; }
 .config-location small { display: block; margin-top: 5px; overflow-wrap: anywhere; }
-#filters {
-  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--primary) 11%, transparent) 50%, transparent 70%) no-repeat;
-  background-position: -100% 0;
-  background-size: 50% 100%;
-}
-.source-wait .mid-hero-hd { position: relative; }
-.source-wait .mid-hero-hd::after {
-  content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
-  background: linear-gradient(90deg,transparent,var(--primary),transparent) 100% 0 / 220% 100%;
-  animation: shimmer 1.2s ease-in-out infinite;
+#warning[inert] { visibility: hidden; }
+#find.source-wait #filters::before, #find.source-wait #results::after { animation: none; }
+.source-wait :is(#filters, #selection-bar) { opacity: .6; }
+/* 先看完切回游戏目录的星环翻面，避免两个唱片叠在一起。 */
+body:has(#source-transition > [data-source='game']) #result-progress .progress-content {
+  animation: none;
+  opacity: 0;
 }
 #specs:empty { min-height: 1.5em; }
 #specs:empty::after { content: ''; display: block; margin-block: .3em; height: .9em; width: 75%; border-radius: 3px; background: var(--surface-2); animation: reveal-specs .18s .22s backwards; }

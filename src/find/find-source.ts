@@ -44,7 +44,10 @@ export type SourceModel = Model & {
 };
 
 export type SearchCatalog = { source: Source; entries: CatalogEntry[]; equipment?: ItemDirectory };
+export type ReadStage = 'details' | 'media' | 'sharing' | 'items' | 'events';
 type ReadOptions = {
+  onStage: (stage: ReadStage) => void;
+  onMedia: () => void;
   number?: number | number[];
   mediaId?: string;
   delay?: boolean;
@@ -156,15 +159,12 @@ function selectSkins(current: SourceModel, info: Details, number: ReadOptions['n
   if (current.numbers.length) current.scope.skin_ids = current.numbers;
 }
 
-async function resolveSharing(
-  current: SourceModel,
-  stamp: string,
-  previousSharing: ReadOptions['previousSharing'],
-) {
+async function resolveSharing(current: SourceModel, stamp: string, { previousSharing, onStage }: ReadOptions) {
   const { signal, scope } = current;
   current.stamp = stamp;
   if (previousSharing?.stamp === stamp) current.sharing = previousSharing.data;
   if (has('sharing') && current.numbers[0] && !current.sharing) {
+    onStage('sharing');
     // 共享关系只用于标记和隐藏重复声音。缺少证据时保留未过滤的目录。
     current.sharing = await operations.skinSharing(scope, signal).catch(() => null);
   }
@@ -304,11 +304,17 @@ async function reuseCatalog(current: SourceModel, cached: CachedSource, source: 
   return true;
 }
 
-async function readLinks(current: SourceModel, catalog: SearchCatalog, media: Directory, onMedia: () => void) {
+async function readLinks(
+  current: SourceModel,
+  catalog: SearchCatalog,
+  media: Directory,
+  { onMedia, onStage }: ReadOptions,
+) {
   const { entry, signal, scope } = current;
   const positions = indexPositions(current.tracks);
   if (entry.group === 'item' && (catalog.equipment?.stamp !== media.stamp || !entry.events)) {
     try {
+      onStage('items');
       await loadItems(current, catalog);
     } catch (error) {
       if (signal.aborted) return;
@@ -331,6 +337,7 @@ async function readLinks(current: SourceModel, catalog: SearchCatalog, media: Di
       t('未取得事件关系，已保留媒体目录。', 'Event links were unavailable. Showing media.');
     return;
   }
+  if (!media.events) onStage('events');
   const links: Relations = media.events
     ? { stamp: media.stamp, events: media.events }
     : await operations.relations(scope, signal);
@@ -338,14 +345,9 @@ async function readLinks(current: SourceModel, catalog: SearchCatalog, media: Di
 }
 
 // 先显示可用媒体，再补充事件。切换对象后，不把旧响应交给新的目录或视图。
-export async function readSource(
-  current: SourceModel,
-  catalog: SearchCatalog,
-  options: ReadOptions,
-  onMedia: () => void,
-) {
+export async function readSource(current: SourceModel, catalog: SearchCatalog, options: ReadOptions) {
   const { entry, signal, scope, selection, classic } = current;
-  const { number, mediaId, delay, previousSharing } = options;
+  const { number, mediaId, delay, onStage } = options;
   const { source } = catalog;
   // 当前目录限定的引用离开后即失效。即便下次的 stamp 相同，也要重新取得位置。
   const key =
@@ -379,19 +381,21 @@ export async function readSource(
       recentSources.delete(key);
     }
     if (scope.champion) {
+      onStage('details');
       const info = await operations.details(scope, signal);
       if (signal.aborted) return;
       selectSkins(current, info, number);
       lobbyReady = loadLobby(current, source);
     }
     const withEvents = !has('relations') || (current.view === 'events' && entry.group !== 'item');
+    onStage('media');
     const media = await operations.media({ ...scope, with_events: withEvents }, signal);
     if (signal.aborted) return;
-    await resolveSharing(current, media.stamp, previousSharing);
+    await resolveSharing(current, media.stamp, options);
     if (signal.aborted) return;
     setTracks(current, media, source.label, options);
     await lobbyReady;
-    if (!signal.aborted) await readLinks(current, catalog, media, onMedia);
+    if (!signal.aborted) await readLinks(current, catalog, media, options);
   } catch (err) {
     if (signal.aborted) return;
     if (err instanceof ServiceDisconnected) current.interrupted = true;
