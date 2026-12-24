@@ -83,7 +83,7 @@ export function LanguagePicker({ id }: { id: string }) {
   const confirm = useRef<HTMLDialogElement>(null);
   const [next, setNext] = useState<Language>(current);
   const title = t('界面语言', 'Interface language');
-  const audio = mode === 'favorites' ? undefined : audioLocale();
+  const audio = mode === 'favorites' && has('library') ? undefined : audioLocale();
 
   const target = labels[next];
   const switchLabel = t('切换到 ' + target, 'Switch to ' + target);
@@ -111,7 +111,7 @@ export function LanguagePicker({ id }: { id: string }) {
         id={id}
         className="btn btn-ghost btn-sm language-trigger"
         aria-label={title}
-        title={title}
+        title={title + ' · ' + labels[current]}
         popoverTarget={id + '-options'}
         onClick={(event) => {
           const popup = panel.current;
@@ -121,9 +121,7 @@ export function LanguagePicker({ id }: { id: string }) {
           popup.style.top = Math.max(8, Math.min(bounds.bottom + 6, innerHeight - 108)) + 'px';
         }}
       >
-        <Icon name="language" />
-        <span>{current === 'zh' ? '简体中文' : 'English'}</span>
-        <Icon name="chevronDown" />
+        <Icon name="language" size={18} />
       </button>
       <div className="language-options" ref={panel} id={id + '-options'} popover="auto">
         {(['zh', 'en'] as const).map((value) => (

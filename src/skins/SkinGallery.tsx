@@ -19,7 +19,6 @@ type Props = {
   batch: boolean;
   music: boolean;
   multiple: boolean;
-  unverified: boolean;
   toggle: (ids: number[], checked: boolean) => void;
   commit: (ids: Set<number>) => void;
   fold: (id: number, open: boolean) => void;
@@ -29,13 +28,21 @@ function identity(row: SkinRow) {
   return (row.modeRow ? 'mode-' : 'skin-') + row.id;
 }
 
-export function SkinArrows({ step }: { step: (delta: number) => void }) {
+export function SkinArrows({ step, waiting }: { step: (delta: number) => void; waiting?: boolean }) {
   return (
     <>
-      <button aria-label={t('上一款皮肤', 'Previous skin')} onClick={() => step(-1)}>
+      <button
+        aria-label={t('上一款皮肤', 'Previous skin')}
+        aria-disabled={waiting}
+        onClick={() => !waiting && step(-1)}
+      >
         <Icon name="chevronRight" />
       </button>
-      <button aria-label={t('下一款皮肤', 'Next skin')} onClick={() => step(1)}>
+      <button
+        aria-label={t('下一款皮肤', 'Next skin')}
+        aria-disabled={waiting}
+        onClick={() => !waiting && step(1)}
+      >
         <Icon name="chevronRight" />
       </button>
     </>
@@ -95,7 +102,6 @@ export function SkinGallery({
   batch,
   music,
   multiple,
-  unverified,
   toggle,
   commit,
   fold,
@@ -155,6 +161,7 @@ export function SkinGallery({
     const details = describeRow(card);
     return (
       <div className="skin-card" key={identity(card)}>
+        <SkinPicture load={load} variant={variant} art={preview === 'tile' ? 'tile' : 'loading'} />
         <button
           className="skin-thumb"
           aria-pressed={at === index}
@@ -162,7 +169,6 @@ export function SkinGallery({
           title={[caption(card), details.note, details.info].filter(Boolean).join(' · ')}
           onClick={() => select(at)}
         >
-          <SkinPicture load={load} variant={variant} art={preview === 'tile' ? 'tile' : 'loading'} />
           <span className="skin-number">#{variant.skin}</span>
           <span className="skin-caption">
             <strong>{caption(card)}</strong>
@@ -252,7 +258,6 @@ export function SkinGallery({
           renderCard={renderCard}
         />
       )}
-      {unverified && <small className="muted">{t('独立音频未核实', 'Unique audio could not be verified.')}</small>}
     </>
   );
 }

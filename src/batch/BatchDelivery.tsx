@@ -1,17 +1,18 @@
 import { Icon } from '../shared/Icon';
 import { directories } from '../shared/paths';
-import { capabilities, has } from '../shared/runtime';
+import { capabilities, has, hasLobby } from '../shared/runtime';
 import { formatNumber, language, t } from '../shared/i18n';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { batchFormats as formats, batchSamples as samples } from '../delivery/formats';
 import { Segments } from '../shared/Segments';
-import { onlyLobby, supportsLobby, type BatchState, type Patch } from './batch-model';
+import { onlyLobby, supportsLobby, type BatchState, type Patch, type Source } from './batch-model';
 import { batchActionLabel } from '../tasks/task-view';
 import { batchExportAvailable, supportsTaskFormat } from '../tasks/submission';
 import { filterLabels, lobbyLabel, scopeHint } from './batch-labels';
 import type { BatchRange } from './batch-range';
 
 type Props = {
+  source: Source;
   state: BatchState;
   range: BatchRange;
   patch: Patch;
@@ -252,15 +253,15 @@ function ExportOptions({ state, range, patch, reset, browse }: Props) {
   );
 }
 
-function ContentFilters({ state, range, patch }: Props) {
+function ContentFilters({ source, state, range, patch }: Props) {
   const audit = state.action === 'audit';
   const heroOptions = !range.selected.length || range.hasHero;
   const lang = language();
   const filterChoices = useMemo(
-    () => options(filterLabels()).filter(([filter]) => filter !== 'onlyLobby' || has('lobby')),
-    [lang],
+    () => options(filterLabels()).filter(([filter]) => filter !== 'onlyLobby' || hasLobby(source)),
+    [lang, source],
   );
-  const showLobby = heroOptions && supportsLobby(state.filter);
+  const showLobby = heroOptions && hasLobby(source) && supportsLobby(state.filter);
   const audioLabel = t('音频内容', 'Audio');
   const count = formatNumber(range.selected.length);
   return (

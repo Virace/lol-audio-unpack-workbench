@@ -6,7 +6,7 @@ import { available, choice } from './sound-selection';
 import type { Group, Row, Track } from '../shared/track-types';
 import type { Model } from './filter-results';
 
-type Search = Model & { mixed?: boolean; busy: boolean; interrupted?: boolean; review?: object };
+type Search = Model & { mixed?: boolean; busy: boolean; interrupted?: boolean; failed?: boolean; review?: object };
 
 export function flattenGroups(model: Search, source: Omit<Group, 'start'>[]) {
   const rows: Row[] = [];
@@ -28,19 +28,21 @@ export function flattenGroups(model: Search, source: Omit<Group, 'start'>[]) {
   const events = list.filter((g) => g.e).length;
   const interrupted = model.interrupted && !model.review && !rows.length;
   const summary = () =>
-    interrupted
-      ? ''
-      : (events ? formatNumber(events) + tr(' 个事件 · ', events === 1 ? ' event · ' : ' events · ') : '') +
-        formatNumber(count) +
-        (model.mixed
-          ? tr(' 份音频', count === 1 ? ' sound' : ' sounds')
-          : tr(' 个媒体位置', count === 1 ? ' location' : ' locations')) +
-        (hidden
-          ? tr(
-              ` · 已隐藏 ${formatNumber(hidden)} 条共享`,
-              ` · ${formatNumber(hidden)} shared sound${hidden === 1 ? '' : 's'} hidden`,
-            )
-          : '');
+    model.busy && !count
+      ? tr('正在读取声音…', 'Loading sounds…')
+      : interrupted
+        ? ''
+        : (events ? formatNumber(events) + tr(' 个事件 · ', events === 1 ? ' event · ' : ' events · ') : '') +
+          formatNumber(count) +
+          (model.mixed
+            ? tr(' 份音频', count === 1 ? ' sound' : ' sounds')
+            : tr(' 个媒体位置', count === 1 ? ' location' : ' locations')) +
+          (hidden
+            ? tr(
+                ` · 已隐藏 ${formatNumber(hidden)} 条共享`,
+                ` · ${formatNumber(hidden)} shared sound${hidden === 1 ? '' : 's'} hidden`,
+              )
+            : '');
   const empty = {
     message: () =>
       model.review
@@ -50,19 +52,24 @@ export function flattenGroups(model: Search, source: Omit<Group, 'start'>[]) {
           )
         : model.busy || interrupted
           ? ''
-          : model.view === 'events' && !model.events.length
+          : model.failed && !model.tracks.length
             ? tr(
-                '没有可用事件关系，请切换到按媒体浏览。',
-                'No event links are available. Switch to Media to browse sounds.',
+                '声音加载失败。请重试或选择其他对象。',
+                'Audio could not be loaded. Retry or choose another entry.',
               )
-            : hidden
-              ? model.noIndependent
-                ? tr('这款皮肤没有独立音频。', 'This skin has no unique audio.')
-                : tr('当前匹配的声音均为共用音频。', 'All matching sounds are shared.')
-              : tr(
-                  '当前筛选没有命中，换个关键词或清除筛选。',
-                  'No matches. Try another term or clear the filters.',
-                ),
+            : model.view === 'events' && !model.events.length
+              ? tr(
+                  '没有可用事件关系，请切换到按媒体浏览。',
+                  'No event links are available. Switch to Media to browse sounds.',
+                )
+              : hidden
+                ? model.noIndependent
+                  ? tr('这款皮肤没有独立音频。', 'This skin has no unique audio.')
+                  : tr('当前匹配的声音均为共用音频。', 'All matching sounds are shared.')
+                : tr(
+                    '当前筛选没有命中，换个关键词或清除筛选。',
+                    'No matches. Try another term or clear the filters.',
+                  ),
     reveal: !model.busy && !interrupted && hidden > 0,
   };
   return { list: indexed, rows, available: available(rows), summary, empty };

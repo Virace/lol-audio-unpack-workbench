@@ -1,20 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { t, useLanguage } from '../shared/i18n';
-import { operations } from '../shared/operations';
 import { has } from '../shared/runtime';
+import { Locked } from '../shared/Locked';
 import { settings } from '../settings/preferences';
 import { rosterName } from '../shared/roster';
 import type { SearchEntry } from '../shared/hero-search';
 import { SkinGallery } from './SkinGallery';
 import type { SourceScope } from '../../contract/v1/operations';
-import { closeDialog, DialogFooter, problem, showDialog } from '../shared/dialog';
-import { HiddenSkins, SkinOption } from './SkinRows';
+import { closeDialog, DialogFooter, dialogSignal, showDialog } from '../shared/dialog';
+import { HiddenSkins, SkinOption, useSkinList } from './SkinRows';
+import { reviewFor, useReview, type SkinReview } from './skin-session';
+import { ReviewFeedback } from './SkinFeedback';
 import {
   prepareSkins,
   selectedSkins,
   skinRows,
   type Family,
-  type Sharing,
   type Side,
   type Skin,
   type SkinSelection,
@@ -27,11 +28,10 @@ type Model = {
   numbers: number[];
   signal: AbortSignal;
   entry: SearchEntry;
-  sharing?: Sharing | null;
 };
 type Apply = (selection: SkinSelection) => void;
 type Selection = { selected: SkinSelection; signal: AbortSignal; scope: Scope; entry: SearchEntry };
-type FamilyOptions = Selection & { classic: string };
+type FamilyOptions = Selection & { classic: string; known?: Side };
 type MusicOptions = Selection & { ordinary: Side; classic?: Side };
 type PickerOptions = {
   scope: SourceScope;
@@ -41,133 +41,147 @@ type PickerOptions = {
   classic: boolean;
   music: boolean;
   apply: Apply;
+  selected: SkinSelection;
+  base?: Family;
+  review?: SkinReview;
 };
-type Load = () => Family | Promise<Family>;
-type Prepared = ReturnType<typeof prepareSkins>;
 
-// 原皮首次翻页或打开选择器时才核对共享关系，避免浏览名单时逐个读取英雄包。
-export async function loadSkinSharing(model: Model) {
-  if (has('sharing') && !model.sharing)
-    model.sharing = await operations.skinSharing(model.scope, model.signal).catch(() => null);
-  return model.sharing;
-}
-
-export function chooseSkin(model: Model, apply: (numbers: number[]) => void, batch = false) {
+export function chooseSkin(model: Model, apply: (numbers: number[]) => void) {
   const alias = model.scope.champion;
   if (!alias) return Promise.resolve();
-  const selected: SkinSelection = new Map([[alias, model.numbers]]);
-  return choose(
-    {
-      scope: model.scope,
-      entry: model.entry,
-      signal: model.signal,
-      batch,
-      classic: false,
-      music: false,
-      apply: (result) => {
-        const numbers = result.get(alias);
-        if (numbers) apply(numbers);
-      },
+  return choose({
+    scope: model.scope,
+    entry: model.entry,
+    signal: model.signal,
+    batch: false,
+    classic: false,
+    music: false,
+    selected: new Map([[alias, model.numbers]]),
+    base: { ordinary: { alias, skins: model.skins, special: model.entry.special } },
+    review: has('sharing') ? reviewFor(model.scope, alias) : undefined,
+    apply: (result) => {
+      const numbers = result.get(alias);
+      if (numbers) apply(numbers);
     },
-    selected,
-    async () => {
-      // 资料不完整仍允许按原始名单选择，未核实的音频不标记为共用。
-      await loadSkinSharing(model);
-      return { ordinary: { alias, skins: model.skins, sharing: model.sharing, special: model.entry?.special } };
-    },
-  );
+  });
+}
+
+export function chooseBatchSkin(options: Selection, apply: Apply, immutable: boolean) {
+  return choose({
+    ...options,
+    batch: true,
+    classic: false,
+    music: false,
+    review: reviewFor(options.scope, options.scope.champion, undefined, {
+      immutable,
+      special: options.entry.special,
+    }),
+    apply,
+  });
 }
 
 export function chooseFamily(
-  { scope, entry, classic, selected, signal }: FamilyOptions,
+  { scope, entry, classic, selected, signal, known }: FamilyOptions,
   apply: Apply,
   batch = false,
 ) {
   if (!has('family') || !has('multiSkin')) return Promise.resolve();
-  return choose({ scope, entry, signal, batch, classic: true, music: false, apply }, selected, () =>
-    operations.skinFamily({ ...scope, classic }, signal),
-  );
+  const ordinary = scope.champion;
+  // 只把当前模式已经拿到的名单交给选择器，不按序号推断跨模式对应关系。
+  const base = known?.skins.length
+    ? {
+        ordinary: known.alias === ordinary ? known : { alias: ordinary, skins: [] },
+        classic: known.alias === classic ? known : { alias: classic, skins: [] },
+      }
+    : undefined;
+  return choose({
+    scope,
+    entry,
+    signal,
+    batch,
+    classic: true,
+    music: false,
+    apply,
+    selected,
+    base,
+    review: reviewFor(scope, ordinary, classic),
+  });
 }
 
 // 只展示命中的皮肤，不为音乐列表再次查询整套语音、音效和共享关系。
 export function chooseMusic({ scope, entry, ordinary, classic, selected, signal }: MusicOptions, apply: Apply) {
-  return choose({ scope, entry, signal, batch: true, classic: false, music: true, apply }, selected, () => ({
-    ordinary,
-    classic,
-  }));
+  return choose({
+    scope,
+    entry,
+    signal,
+    batch: true,
+    classic: false,
+    music: true,
+    apply,
+    selected,
+    base: { ordinary, classic },
+  });
 }
 
-async function choose(options: PickerOptions, selected: SkinSelection, load: Load) {
+function check(options: PickerOptions, retry = false) {
+  const { review, base, signal } = options;
+  if (!review) return;
+  // 关闭弹窗只解绑当前显示。仍在检索的英雄持有自己的核对任务。
+  const owner = AbortSignal.any([signal, dialogSignal()]);
+  return review.read(owner, base?.ordinary, retry).catch(() => {
+    // 失败留在名单中，原始选项和勾选仍可使用。
+  });
+}
+
+async function choose(options: PickerOptions) {
   if (options.signal.aborted) return;
-  const request = Promise.resolve()
-    .then(load)
-    .then((family) => prepareSkins(family, selected, options.music));
   const dialog = showDialog(
     () =>
       rosterName(options.entry) +
       ' · ' +
       (options.music ? t('选择有音乐的皮肤', 'Choose skins with music') : t('选择皮肤', 'Choose skins')),
-    <SkinPicker {...options} request={request} />,
+    <SkinPicker {...options} />,
   );
   dialog.querySelector<HTMLInputElement>('#skin-search')?.focus();
-  // 调用方等待加载完成。只由仍挂载的选择器显示错误，关闭或切源后不影响新弹窗。
-  await request.catch(() => undefined);
+  await check(options);
 }
 
-function SkinPicker({
-  scope,
-  entry,
-  signal,
-  batch,
-  classic,
-  music,
-  apply,
-  request,
-}: PickerOptions & { request: Promise<Prepared> }) {
+function SkinPicker(options: PickerOptions) {
+  const { scope, entry, signal, batch, classic, music, apply, selected, base, review } = options;
   const lang = useLanguage();
   const art = has('skinArt') && !!(scope.client || scope.source_ref);
   const preview = settings.skin_preview === false ? 'full' : (settings.skin_preview_art ?? 'loading');
   const multiple = has('multiSkin');
   const sharing = !music && (classic || has('sharing'));
-  const [data, setData] = useState<Prepared>();
-  const [failed, setFailed] = useState(false);
+  const state = useReview(review);
+  const family = state.family ?? base;
+  const data = useMemo(() => family && prepareSkins(family, selected, music), [family, selected, music]);
   const [query, setQuery] = useState('');
-  const [mode, setMode] = useState('');
-  const [only, setOnly] = useState(false);
-  const [collapse, setCollapse] = useState(true);
-  const [expanded, setExpanded] = useState(new Map<number, boolean>());
-  const [picks, setPicks] = useState(new Set<number>());
+  const [mode, setMode] = useState(() =>
+    classic && base && !state.family
+      ? base.ordinary.skins.length
+        ? base.ordinary.alias
+        : base.classic!.alias
+      : '',
+  );
+  // 仅在打开前就有完整证据时采用默认筛选。后台核对完成不得突然收起正在浏览的款式。
+  const [only, setOnly] = useState(() => {
+    if (!data?.independent || state.phase !== 'ready') return false;
+    const picked = data.groups.filter(({ variants }) => variants.some((s) => data.initial.has(s.id)));
+    return !(art && picked.length === 1 && picked[0].variants.every((s) => s.skin && s.types?.length === 0));
+  });
+  const [collapse, setCollapse] = useState(state.phase === 'ready');
+  const [expanded, setExpanded] = useState(() => data?.expanded ?? new Map<number, boolean>());
+  const [edits, setEdits] = useState(new Map<number, boolean>());
+  const [cleared, setCleared] = useState(false);
   const filter = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
+  const list = useSkinList(!art && state.phase === 'loading');
 
-  useEffect(() => {
-    let active = true;
-    request.then(
-      (result) => {
-        if (!active || signal.aborted) return;
-        setData(result);
-        // 再次打开已选的共用款式时，让主图能直接定位到它。
-        const selectedGroups = result.groups.filter((group) =>
-          group.variants.some((s) => result.initial.has(s.id)),
-        );
-        const selectedShared =
-          art &&
-          selectedGroups.length === 1 &&
-          selectedGroups[0].variants.every((s) => s.skin !== 0 && !s.types?.length);
-        setOnly(result.independent && !selectedShared);
-        setPicks(result.initial);
-        setExpanded(result.expanded);
-      },
-      (error) => {
-        if (!active || signal.aborted) return;
-        setFailed(true);
-        problem(error);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [request, signal, art]);
+  const picks = new Set<number>(cleared ? [] : data?.initial);
+  for (const [id, checked] of edits) {
+    if (checked) picks.add(id);
+    else picks.delete(id);
+  }
 
   const rows = useMemo(
     () => (data ? skinRows(data.groups, mode, query.trim().toLowerCase(), only, collapse, expanded) : []),
@@ -181,35 +195,41 @@ function SkinPicker({
       .filter((items) => items.length) ?? [];
   const picked = data?.groups.filter((group) => group.variants.some((s) => picks.has(s.id))).length;
   const shown = rows.filter((row) => !row.modeRow).length;
-  const status = data
-    ? t(
-        `显示 ${shown} / ${data.groups.length} 款 · 已选 ${picked}`,
-        `Showing ${shown} of ${data.groups.length} · ${picked} selected`,
-      )
-    : failed
-      ? t('无法核对两种模式的皮肤', 'Could not compare skins across modes.')
-      : classic
-        ? t('正在核对两种模式的声音…', 'Comparing audio across modes…')
-        : sharing
-          ? t('正在查找独立音频…', 'Looking for unique audio…')
-          : t('正在读取皮肤…', 'Loading skins…');
+  const status =
+    data &&
+    t(
+      `显示 ${shown} / ${data.groups.length} 款 · 已选 ${picked}`,
+      `Showing ${shown} of ${data.groups.length} · ${picked} selected`,
+    );
+  const feedback = review && (sharing || state.phase !== 'ready') && (
+    <ReviewFeedback state={state} listed={!!data} classic={classic} retry={() => void check(options, true)} />
+  );
 
   function commit(ids: Set<number>) {
     if (!data || signal.aborted || !ids.size) return;
-    closeDialog();
-    // 音乐列表不包含其他类型的款式。原样应用时保留其他类型下的选择。
-    if (music && ids === picks && ids.size === data.initial.size && [...ids].every((id) => data.initial.has(id)))
-      return;
-    apply(selectedSkins(data.family, ids, batch && classic));
+    const dialog = dialogSignal();
+    try {
+      // 音乐列表不包含其他类型的款式。原样应用时保留其他类型下的选择。
+      if (music && ids === picks && ids.size === data.initial.size && [...ids].every((id) => data.initial.has(id)))
+        return;
+      const result = selectedSkins(data.family, ids, batch && !music);
+      if (classic && !state.family && ids === picks && !cleared) {
+        for (const side of [data.family.ordinary, data.family.classic]) {
+          if (side && !side.skins.length && selected.has(side.alias))
+            result.set(side.alias, selected.get(side.alias)!);
+        }
+      }
+      // 目标封面在弹窗释放大图之前接管正在进行的加载。
+      apply(result);
+    } finally {
+      if (!dialog.aborted) closeDialog();
+    }
   }
 
   function toggle(ids: Iterable<number>, checked: boolean) {
-    setPicks((previous) => {
-      const next = new Set(previous);
-      for (const id of ids) {
-        if (checked) next.add(id);
-        else next.delete(id);
-      }
+    setEdits((previous) => {
+      const next = new Map(previous);
+      for (const id of ids) next.set(id, checked);
       return next;
     });
   }
@@ -234,7 +254,14 @@ function SkinPicker({
           >
             {all ? t('取消当前', 'Deselect visible') : t('全选当前', 'Select visible')}
           </button>
-          <button className="btn btn-ghost btn-sm" id="skin-none" onClick={() => setPicks(new Set())}>
+          <button
+            className="btn btn-ghost btn-sm"
+            id="skin-none"
+            onClick={() => {
+              setEdits(new Map());
+              setCleared(true);
+            }}
+          >
             {t('清空', 'Clear')}
           </button>
         </div>
@@ -266,6 +293,9 @@ function SkinPicker({
             resetRows();
           }}
         />
+        {!has('setup') && !music && !sharing && (
+          <Locked label={t('仅原皮和独立音频', 'Base & unique audio only')} />
+        )}
         {sharing && (
           <div className="line wrap">
             {classic && (
@@ -273,7 +303,7 @@ function SkinPicker({
                 id="skin-mode"
                 className="input"
                 aria-label={t('筛选模式', 'Filter by mode')}
-                disabled={!data}
+                disabled={!state.family}
                 value={mode}
                 onChange={(event) => {
                   setMode(event.currentTarget.value);
@@ -317,6 +347,7 @@ function SkinPicker({
           </div>
         )}
       </div>
+      {data && feedback}
       {!art && controls}
       {multiple && (
         <HiddenSkins
@@ -332,6 +363,7 @@ function SkinPicker({
         className={art ? 'skin-gallery' : undefined}
         data-preview={art ? preview : undefined}
       >
+        {!data && feedback}
         {data &&
           (!rows.length ? (
             t('无匹配皮肤', 'No matching skins')
@@ -339,7 +371,6 @@ function SkinPicker({
             <SkinGallery
               {...selection}
               preview={preview}
-              unverified={sharing && !data.independent}
               initial={data.initial}
               hero={rosterName(entry)}
               scope={scope}
@@ -367,15 +398,16 @@ function SkinPicker({
           <small>
             {!multiple
               ? t('点名称查看这款皮肤的声音', 'Click a name to browse that skin.')
-              : data && sharing && !data.independent
-                ? t('独立音频未核实，已列出所有款式', 'Showing all skins. Unique audio could not be verified.')
-                : batch
-                  ? t('点名称只选该款，多选后应用', 'Click a name for one skin, or check several and apply.')
-                  : t(
-                      '点名称查看声音，勾选多款合并浏览',
-                      'Click a name to browse, or check several skins to compare.',
-                    )}
+              : batch
+                ? t('点名称只选该款，多选后应用', 'Click a name for one skin, or check several and apply.')
+                : t(
+                    '点名称查看声音，勾选多款合并浏览',
+                    'Click a name to browse, or check several skins to compare.',
+                  )}
           </small>
+        )}
+        {!has('setup') && !multiple && (
+          <Locked className="btn btn-sec" label={t('多选皮肤', 'Select multiple skins')} />
         )}
         {multiple && (
           <button className="btn btn-primary" id="skin-apply" disabled={!picks.size} onClick={() => commit(picks)}>

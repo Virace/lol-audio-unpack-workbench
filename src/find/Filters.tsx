@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
+import { Expand } from '../shared/Expand';
+import { DropdownLabel } from '../shared/DropdownLabel';
 import { Icon } from '../shared/Icon';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { tags } from './catalog';
@@ -8,12 +10,14 @@ import { label, subjectName } from '../shared/labels';
 import { subjectText } from '../shared/game-names';
 import type { Subject } from '../../contract/v1';
 import { Options, scopeOptions, ScopeOptions, RelatedOptions } from './FilterOptions';
+import { FindDialog, openPanel } from './MobileFind';
 import './filters.css';
 
 import type { filterResults, Selection, Option } from './filter-results';
 
 type Props = ReturnType<typeof filterResults>['props'] & {
   apply: (next: Partial<Selection>) => void;
+  mobile: boolean;
 };
 
 // 普通滚轮也能浏览被挤出中栏的分类，触控板横滑和浏览器缩放沿用原生行为。
@@ -33,7 +37,7 @@ function attachStrip(strip: HTMLDivElement | null) {
   return () => strip.removeEventListener('wheel', scrollCategories);
 }
 
-export function Filters({ m, raw, families, branches, hint, fragmentCount, apply }: Props) {
+export function Filters({ m, raw, families, branches, hint, fragmentCount, apply, mobile }: Props) {
   const bar = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const previousAnchor = useRef<HTMLElement | null>(null);
@@ -76,6 +80,7 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
     search('');
   }
   function hover(id: string) {
+    if (mobile) return;
     cancel();
     if (!pinned)
       timer.current = window.setTimeout(() => {
@@ -101,7 +106,7 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
     const host = bar.current;
     const box = popup.current;
     const trigger = host?.querySelector<HTMLButtonElement>('.facet-expand[aria-expanded=true]');
-    if (!open || !host || !box || !trigger) {
+    if (mobile || !open || !host || !box || !trigger) {
       previousAnchor.current = null;
       return;
     }
@@ -140,13 +145,15 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
       strip.removeEventListener('scroll', position);
       window.removeEventListener('resize', position);
     };
-  }, [open, panel, families, reduce]);
+  }, [open, panel, families, reduce, mobile]);
   useLayoutEffect(() => {
     if (keyboardOpen.current && pinned && open) {
       keyboardOpen.current = false;
-      popup.current?.querySelector<HTMLElement>('input,button')?.focus({ preventScroll: true });
+      popup.current
+        ?.querySelector<HTMLElement>('input:not([inert] *),button:not([inert] *)')
+        ?.focus({ preventScroll: true });
     }
-  }, [pinned, open, panel]);
+  }, [pinned, open, panel, mobile]);
   useEffect(() => {
     close();
     return cancel;
@@ -157,20 +164,25 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
       if (!bar.current?.contains(e.target as Node)) close();
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (bar.current?.contains(document.activeElement)) opener.current?.focus();
-        close();
-      }
+      if (e.key !== 'Escape') return;
+      const inside = bar.current?.contains(document.activeElement);
+      if (mobile && !inside) return;
+      if (mobile) e.preventDefault();
+      if (inside) opener.current?.focus();
+      close();
     };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
+    // 对话框在点按底部按钮前不能先折叠细分内容，否则按下和抬起时按钮会移位。
+    if (!mobile) {
+      document.addEventListener('pointerdown', outside);
+      document.addEventListener('focusin', outside);
+    }
     document.addEventListener('keydown', escape);
     return () => {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('focusin', outside);
       document.removeEventListener('keydown', escape);
     };
-  }, [open]);
+  }, [open, mobile]);
 
   if (!families.length && raw.length < 2 && !scope && !hint && !fragmentCount) return null;
   function expander(id: string, label: string, summary = '') {
@@ -183,8 +195,7 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
         onPress={(e) => toggle(id, e.target as HTMLButtonElement, e.pointerType === 'keyboard')}
       >
         {id === 'scope' && <Icon name="settings" size={14} />}
-        {summary && <span data-tip={summary}>{summary}</span>}
-        <Icon name="chevronDown" />
+        {summary ? <DropdownLabel tip={summary}>{summary}</DropdownLabel> : <Icon name="chevronDown" />}
       </Button>
     );
   }
@@ -204,11 +215,64 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
       />
     );
   }
-  return (
+  const optionsPanel = open && (
+    <div className="facet-panel" key={panel}>
+      {panel === 'raw' ? (
+        <>
+          {raw.length > 8 && needle(t('搜索原始分类', 'Search original categories'))}
+          <Options
+            title={t('原始分类', 'Original category')}
+            selected={m.raw}
+            values={[['', label('ALL')], ...raw.filter(contains).map((v): Option => [v, v])]}
+            choose={(raw) => {
+              apply({ raw });
+              close();
+            }}
+          />
+        </>
+      ) : panel === 'scope' ? (
+        <ScopeOptions m={m} options={options} apply={apply} />
+      ) : (
+        <>
+          {(actions.length > 1 || action) && (
+            <Options
+              title={panel === 'ability' ? t('技能键位', 'Ability key') : t('动作', 'Action')}
+              selected={action}
+              values={[['', label('ALL')], ...actions]}
+              choose={(tag) => {
+                search('');
+                apply({ group: panel!, tag, subject: '' });
+                if (
+                  !pinned &&
+                  !branch.some(({ section }) => (!tag || section.tag === tag) && section.subjects.length)
+                )
+                  close();
+              }}
+            />
+          )}
+          {(names.size > 0 || who) && (
+            <>
+              {subjectsCount > 14 && needle(t('搜索关联对象', 'Search related names'))}
+              <RelatedOptions
+                names={names}
+                selected={who}
+                matches={contains}
+                choose={(subject) => {
+                  apply({ group: panel!, tag: action, subject });
+                  close();
+                }}
+              />
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+  const content = (
     <div
       className="facets"
       ref={bar}
-      onMouseLeave={leave}
+      onMouseLeave={mobile ? undefined : leave}
       onKeyDown={(e) => {
         if (['ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.stopPropagation();
       }}
@@ -221,6 +285,7 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
             (group && items.some(({ section }) => section.tag !== items[0].section.tag)) ||
             items.some(({ section }) => section.subjects.length) ||
             (selected && (m.tag || m.subject));
+          const dropdown = mobile && !!more;
           const target =
             selected && m.subject
               ? items.flatMap((item) => item.section.subjects).find((s) => s.name === m.subject)
@@ -239,21 +304,30 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
               className="facet-pair"
               data-active={selected}
               onMouseEnter={() => {
+                if (mobile) return;
                 if (more) hover(group);
                 else if (!pinned) close();
               }}
             >
               <Button
+                className={dropdown ? 'facet-expand' : undefined}
                 aria-pressed={selected}
+                aria-expanded={dropdown ? panel === group : undefined}
                 data-tip={caption}
-                onPress={() => {
+                onPress={(event) => {
+                  if (dropdown) {
+                    toggle(group, event.target as HTMLButtonElement, event.pointerType === 'keyboard');
+                    if (!selected) apply({ group, tag: '', subject: '' });
+                    return;
+                  }
                   close();
                   apply({ group, tag: '', subject: '' });
                 }}
               >
-                {caption}
+                {dropdown ? <DropdownLabel>{caption}</DropdownLabel> : caption}
               </Button>
-              {more &&
+              {!mobile &&
+                more &&
                 expander(group, t('细分', 'Filter ') + (group ? label(group) : t('全部事件', 'all events')))}
             </div>
           );
@@ -274,71 +348,54 @@ export function Filters({ m, raw, families, branches, hint, fragmentCount, apply
           )}
         </div>
       )}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            ref={popup}
-            className="facet-popover"
-            onMouseEnter={cancel}
-            initial={reduce ? false : { opacity: 0, y: -7 }}
-            animate={{ opacity: 1, y: 0, pointerEvents: 'auto' }}
-            exit={{ opacity: 0, y: -3, pointerEvents: 'none' }}
-            transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
+      {mobile ? (
+        <div ref={popup} className="facet-popover">
+          <Expand
+            open={open}
+            panelKey={panel ?? undefined}
+            onOpened={() => popup.current?.scrollIntoView({ block: 'nearest' })}
           >
-            <div className="facet-panel" key={panel}>
-              {panel === 'raw' ? (
-                <>
-                  {raw.length > 8 && needle(t('搜索原始分类', 'Search original categories'))}
-                  <Options
-                    title={t('原始分类', 'Original category')}
-                    selected={m.raw}
-                    values={[['', label('ALL')], ...raw.filter(contains).map((v): Option => [v, v])]}
-                    choose={(raw) => {
-                      apply({ raw });
-                      close();
-                    }}
-                  />
-                </>
-              ) : panel === 'scope' ? (
-                <ScopeOptions m={m} options={options} apply={apply} />
-              ) : (
-                <>
-                  {(actions.length > 1 || action) && (
-                    <Options
-                      title={panel === 'ability' ? t('技能键位', 'Ability key') : t('动作', 'Action')}
-                      selected={action}
-                      values={[['', label('ALL')], ...actions]}
-                      choose={(tag) => {
-                        search('');
-                        apply({ group: panel!, tag, subject: '' });
-                        if (
-                          !pinned &&
-                          !branch.some(({ section }) => (!tag || section.tag === tag) && section.subjects.length)
-                        )
-                          close();
-                      }}
-                    />
-                  )}
-                  {(names.size > 0 || who) && (
-                    <>
-                      {subjectsCount > 14 && needle(t('搜索关联对象', 'Search related names'))}
-                      <RelatedOptions
-                        names={names}
-                        selected={who}
-                        matches={contains}
-                        choose={(subject) => {
-                          apply({ group: panel!, tag: action, subject });
-                          close();
-                        }}
-                      />
-                    </>
-                  )}
-                </>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            {optionsPanel}
+          </Expand>
+        </div>
+      ) : (
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              ref={popup}
+              className="facet-popover"
+              onMouseEnter={cancel}
+              initial={reduce ? false : { opacity: 0, y: -7 }}
+              animate={{ opacity: 1, y: 0, pointerEvents: 'auto' }}
+              exit={{ opacity: 0, y: -3, pointerEvents: 'none' }}
+              transition={{ duration: reduce ? 0 : 0.18, ease: 'easeOut' }}
+            >
+              {optionsPanel}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
     </div>
+  );
+
+  if (!mobile) return content;
+  const active = !!(m.group || m.tag || m.subject || m.raw || options.title || (fragmentCount && m.showFragments));
+  return (
+    <>
+      <button
+        id="open-filters"
+        className="btn btn-sec dropdown-button"
+        aria-haspopup="dialog"
+        aria-controls="filter-dialog"
+        data-active={active}
+        aria-label={active ? t('筛选已生效', 'Filters applied') : undefined}
+        onClick={() => openPanel('filter-dialog')}
+      >
+        <DropdownLabel>{t('筛选', 'Filters')}</DropdownLabel>
+      </button>
+      <FindDialog id="filter-dialog" title={t('筛选', 'Filters')} onClose={close}>
+        {content}
+      </FindDialog>
+    </>
   );
 }

@@ -1,11 +1,12 @@
 import { errorText } from '../shared/http';
 import { t } from '../shared/i18n';
-import { $, toast } from '../shared/common';
-import { operations } from '../shared/operations';
+import { toast } from '../shared/common';
 import { capabilities, has } from '../shared/runtime';
 import { chooseSkin, chooseFamily } from '../skins/skins';
 import { scopeFor, type SearchCatalog, type SourceModel } from './find-source';
+import { probeCatalog, type FreshCatalog } from './source-cache';
 import { watchParameters } from './parameters';
+import { warningFor, type Warning } from './warnings';
 import type { CatalogEntry } from './FindRoster';
 import type { Row } from '../shared/track-types';
 
@@ -13,7 +14,9 @@ export type Review = { selected?: Row; offset: number; changed?: boolean };
 type Parameters = ReturnType<typeof watchParameters>;
 export type Search = SourceModel & {
   parameters: Parameters;
+  requested?: Choice;
   checking?: boolean;
+  reloadWarning?: Warning;
   filters?: string;
   review?: Review;
   available: Row[];
@@ -22,37 +25,51 @@ export type Search = SourceModel & {
   offset: number;
 };
 export type Choice = number | number[] | Map<string, number[]>;
+export type LoadReason = 'source' | 'entry' | 'skin' | 'reload';
 
 type Enter = (
   entry: CatalogEntry,
   number?: Choice,
-  keep?: boolean,
+  reason?: LoadReason,
   mediaId?: string,
-  reloading?: boolean,
+  provided?: FreshCatalog,
 ) => Promise<void>;
 
 export function openSkins(model: Search, catalog: SearchCatalog, enter: Enter) {
   const { entry, classic, selection, numbers, signal } = model;
-  if (!classic) return chooseSkin(model, (ids) => enter(entry, ids, true));
+  if (signal.aborted) return;
+  if (!classic)
+    return chooseSkin(model, (ids) => {
+      if (!signal.aborted) void enter(entry, ids, 'skin');
+    });
   const scope = { ...catalog.source.scope, champion: entry.id };
   chooseFamily(
-    { scope, entry, classic: classic.id, signal, selected: selection || new Map([[entry.id, numbers]]) },
+    {
+      scope,
+      entry,
+      classic: classic.id,
+      signal,
+      selected: selection || new Map([[entry.id, numbers]]),
+      known: model.skins.length ? { alias: model.scope.champion || entry.id, skins: model.skins } : undefined,
+    },
     (ids) => {
       // 单次查找始终列出实际选择，批量模式才用 null 指代全部皮肤。
       const picks = new Map<string, number[]>();
       for (const [alias, skins] of ids) if (skins) picks.set(alias, skins);
-      if (picks.size) void enter(entry, picks, true);
+      if (!signal.aborted && picks.size) void enter(entry, picks, 'skin');
     },
   ).catch((err) => {
-    if (err.name !== 'AbortError') toast(errorText(err));
+    if (!signal.aborted && err.name !== 'AbortError') toast(errorText(err));
   });
 }
 
 export async function checkSource(m: Search, enter: Enter, renderSelection: () => void) {
-  if (m.busy || m.checking) return;
+  if (m.signal.aborted || m.busy || m.checking) return;
   m.checking = true;
+  m.reloadWarning = undefined;
   renderSelection();
   try {
+    let provided: FreshCatalog | undefined;
     if (
       capabilities.selection === 'session' &&
       !m.mixed &&
@@ -61,66 +78,25 @@ export async function checkSource(m: Search, enter: Enter, renderSelection: () =
       !m.interrupted &&
       !m.lobbyWarning
     ) {
-      const { stamp } = await operations.media(
-        { ...m.scope, known_stamp: m.stamp, with_events: !has('relations') },
-        m.signal,
-      );
+      provided = await probeCatalog(m, { scope: m.scope, stamp: m.stamp });
       if (m.signal.aborted) return;
-      if (stamp === m.stamp) {
+      if (!provided) {
         toast(t('当前来源未变化', 'The current source is unchanged.'));
         return;
       }
     }
-    await enter(m.entry, m.selection || m.numbers, true, '', true);
+    await enter(m.entry, m.selection || (m.numbers.length ? m.numbers : m.requested), 'reload', '', provided);
   } catch (err) {
-    if (!m.signal.aborted) toast(errorText(err));
+    if (!m.signal.aborted) m.reloadWarning = warningFor(err);
   } finally {
     if (!m.signal.aborted) {
-      setTimeout(() => {
-        if (!m.signal.aborted) {
-          m.checking = false;
-          renderSelection();
-        }
-      }, 1000);
+      m.checking = false;
+      renderSelection();
     }
   }
 }
 
-export function startTransition(current: Search, initial: boolean) {
-  const find = $('find');
-  find.classList.toggle('loading-source', initial);
-  find.classList.remove('source-wait');
-  find.setAttribute('aria-busy', 'true');
-  const skinButton = document.querySelector<HTMLButtonElement>('#cover-controls button:focus');
-  document.querySelector<HTMLElement>('#find .col-mid')!.inert = true;
-  $('inspector').inert = true;
-  // 快速切换保留已排好的页面。慢请求才给进度反馈。
-  const timer = setTimeout(() => find.classList.add('source-wait'), 230);
-  current.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
-  return () => {
-    clearTimeout(timer);
-    const slow = find.classList.contains('source-wait') || initial;
-    find.classList.remove('loading-source', 'source-wait');
-    find.removeAttribute('aria-busy');
-    document.querySelector<HTMLElement>('#find .col-mid')!.inert = false;
-    $('inspector').inert = false;
-    if (skinButton && document.activeElement === document.body) skinButton.focus({ preventScroll: true });
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    for (const id of ['hero', 'results', 'details']) {
-      document
-        .getElementById(id)
-        ?.animate([{ opacity: slow ? 0.42 : 0.78 }, { opacity: 1 }], { duration: 165, easing: 'ease-out' });
-    }
-    document
-      .getElementById('filters')
-      ?.animate([{ backgroundPosition: '200% 0' }, { backgroundPosition: '-100% 0' }], {
-        duration: 320,
-        easing: 'ease-out',
-      });
-  };
-}
-
-// 按一次检索创建独立的取消、探测和筛选状态，命中相同来源时才会沿用皮肤共享证据。
+// 按一次检索创建独立的取消、探测和筛选状态。共享判定由英雄会话持有，目录只保留本次使用的证据。
 export function prepareSearch(
   catalog: SearchCatalog,
   signal: AbortSignal,
@@ -141,6 +117,7 @@ export function prepareSearch(
     scope,
     classic,
     selection,
+    requested: number,
     skins: [],
     numbers: [],
     tracks: [],
@@ -177,9 +154,13 @@ export function prepareSearch(
     if (classic && !number.has(entry.id)) scope.champion = classic.id;
     number = number.get(scope.champion || entry.id);
   }
-  const previousSharing =
-    previous && previous.scope.champion === scope.champion
-      ? { data: previous.sharing, stamp: previous.stamp }
-      : null;
-  return { current, number, previousSharing };
+  const requested = Array.isArray(number) ? number : number === undefined ? [] : [number];
+  const known =
+    previous &&
+    previous.scope.champion === scope.champion &&
+    previous.skins.length &&
+    requested.every((id) => previous.skins.some((skin) => skin.skin === id))
+      ? { skins: previous.skins, abilities: previous.abilities, ability_names: previous.ability_names }
+      : undefined;
+  return { current, number, known };
 }

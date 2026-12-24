@@ -1,0 +1,79 @@
+.source-view {
+  .native-notice {
+    padding: 8px var(--pagepad);
+    color: var(--gold);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .door:disabled,
+  .record-library:disabled {
+    opacity: .65;
+    cursor: not-allowed;
+  }
+  .door[aria-busy='true'] {
+    cursor: progress;
+  }
+
+  /* 点击范围跟随绘制出的唱片。暂停控件独立于媒体库，减少动态效果时仍可打开媒体库。 */
+  .record-library {
+    position: absolute;
+    left: var(--cx);
+    top: var(--cy);
+    translate: -50% -50%;
+    width: calc(2 * var(--radius));
+    height: calc(2 * var(--radius));
+    border-radius: 50%;
+    overflow: visible;
+    pointer-events: auto;
+    color: var(--gold);
+    transition: var(--control-transition);
+  }
+  .record-library > span {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    position: absolute;
+    top: calc(50% + 1.47 * var(--radius) + 25px);
+    left: 50%;
+    translate: -50% 0;
+    white-space: nowrap;
+    padding: 6px;
+    text-shadow: 0 2px 5px var(--paper);
+  }
+  .record-library:enabled:is(:hover, :focus-visible) {
+    box-shadow: 0 0 22px color-mix(in srgb, var(--glow) 32%, transparent);
+    color: var(--tone);
+  }
+  .record-library + .pause-art {
+    width: 36px;
+    height: 36px;
+    left: calc(var(--cx) + .8 * var(--radius));
+    top: calc(var(--cy) + .8 * var(--radius));
+    color: var(--gold);
+    background: var(--field);
+    border: 1px solid var(--line);
+    transition: var(--control-transition);
+  }
+  .record-library + .pause-art:is(:hover, :focus-visible) {
+    border-color: var(--gold);
+    color: var(--tone);
+  }
+  @media (max-width: 640px) {
+    .record-library > span {
+      top: calc(50% + 22vw + 60px);
+      font-size: 13px;
+    }
+    .record-library + .pause-art {
+      left: var(--cx);
+      top: calc(var(--cy) + var(--radius) + 25px);
+    }
+  }
+
+  /* PathField 的 field 是含输入框和浏览按钮的标签。 */
+  .storage-paths > label.field {
+    height: auto;
+    padding: 0;
+    border: none;
+    background: transparent;
+  }
+}

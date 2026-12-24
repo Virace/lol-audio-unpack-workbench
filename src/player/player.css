@@ -32,9 +32,6 @@ body:not([data-theme='hextech']) .web-player {
   border-radius: var(--control-radius);
   min-width: 24px;
   min-height: 25px;
-  transition:
-    color 0.15s,
-    background-color 0.15s;
 }
 .web-player button:hover:not(:disabled) {
   color: var(--text);
@@ -75,16 +72,34 @@ body:not([data-theme='hextech']) .web-player {
 }
 .web-player .big-wave span {
   background: color-mix(in srgb, var(--tone) 36%, var(--border-strong));
-}
-.web-player .big-wave span:not(.playback-prompt) {
   min-height: 3px;
   border-radius: 99px;
   transition: height .24s cubic-bezier(.2,.72,.25,1), background-color .08s;
 }
-.web-player .big-wave .playback-prompt {
-  flex: none;
-  background: none;
+.web-player .big-wave[aria-hidden='true'] {
+  opacity: .12;
 }
+.web-player .playback-prompt {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: safe center;
+  justify-content: center;
+  gap: 0 6px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: auto;
+}
+.web-player .playback-prompt[data-state='failed'] {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.web-player .playback-prompt strong {
+  color: var(--err);
+}
+.mini-caption .read-feedback { margin-inline-start: 4px; }
 .web-player .big-wave span.lit,
 .web-player .playhead {
   background: var(--tone);
@@ -131,6 +146,11 @@ body:not([data-theme='hextech']) .web-player {
   width: 30px;
   height: 30px;
 }
+/* 没有本地收藏操作时，播放键仍与波形中点对齐。 */
+.web-player .transport:not(:has([data-ui='favorite']))::before {
+  content: '';
+  width: 30px;
+}
 .web-player .transport [data-ui='favorite'][aria-pressed='true'] {
   color: var(--favorite);
 }
@@ -147,13 +167,12 @@ body:not([data-theme='hextech']) .web-player {
   height: 42px;
   border: 1px solid var(--tone);
   border-radius: 50%;
-  transition: background-color .15s, color .15s, box-shadow .15s;
 }
 body:not([data-theme='hextech']) .web-player .transport [data-ui='play'] {
   color: var(--play-fg);
   background: var(--tone);
 }
-.web-player .transport [data-ui='play']:hover {
+.web-player .transport [data-ui='play']:enabled:hover {
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--tone) 14%, transparent);
 }
 .web-player [data-ui='speed'] {

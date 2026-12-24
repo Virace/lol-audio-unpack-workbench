@@ -11,7 +11,7 @@ on:
         options: [verify, build, sync, deploy]
         default: verify
       workbench:
-        description: 工作台标签（例如 v1.1.0）
+        description: 工作台标签（例如 v1.2.0）
         type: string
       backend:
         description: 浏览器后端标签（例如 v0.0.1-pre.1）

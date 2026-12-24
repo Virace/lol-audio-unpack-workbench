@@ -3,13 +3,15 @@ import type { ErrorRecord } from '../../contract/v1/operations';
 import { errorText, errorWithId } from '../shared/http';
 import { toast } from '../shared/dialog';
 import { t } from '../shared/i18n';
-import { capabilities, has, lifetime, openPreview } from '../shared/runtime';
+import { capabilities, finishPreview, has, lifetime, openPreview } from '../shared/runtime';
+import { cancelRead } from '../shared/read-progress';
 import { trackName } from '../shared/track-labels';
 import { connectOutput, disconnectOutput } from './devices';
 import { settings } from '../settings/preferences';
 import type { Track } from '../shared/track-types';
 
 export type Region = { start: number; end?: number };
+export type UnloadReason = 'playback' | 'selection' | 'source' | 'user' | 'closed';
 type Options = { volume: number; muted: boolean; loop: boolean };
 type Callbacks = {
   update(): void;
@@ -87,17 +89,24 @@ function checkSession(session: PreviewSession, save: boolean) {
 /** 面板保存交互状态，正在使用的播放会话独占音频资源。只有明确播放才创建会话。 */
 export class PreviewController {
   region?: Region;
+  private read?: AbortController;
   private session?: PreviewSession;
   private unsubscribe?: () => void;
   private phase: PreviewState['phase'] = 'idle';
   private issue?: PreviewState['error'];
+  private failure?: ErrorRecord;
   private starting = false;
   private blocked = false;
   private action = 0;
 
   constructor(private readonly callbacks: Callbacks) {}
 
+  get signal() {
+    return this.read?.signal;
+  }
+
   snapshot(): PreviewState {
+    if (this.failure) return { ...idle, phase: 'failed', error: this.failure };
     const state = this.session?.snapshot() ?? idle;
     if (this.blocked) return { ...state, phase: 'blocked' };
     if (this.starting && state.phase !== 'playing') return { ...state, phase: 'loading' };
@@ -110,6 +119,8 @@ export class PreviewController {
     const changed = this.phase !== state.phase;
     this.phase = state.phase;
     if (state.phase === 'failed') return this.fail(state.error);
+    if (this.read && (state.phase === 'playing' || state.phase === 'ended'))
+      finishPreview(this.read.signal, 'success');
     if (state.error && state.error !== this.issue) this.callbacks.error(describe(state.error));
     this.issue = state.error;
     if (state.phase !== 'loading') this.starting = false;
@@ -118,16 +129,23 @@ export class PreviewController {
   }
 
   private fail(error: unknown) {
+    if (this.read) finishPreview(this.read.signal, 'failed');
     this.unload();
+    // 主动停止已撤去订阅并使 action 失效。保留当前请求的最终错误，便于查看和手动重试。
+    if (!lifetime.aborted)
+      this.failure = {
+        get error() {
+          return describe(error);
+        },
+      };
     this.callbacks.update();
-    if (!named(error, 'AbortError')) this.callbacks.error(describe(error));
   }
 
   async toggle(item: Track, options: Options) {
     const { phase } = this.snapshot();
     const action = ++this.action;
     if (phase === 'loading') {
-      this.unload();
+      this.unload('user');
       return this.callbacks.update();
     }
     let session = this.session;
@@ -136,14 +154,17 @@ export class PreviewController {
         session.pause();
         return;
       }
+      this.failure = undefined;
       this.blocked = false;
       this.starting = true;
       if (!session) {
         const { id, stamp, scope, source, preferred } = item;
         if (!stamp)
           throw new Error(t('缺少来源凭据，请重新选择声音', 'Missing source stamp. Select the sound again.'));
-        const save = has('autoSave') && settings.save_preview && !scope.library;
-        session = openPreview({ id, stamp, scope, source, preferred }, save);
+        // 重试只恢复试听。上一次已经受理的入库由独立回执报告，不能随试听再提交。
+        const save = phase !== 'failed' && has('autoSave') && settings.save_preview && !scope.library;
+        this.read = new AbortController();
+        session = openPreview({ id, stamp, scope, source, preferred }, save, this.read.signal);
         this.session = session;
         if (save && session?.saved) void reportSave(session.saved, { ...item, events: undefined });
         checkSession(session, save);
@@ -202,15 +223,20 @@ export class PreviewController {
     if (capabilities.preview.rate) this.session?.setRate?.(multiplier);
   }
 
-  unload() {
+  unload(reason: UnloadReason = 'playback') {
     const session = this.session;
     this.action++;
     this.session = undefined;
     this.phase = 'idle';
-    this.issue = this.region = undefined;
+    this.failure = this.issue = this.region = undefined;
     this.starting = this.blocked = false;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    if (this.read) {
+      cancelRead(this.read, reason);
+      finishPreview(this.read.signal, 'cancelled');
+      this.read = undefined;
+    }
     if (session) {
       disconnectOutput(session);
       // 声明不完整的接入也需尽量回收，清理时不能再因缺失方法掩盖原契约错误。

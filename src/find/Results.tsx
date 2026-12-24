@@ -8,7 +8,10 @@ import { t as tr, useLanguage } from '../shared/i18n';
 import { label } from '../shared/labels';
 import { SoundRow, type SoundView } from './SoundRow';
 import { GroupHeading } from './GroupHeading';
+import { groupKind, type SoundKind } from './SoundType';
 import { revealChange, type SoundHighlight } from '../shared/interaction';
+import { openPanel, useMobileFind } from './MobileFind';
+import type { CatalogEntry } from './roster-model';
 
 import type { Track, Row, Group, EventInfo } from '../shared/track-types';
 import { animateDensity, measureLines } from './row-density';
@@ -21,7 +24,7 @@ type Props = SoundView & {
   onGroup: (tracks: Track[], event?: EventInfo) => void;
   onReveal: () => void;
 };
-type Entry = { head: Group; index: number } | { row: Row; offset: number };
+type Entry = { head: Group; index: number; kind?: SoundKind } | { row: Row; offset: number; showType: boolean };
 type Anchor = { group: string; tag: string; at: number; count: number };
 
 function structure(groups: Group[], rows: Row[]) {
@@ -29,16 +32,17 @@ function structure(groups: Group[], rows: Row[]) {
     anchors: Anchor[] = [],
     positions: number[] = [];
   for (const [index, head] of groups.entries()) {
+    const kind = head.section || head.heading ? groupKind(head.list) : undefined;
     if (head.section) {
       const { group, tag } = head.section;
       const last = anchors.at(-1);
       if (last?.group === group && last.tag === tag) last.count++;
       else anchors.push({ group, tag, at: entries.length, count: 1 });
-      entries.push({ head, index });
-    } else if (head.heading) entries.push({ head, index });
+    }
+    if (head.section || head.heading) entries.push({ head, index, kind });
     head.list.forEach((_, offset) => {
       positions[head.start + offset] = entries.length;
-      entries.push({ row: rows[head.start + offset], offset });
+      entries.push({ row: rows[head.start + offset], offset, showType: !kind || kind === 'mixed' });
     });
   }
   return { entries, anchors, positions };
@@ -260,6 +264,55 @@ function Results(view: Props) {
   );
 }
 const root = createRoot(document.getElementById('results')!);
+
+function ChooseEntry({ entries }: { entries: CatalogEntry[] }) {
+  useLanguage();
+  const mobile = useMobileFind();
+  const heroes = entries.some((e) => e.group === 'champion');
+  const maps = entries.some((e) => e.group === 'map');
+  const action = heroes ? tr('选择英雄', 'Choose a champion') : tr('选择地图', 'Choose a map');
+  return (
+    <div className="empty choose-entry">
+      <Icon name={heroes ? 'champion' : 'map'} size={38} />
+      {!entries.length ? (
+        <b>{tr('当前来源没有可浏览的对象。', 'This source contains no available entries.')}</b>
+      ) : (
+        <>
+          <b>
+            {mobile
+              ? tr('选择对象后即可查看声音', 'Choose an entry to browse sounds')
+              : heroes && maps
+                ? tr('从左栏选择英雄或地图', 'Choose a champion or map on the left')
+                : heroes
+                  ? tr('从左栏选择英雄', 'Choose a champion on the left')
+                  : tr('从左栏选择地图', 'Choose a map on the left')}
+          </b>
+          {mobile ? (
+            <button
+              className="btn btn-primary"
+              id="open-roster"
+              aria-haspopup="dialog"
+              aria-controls="roster-dialog"
+              onClick={() => openPanel('roster-dialog')}
+            >
+              {action}
+              <Icon name="chevronDown" size={16} />
+            </button>
+          ) : (
+            <span>
+              {tr('可按名称或编号搜索，再选择声音试听。', 'Search by name or ID, then select a sound to listen.')}
+            </span>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function renderEmptyRoster(entries?: CatalogEntry[]) {
+  root.render(entries ? <ChooseEntry entries={entries} /> : null);
+}
+
 export function renderResults(view: Props, empty: Empty) {
   root.render(view.list.length ? <Results {...view} /> : <EmptyResults {...empty} onReveal={view.onReveal} />);
 }

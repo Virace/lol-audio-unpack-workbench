@@ -1,173 +1,211 @@
-import { useLayoutEffect, useState } from 'react';
-import type { ChooseInput, SourceChoice } from '../../contract/v1';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Source } from '../shared/game-source';
-import { backend, context, fromSource, lifetime, invalidateListing } from '../shared/runtime';
-import { permissionMessage, permissionError, type Pending } from '../shared/permission';
+import { capabilities, has, lifetime } from '../shared/runtime';
 import { t, useLanguage } from '../shared/i18n';
-import { localeLabel } from '../shared/game-locales';
+import { showDialog, toast } from '../shared/dialog';
+import { Icon } from '../shared/Icon';
+import { phone, savedDirectory, droppedDirectory, type Remembered } from '../source/directory';
+import { FolderAccess, saveWarning, type InitialDirectory } from '../source/FolderAccess';
+import { ManifestForm, ManifestSources } from '../source/ManifestSources';
+import SourcePage from '../source/SourcePage';
+import { forgetFolderStartup, startupSource } from '../source/recent-source';
+import '../source/source.css';
 
-let active: AbortController | undefined;
-export function cancelChoice() {
-  active?.abort();
-  active = undefined;
-}
-type Notice = { error?: string; pending?: Pending; choice?: SourceChoice; busy?: boolean };
-type AccessProps = { attach: (source: Source) => void; choose: (input: ChooseInput) => void };
-let update: (state: Notice) => void = () => {};
-
-function nextRequest() {
-  cancelChoice();
-  invalidateListing();
-  active = new AbortController();
-  update({ busy: true });
-  return context(active.signal);
-}
-
-// 对话框中明确选择语言后再打开；后端不能用另一个语言包替代用户指定的值。
-async function open(choice: SourceChoice, attach: AccessProps['attach'], ctx: ReturnType<typeof context>) {
-  if (ctx.signal.aborted) return;
-  update({ busy: true });
+type Props = { source: Source | null; attach: (source: Source) => void; initial?: InitialDirectory };
+type View = 'folder' | 'cdn' | 'home';
+function fromDrop(data: DataTransfer | null): InitialDirectory {
   try {
-    const result = await backend.open({ source_ref: choice.source_ref, locale: choice.locale }, ctx);
-    if (ctx.signal.aborted) return;
-    if (result.source_ref !== choice.source_ref || (choice.locale && result.locale !== choice.locale))
-      throw new Error(
-        t('来源或音频语言发生变化，请重新选择。', 'The source or audio language changed. Choose again.'),
-      );
-    const source = fromSource(result);
-    update({});
-    attach(source);
-  } catch (error) {
-    if (!ctx.signal.aborted) update({ error: permissionError(error) });
-  }
+    const drop = droppedDirectory(data);
+    if (drop) return { drop };
+  } catch {}
+  return { invalid: true };
 }
 
-export async function chooseAccess(input: ChooseInput | Pending, attach: AccessProps['attach']) {
-  const proceed = 'request_ref' in input;
-  const ctx = proceed && active ? context(active.signal) : nextRequest();
-  if (proceed) update({ busy: true });
-  try {
-    // 选择、继续授权都直接在用户事件里发起，不先 await 初始化或服务调用。
-    const result = await (proceed
-      ? backend.continueAction?.({ action: 'read', request_ref: input.request_ref }, ctx)
-      : backend.chooseSource?.(input, ctx));
-    if (ctx.signal.aborted) return;
-    if (!result || ('status' in result && ['written', 'accepted', 'download_started'].includes(result.status)))
-      return update({ error: permissionMessage({ status: 'unsupported' }) });
-    if (result.status === 'chosen') {
-      if (!result.source_ref || (result.locale && result.locales && !result.locales.includes(result.locale)))
-        return update({ error: permissionMessage({ status: 'invalid' }) });
-      if (result.locales?.length && result.locales.length > 1) return update({ choice: result });
-      return open({ ...result, locale: result.locale ?? result.locales?.[0] }, attach, ctx);
-    }
-    if (
-      result.status === 'needs_action' &&
-      result.action === 'read' &&
-      result.request_ref &&
-      backend.continueAction &&
-      !proceed
-    )
-      return update({ pending: result });
-    if (result.status === 'cancelled') return update({});
-    update({
-      error: permissionMessage(
-        result.status === 'needs_action' || 'count' in result || 'task' in result
-          ? { status: 'unavailable' }
-          : result,
-      ),
-    });
-  } catch (error) {
-    if (!ctx.signal.aborted) update({ error: permissionError(error) });
-  }
+export function chooseWebSource(source: Source | null, attach: Props['attach'], initial?: InitialDirectory) {
+  showDialog(
+    () => t('切换游戏来源', 'Switch game source'),
+    <SourceAccess source={source} attach={attach} initial={initial} managed />,
+  );
 }
 
-export function SourceAccess({ attach, choose }: AccessProps) {
-  useLanguage();
-  const [state, show] = useState<Notice>({});
-  useLayoutEffect(() => {
-    update = show;
-    const over = (event: DragEvent) => {
+// 已在工作台时拖入目录也走相同的来源管理，不能拦截其他对话框的文件操作。
+export function listenForDrops(current: () => Source | null, attach: Props['attach'], signal = lifetime) {
+  if (has('setup')) return;
+  window.addEventListener(
+    'dragover',
+    (event) => {
       if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
-    };
-    const drop = (event: DragEvent) => {
+    },
+    { signal },
+  );
+  window.addEventListener(
+    'drop',
+    (event) => {
+      if (!event.dataTransfer?.types.includes('Files')) return;
       event.preventDefault();
-      if (document.querySelector('dialog[open]')) return;
-      const items = Array.from(event.dataTransfer?.items ?? []).filter((item) => item.kind === 'file');
-      const item = items[0] as (DataTransferItem & { getAsFileSystemHandle?: () => Promise<unknown> }) | undefined;
-      if (items.length !== 1 || !item?.getAsFileSystemHandle) {
-        cancelChoice();
-        return show({ error: t('请拖入一个游戏目录，或点击选择。', 'Drop one game folder or use the chooser.') });
-      }
-      // 取句柄只能在 drop 的这一轮事件中启动。
-      try {
-        const handle = item.getAsFileSystemHandle();
-        handle.catch(() => {});
-        choose({ kind: 'drop', handle });
-      } catch (error) {
-        cancelChoice();
-        show({ error: permissionError(error) });
-      }
-    };
-    window.addEventListener('dragover', over, { signal: lifetime });
-    window.addEventListener('drop', drop, { signal: lifetime });
+      if (phone || document.querySelector('dialog[open]') || !current()) return;
+      chooseWebSource(current(), attach, fromDrop(event.dataTransfer));
+    },
+    { signal },
+  );
+}
+
+export function SourceAccess({ source, attach, managed = false, initial }: Props & { managed?: boolean }) {
+  useLanguage();
+  const [intent] = useState(() => (!managed && !initial ? startupSource() : undefined));
+  const [resume, setResume] = useState(() =>
+    intent?.kind === 'cdn' && intent.mode !== 'manual' ? intent : undefined,
+  );
+  const [view, setView] = useState<View>(initial ? 'folder' : resume || (phone && !managed) ? 'cdn' : 'home');
+  const [input, setInput] = useState(initial);
+  const [over, drag] = useState(false);
+  const [editingManifest, setEditingManifest] = useState(false);
+  const acceptsDirectory = !phone && view !== 'cdn' && !editingManifest;
+  const [saved, setSaved] = useState<Remembered>();
+  const [restoreError, setRestoreError] = useState(false);
+  const [attempt, retry] = useState(0);
+  const restore = useRef(!managed && !phone && !initial && (!intent || intent.kind === 'folder'));
+  useEffect(() => {
+    if (phone) return;
+    let live = true;
+    void savedDirectory()
+      .then((value) => {
+        if (!live || lifetime.aborted) return;
+        setSaved(value);
+        if (!restore.current) return;
+        if (intent?.kind === 'folder' && value?.revision !== intent.revision) {
+          setRestoreError(true);
+          setView('folder');
+        } else if (value) {
+          setRestoreError(false);
+          setInput({ saved: value });
+          setView('folder');
+        }
+      })
+      .catch(() => {
+        if (live && !lifetime.aborted && restore.current && intent?.kind === 'folder') {
+          setRestoreError(true);
+          setView('folder');
+        }
+      });
     return () => {
-      update = () => {};
-      window.removeEventListener('dragover', over);
-      window.removeEventListener('drop', drop);
+      live = false;
     };
-  }, [choose]);
-  const { pending, choice, busy, error } = state;
-  const welcome = document.getElementById('welcome')!;
-  useLayoutEffect(() => {
-    welcome.hidden = !busy && !pending && !choice && !error && !document.getElementById('find')!.hidden;
-  }, [busy, pending, choice, error, welcome]);
-  const cancel = () => {
-    cancelChoice();
-    show({});
-  };
-  return (
-    <div className="onboard-card">
-      <h2>{t('选择游戏目录', 'Choose game folder')}</h2>
-      <p role="status">
-        {pending
-          ? permissionMessage(pending)
-          : busy
-            ? t('正在读取目录…', 'Reading folder…')
-            : choice
-              ? t('选择游戏音频语言', 'Choose an audio language')
-              : t(
-                  '选择或拖入包含 Game 的客户端根目录。若浏览器询问，请核对目录并允许读取。游戏文件只在本机读取。',
-                  'Choose or drop the folder containing Game. If prompted, check the folder and allow read access. Game files stay on this device.',
-                )}
-      </p>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {pending ? (
-        <button className="btn btn-primary" id="continue-read" onClick={() => void chooseAccess(pending, attach)}>
-          {t('允许读取目录', 'Allow read access')}
-        </button>
-      ) : choice ? (
-        choice.locales?.map((locale) => (
-          <button
-            key={locale}
-            className="btn btn-primary"
-            onClick={() => active && void open({ ...choice, locale }, attach, context(active.signal))}
-          >
-            {localeLabel(locale)}
+  }, [attempt, intent]);
+  function change(to: View) {
+    setRestoreError(false);
+    restore.current = false;
+    setResume(undefined);
+    setInput(undefined);
+    setView(to);
+    drag(false);
+  }
+  function drop(e: DragEvent) {
+    if (!acceptsDirectory || e.currentTarget.querySelector('.source-preparation[data-committing]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    change('folder');
+    setInput(fromDrop(e.dataTransfer));
+  }
+  const forget = saved && (
+    <button
+      type="button"
+      className="text-button"
+      onClick={async () => {
+        try {
+          if (input?.saved) change('home');
+          await savedDirectory(null);
+          forgetFolderStartup(saved.revision);
+          setSaved(undefined);
+        } catch {
+          toast(saveWarning());
+        }
+      }}
+    >
+      {t('忘记目录', 'Forget folder')}
+      {saved.handle.name && ' · ' + saved.handle.name}
+    </button>
+  );
+  const form =
+    view === 'folder' ? (
+      <>
+        {restoreError ? (
+          <div className="editor">
+            <p role="alert">{t('未能读取上次保存的目录。', 'Could not read the saved folder.')}</p>
+            <button type="button" className="btn btn-primary" onClick={() => retry(attempt + 1)}>
+              {t('重新读取', 'Try again')}
+            </button>
+            <button type="button" className="text-button" onClick={() => change('folder')}>
+              {t('重新选择目录', 'Choose the folder again')}
+            </button>
+          </div>
+        ) : (
+          <FolderAccess initial={input} managed={managed} attach={attach} />
+        )}
+        {forget}
+      </>
+    ) : view === 'cdn' ? (
+      resume && (!capabilities.riotCdn || (resume.key.includes(':') && !capabilities.riotCdn.pairs)) ? (
+        <div className="editor">
+          <p role="alert">
+            {t('当前服务无法恢复上次的清单组合。', 'The last manifest selection is unsupported by this backend.')}
+          </p>
+          <button type="button" className="text-button" onClick={() => change(phone ? 'cdn' : 'home')}>
+            {t('选择其他来源', 'Choose a different source')}
           </button>
-        ))
+        </div>
       ) : (
-        <button className="btn btn-primary" id="choose" disabled={busy} onClick={() => choose({ kind: 'pick' })}>
-          {t('选择游戏目录', 'Choose game folder')}
-        </button>
-      )}
-      {(busy || pending || choice || error) && (
-        <button className="btn btn-sec" onClick={cancel}>
-          {t('取消', 'Cancel')}
-        </button>
+        <ManifestForm
+          key={resume?.key ?? 'new'}
+          source={source}
+          attach={attach}
+          resume={resume}
+          initialKey={resume?.key}
+          cancelRestore={() => change(phone ? 'cdn' : 'home')}
+        />
+      )
+    ) : null;
+  return (
+    <div
+      className="source-view"
+      onDragOver={(e) => {
+        if (
+          acceptsDirectory &&
+          e.dataTransfer.types.includes('Files') &&
+          !e.currentTarget.querySelector('.source-preparation[data-committing]')
+        ) {
+          e.preventDefault();
+          drag(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) drag(false);
+      }}
+      onDrop={drop}
+    >
+      {!managed ? (
+        <SourcePage view={view} mobile={phone} change={change} over={over}>
+          {form}
+        </SourcePage>
+      ) : view === 'folder' ? (
+        <>
+          <button type="button" className="back" onClick={() => change('home')}>
+            <Icon name="back" />
+            {t('返回来源列表', 'Back to sources')}
+          </button>
+          <h2 className="source-title">{t('游戏目录', 'Game folder')}</h2>
+          {form}
+        </>
+      ) : (
+        <>
+          <ManifestSources
+            source={source}
+            attach={attach}
+            back={phone ? undefined : () => change('folder')}
+            editing={setEditingManifest}
+          />
+          {!editingManifest && forget}
+        </>
       )}
     </div>
   );

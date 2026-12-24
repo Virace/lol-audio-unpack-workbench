@@ -4,6 +4,7 @@ import { Icon } from '../shared/Icon';
 import { t, useLanguage } from '../shared/i18n';
 import { lifetime } from '../shared/runtime';
 import type { createOrbit } from './source-orbit';
+import '../shared/orbit.css';
 import './source-transition.css';
 
 const transitions = {
@@ -45,7 +46,7 @@ function SourceTransition({ source, id, orbit }: Transition) {
 
   return (
     <div
-      className="source-transition"
+      className="source-transition orbit-theme"
       data-source={source}
       data-motion={motion}
       aria-hidden="true"

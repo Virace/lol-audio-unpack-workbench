@@ -4,32 +4,36 @@ import { subjectName } from '../shared/labels';
 import { subjectText } from '../shared/game-names';
 import { trackContext, trackName } from '../shared/track-labels';
 import { Icon } from '../shared/Icon';
+import { Locked } from '../shared/Locked';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { toast } from '../shared/common';
 import { operations } from '../shared/operations';
+import { ReadFeedback } from '../shared/ReadFeedback';
 import { capabilities, has, listingSignal } from '../shared/runtime';
 import type { Owner } from '../../contract/v1/operations';
 import { describeEvent, size } from './catalog';
 import { versionLabel } from '../settings/preferences';
 import { TrackSpecs } from './AudioInfo';
 import { ExportButton } from '../tasks/ExportButton';
+import { closeMobilePlayer } from '../player/MobilePlayer';
 import type { Track, Row } from '../shared/track-types';
+import './mobile-player.css';
 
 function Ownership({ track }: { track: Track }) {
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState<AbortSignal>();
   const [result, setResult] = useState<Owner | null>();
   async function check() {
     const signal = listingSignal();
-    setChecking(true);
+    setChecking(signal);
     try {
       const owners = await operations.ownership(track.scope, signal);
       if (signal.aborted) return;
       const owner = owners.find((o) => track.source.endsWith('/' + o.path));
       setResult(owner ?? null);
     } catch (error) {
-      setChecking(false);
+      setChecking(undefined);
       if (!signal.aborted) toast(errorText(error));
     }
   }
@@ -41,8 +45,9 @@ function Ownership({ track }: { track: Track }) {
       `Owner ${result.owner} · Declared by ${result.declared_by.join(', ')}`,
     );
   return (
-    <button className="btn btn-sec btn-xs" id="owner" disabled={checking} onClick={check}>
-      {tr('核对皮肤归属', 'Check skin ownership')}
+    <button className="btn btn-sec btn-xs" id="owner" disabled={!!checking} onClick={check}>
+      {checking ? tr('正在核对归属', 'Checking ownership') : tr('核对皮肤归属', 'Check skin ownership')}
+      {checking && <ReadFeedback signal={checking} compact />}
     </button>
   );
 }
@@ -125,6 +130,9 @@ function Details({ row, mixed }: { row: Row; mixed: boolean }) {
           {t.source}
         </Field>
         {has('ownership') && t.scope.champion && !t.scope.library && !t.lobby && <Ownership track={t} />}
+        {!has('setup') && !has('ownership') && t.scope.champion && !t.scope.library && !t.lobby && (
+          <Locked label={tr('核对皮肤归属', 'Check skin ownership')} />
+        )}
       </details>
       {!!t.events?.length && (
         <details>
@@ -213,7 +221,14 @@ function Actions({ library, index, total, review, count, track, onReview, onExpo
     ) : review ? (
       tr(`已选清单 · ${picked} 条`, `Selection · ${picked}`)
     ) : (
-      <button className="export-scope review" data-action="review" onClick={onReview}>
+      <button
+        className="export-scope review"
+        data-action="review"
+        onClick={() => {
+          closeMobilePlayer();
+          onReview();
+        }}
+      >
         {tr(`已勾选 ${picked} 条 · 查看清单`, `${picked} selected · View list`)}{' '}
         <Icon name="chevronRight" size={14} />
       </button>
@@ -236,14 +251,22 @@ function Actions({ library, index, total, review, count, track, onReview, onExpo
           count={count || (track ? 1 : 0)}
           onClick={onExport}
         >
-          {count ? tr(`导出所选 ${picked} 条`, `Export selected (${picked})`) : tr('导出当前音频', 'Export sound')}
-          …
+          <span className="export-caption">
+            {count
+              ? tr(`导出所选 ${picked} 条`, `Export selected (${picked})`)
+              : tr('导出当前音频', 'Export sound')}
+            …
+          </span>
+          <span className="mini-export" aria-hidden="true">
+            <Icon name="download" size={17} />
+            {count > 0 && picked}
+          </span>
         </ExportButton>
       )}
     </>
   );
 }
 
-export function renderActions(props: ExportProps) {
-  actions.render(<Actions {...props} />);
+export function renderActions(props?: ExportProps) {
+  actions.render(props ? <Actions {...props} /> : null);
 }

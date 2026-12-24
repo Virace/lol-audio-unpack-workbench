@@ -11,7 +11,7 @@ try {
   ]);
   if (!response.ok) throw new Error('Resource bundle unavailable');
   const backend = createBackend(await response.json());
-  instance = mountWorkbench(container, backend);
+  instance = mountWorkbench(container, backend, { directoryHandles: true });
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) instance.close();
   });
@@ -21,6 +21,6 @@ try {
   instance?.close();
   container.setAttribute('role', 'alert');
   container.textContent = zh
-    ? '工作台加载失败。请刷新页面重试，或使用本机版 LAU。'
-    : 'The workbench could not load. Reload this page or use the local LAU app.';
+    ? '工作台加载失败。请刷新页面重试，或使用 LAU 离线版。'
+    : 'The workbench could not load. Reload this page or use LAU offline.';
 }

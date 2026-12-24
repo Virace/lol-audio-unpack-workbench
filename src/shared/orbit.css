@@ -1,0 +1,121 @@
+.orbit-theme {
+  --aura: #1adff6;
+  --gleam: #ffe596;
+  --flare: #76faff;
+  --caption: #fff0cb;
+  --veil: radial-gradient(ellipse 54% 73% at 50% 48%, #010915e0, #010a159e 53%, #01091354);
+}
+body[data-theme='dark'] .orbit-theme {
+  --aura: #8368ff;
+  --gleam: #c4beff;
+  --flare: #64f7ff;
+  --caption: #f3f6ff;
+  --veil: radial-gradient(ellipse 55% 73% at 50% 48%, #090c22e8, #0a0d21a8 55%, #090b174a);
+}
+body[data-theme='light'] .orbit-theme {
+  --aura: #8581ff;
+  --gleam: #574ecf;
+  --flare: #336dee;
+  --caption: #202858;
+  --veil: radial-gradient(ellipse 55% 73% at 50% 48%, #f9fbfffb, #eaf0ffbc 54%, #e1e9ff69);
+}
+.orbit-progress {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  container: waiting / size;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--caption);
+  background: var(--veil);
+  -webkit-backdrop-filter: blur(4px) saturate(.72);
+  backdrop-filter: blur(4px) saturate(.72);
+}
+.progress-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  width: min(94%, 450px);
+  overflow-wrap: anywhere;
+  animation: progress-in .15s ease-out;
+}
+.orbit-progress .progress-art {
+  position: relative;
+  width: clamp(80px, min(21cqw, 26cqh), 142px);
+  height: auto;
+  aspect-ratio: 1;
+}
+body[data-theme] .progress-art:not(:empty) { background-image: none; }
+.progress-art::before {
+  content: '';
+  position: absolute;
+  inset: -42%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--aura) 26%, transparent), transparent);
+}
+.progress-art svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
+.spinning-record { transform-origin: 256px 256px; animation: record-turn 4.8s linear infinite; }
+/* 沿原图星环的两段半椭圆匀速行进，抵消星环的倾角，让星芒保持直立。 */
+.orbit-star {
+  offset-path: path('M276 0A276 116 0 1 1 -276 0A276 116 0 1 1 276 0Z');
+  offset-rotate: 33deg;
+  offset-anchor: 0 0;
+  animation: star-turn 2.8s linear -.42s infinite;
+}
+.orbit-star + .orbit-star { animation-delay: -1.82s; }
+@keyframes star-turn { to { offset-distance: 100%; } }
+@keyframes record-turn { to { transform: rotate(1turn); } }
+@keyframes progress-in { from { opacity: 0; } }
+.progress-message { position: relative; display: grid; gap: 9px; max-width: 100%; }
+.progress-title, .progress-detail, .progress-time {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.progress-title { font-size: 16px; font-weight: 500; letter-spacing: .02em; }
+.progress-detail, .progress-time, .progress-message small { font-size: 12px; color: var(--text-2); }
+.progress-message small { text-wrap: balance; line-height: 1.6; }
+.progress-time { flex-wrap: nowrap; gap: 4px; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.progress-time .ui-icon { translate: 0 1px; }
+.with-bar .progress-message { width: 100%; }
+.with-bar .progress-art { width: clamp(68px, min(21cqw, 27cqh), 112px); }
+.progress-light {
+  position: relative;
+  height: 3px;
+  width: min(86%, 344px);
+  margin: 5px auto;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--aura) 19%, transparent);
+  border-radius: 3px;
+}
+.progress-light::before, .progress-light::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 44%;
+  background: linear-gradient(90deg, transparent, var(--aura), var(--flare), transparent);
+  animation: light-pass 2.4s linear infinite;
+}
+.progress-light::after { animation-delay: -1.2s; }
+@keyframes light-pass {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(228%); }
+}
+@container waiting (height < 265px) {
+  .progress-content, .progress-message { gap: 6px; }
+  .progress-title { font-size: 14px; }
+  .orbit-progress .progress-art { width: 62px; }
+}
+@container waiting (height < 175px) {
+  .orbit-progress .progress-art { display: none; }
+}
+@container waiting (height < 120px) {
+  .progress-message small { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-light::before, .progress-light::after { display: none; }
+}

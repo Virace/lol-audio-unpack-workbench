@@ -6,11 +6,13 @@
 
 [`Operations<Binary>`](./operations.ts) 的键就是下面各行的 POST 名。`input` 对应请求对象，`output` 对应解码后的成功值。二进制默认为 `Uint8Array`，页面可改用 `Blob`。`?` 允许省略，`null` 只用于类型明确允许的位置。空对象传 `{}`，字段名和枚举区分大小写，无值时不要用空字符串代替未知编号或 `null`。下面补充随分支变化的必填条件。对新增的返回字段可以忽略，不能依赖服务忽略未知输入，更不能把整个返回对象当成下一次写请求。
 
+本页的 JSON 限制适用于既有操作。[CDN 检测与打开](riot-cdn.md#两个提供方的分工)随 `riotCdn` 单独启用，仅 `inspect-manifest` 的文件分支使用 multipart。目录来源仍使用 `client`，CDN 来源用 `source_ref + source_stamp + locale`，两者不得混传。
+
 ## 调用与失败
 
 1. 本机只监听 `127.0.0.1`。浏览器从服务给出的地址打开首页，向同源 `/api/{name}` 发 POST。`Host` 为该地址的主机和端口，`Origin` 为 `http://` 加该地址。使用 `Content-Type: application/json`、`X-Workbench: 1`、`X-LAU-Language: zh` 或 `en`。语言省略时用中文，音频语言单独由 `locale` 指定。正文为 UTF-8 JSON 对象，`Content-Length` 范围为 1 字节到 16 MiB（含）。
 2. 先只读调用 `describe({})` 和 `resources({revision})`。前者返回 `Description`，后者的 `revision` 必须来自前者的 `resources.revision`，成功得到 `Resources`。两项均为公共能力，允许迁移期间读取。请求多传键会得到 `invalid_workbench_request`。`resource_revision_changed` 时重新握手再取资源，不能传任意文件名。新增的这两个入口与原 47 个 POST 分开计数。
-3. 核对版本与 `capabilities`。表内的英文能力名通常属于 `features`，`sources`、`targets`、`preview`、`delivery` 等另标。没有宣告的能力不显示操作、不发后台请求。已宣告的能力缺少必要方法或依赖时，启动检查会报不兼容。公共能力由 `Backend` 的方法提供，本机的扩展方法把 `skin-family` 等线上的名称转成 `skinFamily` 等驼峰名。
+3. 核对版本与 `capabilities`。表内的英文能力名通常属于 `features`，`sources`、`targets`、`preview`、`delivery` 等另标。没有宣告的能力不启用操作、不发后台请求。网页版保留带锁的入口说明限制。已宣告的能力缺少必要方法或依赖时，启动检查会报不兼容。公共能力由 `Backend` 的方法提供，本机的扩展方法把 `skin-family` 等线上的名称转成 `skinFamily` 等驼峰名。
 4. 成功通常是 200。JSON 字符串、布尔值、`null`、二进制和 204 空体都有独立含义。图片的 204 在本机页面端映射为空 `Blob`。入口拒绝为 403，可无 JSON 和请求号。业务错误通常是 400，部分互斥和提交冲突是 409。读取 `X-Request-ID` 以及 JSON 的 `error`、`error_code`、`error_params`、递归 `cause` 和 `request_id`。缺少翻译或错误码时保留服务返回的说明。连接中断、非 JSON 和响应格式不符要单独处理。请求号只用于排查，不能代替提交标识。
 5. 下表中的「读」可以在相同身份有效时取消等待或重读。查询范围变化后丢弃旧响应。来源变化、授权丢失、任务已被替换时先重新确认对应身份。`warnings` 是展示文本，`warning_details` 保留原因。存在警告或单项错误时保留成功项，不能把不完整误报为零条或全部成功。
 6. 「写」「登记」「系统」操作只由明确选择、用户手势或已开启的偏好触发。中断等待不撤销已开始的写入。回包丢失时先查配置、媒体库、任务或历史，结果未知就保留未知状态，禁止自动补交、弹系统窗口或重复入库。跨请求的取消、释放和确认规则见各节。
@@ -42,7 +44,9 @@
 
 **切换与迁移。** `setup.action=client` 传 `path` 与可选 `locale`。首次 `onboard` 还须给 `root`。`library` 给已有库的 `root`，只切换引用。`output` 给新 `root`，可用空字符串选择默认，必要时迁移媒体库，已交付文件仍留在原处。旧调用省略 `action` 时由已存客户端决定是首次设置还是切换。主任务、独立另存或试听保存未完成时切换会被拒绝。迁移运行或已暂停时停止常规目录、配置、库、试听和任务请求，仍能握手、查询迁移与诊断、释放凭据。只有待恢复的迁移才以 `setup({})` 继续。进度 `done/total` 按文件计，初始均可为 0。`message_code` 标识阶段，`message` 为当前语言说明。
 
-**偏好和收藏。** `Preferences` 枚举全部可写键。未写入的值由页面使用默认值，主题和颜色模式会从旧配置转换。开关必须为布尔值。`volume` 为 0 至 1，`speed` 为 0.5、0.75、1 或 1.5 倍，`left/right` 为正有限宽度（CSS 像素）或 `null`，`device` 是设备标识。`ui_language` 与声音语言互不影响。收藏的 `key/stamp/source` 是非空字符串，`scope` 保留实际客户端和音频语言，即使已有 `library` 也要保留。`id/asset_id` 是无符号 32 位编号，`bytes` 非负。`owner/context/title/object` 等只用于展示，`preferred` 记录选中的原始事件名。收藏和偏好采用白名单，未列出的字段不要提交。
+**首次使用本机清单。** 当 `init.onboarding` 为真且本次挂载尚未确认存储位置时，先打开清单，成功后调用 `setup({action:'output',root,onboarding:true,previous_root})`。`previous_root` 沿用 `init.custom` 的原值。服务在设置锁内校验，已有客户端、原位置已变或需迁移时拒绝。成功时只保存存储位置，不设置默认客户端。保存失败不切换来源。
+
+**偏好和收藏。** `Preferences` 枚举全部可写键。未写入的值由页面使用默认值，主题和颜色模式会从旧配置转换。开关必须为布尔值。`volume` 为 0 至 1，`speed` 为 0.5、0.75、1 或 1.5 倍，`left/right` 为正有限宽度（CSS 像素）或 `null`，`device` 是设备标识。`ui_language` 与声音语言互不影响。收藏的 `key/stamp/source` 是非空字符串。目录来源的 `scope` 保留 `client` 和 `locale`，即使已有 `library` 也要保留。清单收藏提交 `source_ref + source_stamp + locale`。服务入库后返回含 `library` 和 `locale` 的离线位置、原 `origin` 和稳定的 `key`，不持久化会话引用。取消收藏用服务返回的键。`id/asset_id` 是无符号 32 位编号，`bytes` 非负。`owner/context/title/object` 等只用于展示，`preferred` 记录选中的原始事件名。收藏和偏好采用白名单，未列出的字段不要提交。
 
 **页面错误。** `kind` 默认 `error`，异步拒绝用 `promise`。`page` 可为 `find/favorites/batch`，其他情况记录为 unknown。`name` 为 1 至 32 个 ASCII 字母，否则记为 Error。只检查 `frames` 前 10 项，保留匹配 `[\w-]{1,48}\.js:\d{1,8}:\d{1,8}` 的位置，禁止放入异常正文、路径和堆栈全文。
 
@@ -63,7 +67,7 @@
 
 保留正式名的标点、空格和大小写。禁止按显示名、删标点或去前缀构造别名。经典英雄用自己的编号和别名查资料、打开和交付。`special`、`prime_alias` 和 `prime_id` 表示已核实的归属，英文名不含工作台添加的经典模式后缀。
 
-英文资料属于当前来源。LAU 复用本客户端 `default` 的 `champion-summary.json`，按数字 ID 和别名核对，不能从其他版本补齐。资料缺失或对应不唯一时省略相应字段。新入库的目标随本地资料保存英文信息，旧库无需迁移。离线读取不得访问游戏目录。此扩展不要求新操作、权限或能力，沿用原请求取消和来源有效期，最低 API 仍为 1.0。
+英文资料属于当前来源。LAU 复用本客户端 `default` 的 `champion-summary.json`，按数字 ID 和别名核对，不能从其他版本补齐。资料缺失或对应不唯一时省略相应字段。新入库的目标随本地资料保存英文信息，旧库无需迁移。离线读取不得访问游戏目录。此扩展不要求新操作、权限或能力，沿用原请求取消和来源有效期。
 
 音频检索和批量处理共用同一次打开来源返回的 `entries`。切页、切换界面语言、查找和排序均在前端进行，不为名单重新 `open`。媒体库使用离线 `targets[].entry`，按相同规则展示。未启用 `gameNames` 时，英雄在英文界面按正式名排列并显示称号，缺名时退回已知别名，缺称号时留空。中英文都能查英文名、英文称号、内部别名和编号，中文另支持来源名称、称号、外号和拼音。切换界面语言保留搜索词和勾选，批量按原始 ID 选择和提交，不从显示名反推目标。
 
@@ -71,7 +75,7 @@
 
 ### 游戏资料与导出名称
 
-可选能力 `gameNames` 沿用既有来源授权、请求取消、任务受理和版本凭据。只读取当前来源同一版本的可核实资料，离线仅读保存的快照。新增字段不进入媒体位置、去重、收藏或选择身份。未声明能力时隐藏新控件，不写入新偏好或导出选项。最低 API 仍为 1.0。
+可选能力 `gameNames` 沿用既有来源授权、请求取消、任务受理和版本凭据。只读取当前来源同一版本的可核实资料，离线仅读保存的快照。新增字段不进入媒体位置、去重、收藏或选择身份。未声明能力时不启用名称切换，不写入新偏好或导出选项。网页版在设置和导出对话框中保留带锁的提示。
 
 - `open` 和 `setup` 返回的来源可含 `name_locales`，例如 `{"source":"ja_JP","zh":"zh_CN","en":"en_US"}`。其中 `source` 是来源原文语言，缺失时为 `null`。可选的 `zh/en` 指可用资料，与实际配音 `locale` 分开。原始 `metadata_locale` 可为 `default`。`name_stamp` 是可选的不透明资料修订标识，重新确认同源时用于发现资料包或名单变化，不替代 `source_stamp`，也不用作交付凭据。
 - [条目和皮肤](wire-catalog.ts)的 `localized` 以 `zh/en` 为键，对应名称和可选称号或模式。互动对象、装备、皮肤系列沿用各自结构。技能用 `details.ability_names[语言][键位]`。核对数字编号、别名、内容标识和父级等身份。缺失或冲突仅省略对应译名，保留原文或编号并提示。游戏专名不从搜索词推断。媒体库和收藏可带已保存的 `localized`、`name_locales` 与皮肤字典 `skin_localized`，旧库无需迁移。
@@ -92,16 +96,16 @@
 | POST | 归属与能力 | 输入、返回和边界 |
 | --- | --- | --- |
 | `details` | 公共能力 · `targets` 含 champion · 读 | 传英雄范围。返回 `skins` 与按技能键索引的 `abilities`。地图返回空数组和空字典。缺少英雄资料包时可仅有原皮肤。 |
-| `media` | 公共能力 · 已开通的来源与目标 · 读 | 传完整范围。`with_events` 默认 false，要求合并时返回 `events`。`known_stamp` 仅用于同范围已有完整缓存的刷新。命中只返回 `{stamp}`，适配器映射为 `{unchanged:true,stamp}`。未命中返回 `Directory`。 |
+| `media` | 公共能力 · 已开通的来源与目标 · 读 | 传完整范围。`with_events` 默认 false，要求合并时返回 `events`。`known_stamp` 仅用于同范围已有完整缓存的刷新。命中只返回 `{stamp}`，适配器映射为 `{unchanged:true,stamp}`。未命中返回 `Directory`。响应含 `tracks` 就使用新签发的目录，即使 `stamp` 与旧值相同。补查 `details` 时保持同一对象与 `skin_ids`，不撤销刚签发的媒体位置。 |
 | `relations` | 可选扩展 · `relations` · 读 | 传原范围，得到 `stamp`、`events` 和警告。只有凭据与列表相符时才合并。发生变化时整组重查。 |
-| `skin-sharing` | 可选扩展 · `sharing` · 读 | 用英雄范围取得 `shared`、`independent` 和可选 `overlap`。按皮肤序号索引。页面只对英雄调用，旧服务遇到地图可以只返回空对象。 |
+| `skin-sharing` | 可选扩展 · `sharing` · 读 | 用英雄范围取得 `shared`、`independent` 和可选 `overlap`。按皮肤序号索引。核对结果按英雄复用，具体媒体授权仍限于请求的皮肤范围。缺少某款 `independent` 记录表示未核实，空数组才表示已核实无独立音频。页面只对英雄调用，旧服务遇到地图可以只返回空对象。 |
 | `skin-family` | 可选扩展 · `family` · 读 | 同一客户端和音频语言，给普通 `champion` 与对应 `classic` 别名。返回 `ordinary`、`classic` 两侧及按经典皮肤关联的 `links`。关联无法核对时拒绝合并。 |
 | `family-media` | 可选扩展 · `family` · 读 | 在前项输入上增加非空 `champion_skins` 和 `classic_skins`。固定先普通再经典，分别返回含事件的完整目录，各有 `stamp`。只查一侧时用 `media`。 |
 | `items` | 可选扩展 · `targets` 含 item、`items` · 读 | 传来源和语言。只匹配公共地图 0 的 `ITEMS_Global`。`items` 为已确认，`hints` 为候选，均按装备编号排列。`matched/total` 按有位置的事件计，`positions` 按该装备的不同位置计。 |
 | `ownership` | 可选扩展 · `ownership` · 读 | 给当前英雄范围，按需核对所在容器。每条保留 `wad/path/hash/category`、判定归属 `owner` 和声明方 `declared_by`，后两者为完整皮肤 ID 与其数组。无结果为 `[]`。 |
 | `locate` | 可选扩展 · `locate` · 读 | 传 `{scope,id}`，按单个目标查询，英雄不加皮肤限制以遍历所有款式。保留每个命中的 `source` 和皮肤序号数组 `skins`。未命中为 `[]`，来源不完整则报错。 |
-| `portrait` | 可选扩展 · `portraits` · 读 | 客户端加英雄别名或正地图号。`offline:true` 改读库内缓存。地图 `state` 可为 default（缺省）或 active。成功为 PNG，无匹配为 204。 |
-| `cover` | 可选扩展 · `cover` · 读 | 客户端加正地图号，或英雄和至多一款 0 至 999 的皮肤，省略按 0。JPEG 或 PNG，多皮肤、公共资源、离线或无法确认时 204。可选的 [`skin_art`](#皮肤原画) 另需 `skinArt`。 |
+| `portrait` | 可选扩展 · `portraits` · 读 | 客户端加英雄别名或正地图号。`offline:true` 改读库内缓存。地图 `state` 可为 default（缺省）或 active。成功为 PNG，无匹配为 204。支持[候选准备](reading.md)时另用 `preparedPortrait` 读取候选图，不提前切换活动目录。 |
+| `cover` | 可选扩展 · `cover` · 读 | 客户端加正地图号，或英雄和至多一款 0 至 999 的皮肤，省略按 0。JPEG 或 PNG，多皮肤、公共资源、离线、无法确认图像归属或确实无图时 204。支持读取反馈的提供方须另行报告读取失败、内容损坏和取消。可选的 [`skin_art`](#皮肤原画) 另需 `skinArt`。 |
 | `item-icon` | 可选扩展 · `items` · 读 | 同 `items` 的来源加装备数字 `id`，仅在 `icon:true` 时请求。成功为 PNG，缺失为 400 `item_icon_missing`。 |
 
 **位置。** `RawTrack.type` 为 VO、SFX、MUS 或 other。`bytes` 是原件长度，`multiple` 表示同号有多个位置。`position` 用于当前证据下跨范围识别物理位置，缺失时仍保留完整选择。`origin` 是来源匹配凭据，普通目录放在顶层，大厅可逐条给出。`asset_id` 是大厅实际资产号，保留逻辑 `id`。`lobby` 可为 choose、ban 或 sfx。`skins`、`base`、`ordinary`、`fragment` 和 `title` 只在有对应信息时使用。`issue` 或 `issue_detail` 标记不可正常获取的条目，不能把一处故障当成整个目录为空。
@@ -112,7 +116,7 @@
 
 ### 皮肤原画
 
-[`CoverQuery`](wire-catalog.ts) 支持可选字段 `skin_art`。仅在同时声明 `cover` 与 `skinArt` 时发送，沿用 `extensions.cover`。省略该字段时使用原封面规则，最低 API 仍为 1.0。
+[`CoverQuery`](wire-catalog.ts) 支持可选字段 `skin_art`。仅在同时声明 `cover` 与 `skinArt` 时发送，沿用 `extensions.cover`。省略该字段时使用原封面规则。
 
 按[当前游戏来源](#查询范围与原始位置)传入 `champion` 和只含一个皮肤序号的 `skin_ids`，原皮也要写成 `[0]`。多选时每次只查询一款。普通英雄与经典英雄分别使用各自的别名和序号。只读该来源已经授权的图片，禁止接收图片路径、跨版本补图或访问外部站点。查询复用 `CallContext.signal`，切换来源、撤销授权或关闭选择器时丢弃迟到结果。
 
@@ -134,7 +138,7 @@
 
 | POST | 归属与能力 | 输入、返回和边界 |
 | --- | --- | --- |
-| `parameters` | 可选扩展 · `parameters` · 读或入库 | 单个 `scope` 与 `stamp`，`items` 为 1 至 16 个 `{id,source}`。按输入顺序逐条返回 `AudioInfo` 或错误，`format` 可缺。`save` 默认 false，true 时可保存游戏原件。单条 `saveError` 指示取用或入库失败，不要丢弃其他结果。 |
+| `parameters` | 可选扩展 · `parameters` · 读或入库 | 单个 `scope` 与 `stamp`，`items` 为 1 至 16 个 `{id,source}`。按输入顺序逐条返回 `AudioInfo` 或错误，`format` 可缺。`save` 默认 false，true 时可保存游戏原件。单条 `saveError` 指示取用或入库失败，不要丢弃其他结果。工作台允许按失败项重试参数，重试不重复提交入库。 |
 | `pcm` | 仅保留旧入口 · 读 | 给单个完整位置，探测首块，不启动播放。返回格式、采样率、声道数、总帧数 `play_samples`、首块帧数 `first_frames`（最多 4096）、`ready_ms`、`ignore_loop:true`、`played:false`，响应为 JSON。 |
 | `preview` | 本机实现 · `openPreview` · 登记 | 给单个完整位置和可选 `save`（默认 false）。返回 JSON 字符串 `key`，仅当前进程有效。最多 32 个在册，满时淘汰最早一项。缺来源、凭据变化或服务关闭时不得继续播放旧选择。 |
 | `waveform` | 本机实现 · `preview.waveform` · 读 | `{key}` 得 `null`（已失效）或 `{peaks:[]}`（尚未开始）。解码后有时长、采样率、声道及最多 64 段按时间排列的峰值。发生错误时保留请求号和错误。 |

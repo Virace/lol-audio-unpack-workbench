@@ -62,7 +62,8 @@ export function loadSettings(values: Partial<Preferences>) {
 function write(changes: Partial<Preferences>) {
   return queue.then(async () => {
     if (has('browserPreferences')) return saveBrowserPreferences(changes);
-    await operations.profileUpdate({ settings: changes });
+    // 没有持久化能力的宿主仍可在本次挂载中调整外观与行高。
+    if (has('profile')) await operations.profileUpdate({ settings: changes });
   });
 }
 
@@ -79,13 +80,13 @@ function changedPreferences(next: Partial<Preferences>, previous: Partial<Prefer
 }
 
 // 设置弹窗的草稿只在写入成功后合入。失败时不能被之后的音量、设备等即时保存顺带写入。
-export function commitPreferences(draft: Partial<Preferences> & Pick<Preferences, 'theme' | 'color_mode'>) {
+export function commitPreferences(draft: Partial<Preferences>) {
   const { keys, changes } = changedPreferences(draft, settings);
   if (!keys.length) return queue;
   // 旧版只用一个键，首次切到海克斯时也要记住清爽原先的跟随系统选择。
   if ('theme' in changes || 'color_mode' in changes) {
-    changes.theme = draft.theme;
-    changes.color_mode = draft.color_mode;
+    changes.theme = draft.theme ?? settings.theme;
+    changes.color_mode = draft.color_mode ?? settings.color_mode;
   }
   const request = write(changes).then(() => {
     Object.assign(settings, changes);

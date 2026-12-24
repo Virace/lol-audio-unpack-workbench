@@ -1,21 +1,23 @@
 import { capabilities, has } from '../shared/runtime';
 import { operations } from '../shared/operations';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { clearLibraryPortraits } from '../shared/common';
-import { t, useLanguage } from '../shared/i18n';
+import { refreshText, t, useLanguage } from '../shared/i18n';
 import { localizedMessage } from '../shared/http';
 import { cleanPath, directories } from '../shared/paths';
-import { closeDialog, DialogFooter, PathField, problem, showDialog } from '../shared/dialog';
+import { closeDialog, DialogFooter, dialogSignal, PathField, problem, showDialog, toast } from '../shared/dialog';
+import { Icon } from '../shared/Icon';
 import { DeliveryFields, deliveryPreferences } from '../delivery/DeliveryFields';
 import { OutputDevices } from '../player/OutputDevices';
 import { commitPreferences, settings } from './preferences';
-import { refreshText } from '../shared/i18n';
 import { nameFallback } from '../shared/game-names';
 import { explainNames } from '../shared/GameNameToggle';
-import { appearance } from '../shell/Studio';
+import { appearance, restoreLayout } from '../shell/Studio';
 import { Segments } from '../shared/Segments';
+import { SettingsHelp } from './SettingsHelp';
 import { migrationView, OutputField, useOutput, type Boot } from './setup';
 import type { TaskContext } from '../tasks/task-types';
+import './settings.css';
 
 type LibraryContext = Pick<TaskContext, 'blocked'>;
 type SettingsContext = LibraryContext &
@@ -85,6 +87,7 @@ export function openLibrary(ctx: LibraryContext) {
 }
 
 type Page = 'general' | 'player' | 'delivery';
+type Section = Page | 'appearance' | 'help';
 type Diagnostics = {
   level: 'error' | 'warning' | 'info' | 'debug';
   issue?: string;
@@ -117,6 +120,7 @@ function editablePreferences() {
     export_names,
     theme,
     color_mode,
+    dense,
     startup_source,
     adaptive_color,
     recent,
@@ -135,6 +139,7 @@ function editablePreferences() {
     export_names,
     theme,
     color_mode,
+    dense,
     startup_source,
     adaptive_color,
     recent,
@@ -164,11 +169,15 @@ type Props = {
 
 function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSaved }: Props) {
   useLanguage();
-  const pages = [
-    ['general', t('工作台', 'Workbench')],
-    ['player', t('播放器', 'Player')],
-    ['delivery', boot ? t('存储与导出', 'Storage & export') : t('导出', 'Export')],
-  ] as const;
+  const persistent = has('profile') || has('browserPreferences');
+  const region = capabilities.preview.region && capabilities.preview.seek;
+  const pages: [Section, string][] = [
+    ['general', t('常规', 'General')],
+    ['appearance', t('外观与布局', 'Appearance & layout')],
+  ];
+  if (capabilities.preview.device || region) pages.push(['player', t('播放器', 'Player')]);
+  if (persistent) pages.push(['delivery', t('存储与导出', 'Storage & export')]);
+  pages.push(['help', t('使用帮助', 'Help')]);
   const themes = { clean: t('清爽', 'Clean'), hextech: t('海克斯', 'Hextech') };
   const nameModes = { ui: t('跟随界面', 'Interface'), audio: t('跟随配音', 'Game audio') };
   const colorModes = { light: t('浅色', 'Light'), dark: t('深色', 'Dark'), auto: t('跟随系统', 'System') };
@@ -198,12 +207,14 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
   const [root, setRoot] = useState(boot?.custom ?? '');
   const output = useOutput(boot, root);
   const { value, invalid, moving } = output;
-  const [page, setPage] = useState<Page>(invalid || boot?.outputError ? 'delivery' : initialPage);
+  const [page, setPage] = useState<Section>(() => {
+    if (invalid || boot?.outputError) return 'delivery';
+    return pages.some(([key]) => key === initialPage) ? initialPage : 'general';
+  });
   const [draft, setDraft] = useState(editablePreferences);
   const [delivery, setDelivery] = useState(deliveryPreferences);
   const [level, setLevel] = useState(logs?.level ?? 'warning');
   const [pending, setPending] = useState(false);
-  const submit = useRef<HTMLButtonElement>(null);
   const { theme, color_mode, adaptive_color } = draft;
   useLayoutEffect(() => {
     appearance({ theme, color_mode, adaptive_color });
@@ -234,10 +245,27 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
   }
 
   async function openLogs() {
+    const signal = dialogSignal();
     try {
       const info = await operations.diagnostics({ prepare: true });
-      await ctx.openFolder(info.folder);
+      if (!signal.aborted) await ctx.openFolder(info.folder);
     } catch (error) {
+      if (!signal.aborted) problem(error);
+    }
+  }
+
+  // 单独提交栏宽。成功后退出对话框，未保存的外观预览随组件卸载撤回。
+  async function resetColumns() {
+    const signal = dialogSignal();
+    setPending(true);
+    try {
+      await restoreLayout();
+      if (signal.aborted) return;
+      closeDialog();
+      toast(t('已恢复默认栏宽', 'Column widths reset'));
+    } catch (error) {
+      if (signal.aborted) return;
+      setPending(false);
       problem(error);
     }
   }
@@ -249,20 +277,26 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
           t('请等当前任务结束后再更改存储位置', 'Wait for the current task to finish before changing storage.'),
         ),
       );
+    const signal = dialogSignal();
     setPending(true);
     try {
       if (logs && level !== logs.level) await operations.diagnostics({ level });
       const changedNames = draft.display_names !== settings.display_names;
+      const changedDensity = draft.dense !== settings.dense;
       await commitPreferences({ ...draft, ...delivery });
+      if (changedDensity) {
+        document.body.classList.toggle('dense', settings.dense);
+        window.dispatchEvent(new Event('density'));
+      }
       if (changedNames) refreshText();
-      if (!submit.current) appearance(settings);
+      if (signal.aborted) appearance(settings);
       if (boot && (value !== boot.custom || boot.outputError)) {
         const result = await operations.setup({ action: 'output', root: value });
         if (result.moving) return migrationView(() => ctx.refresh('delivery'));
         if (settings.library !== result.paths.library) clearLibraryPortraits();
         Object.assign(settings, result.paths);
       }
-      if (submit.current) closeDialog();
+      if (!signal.aborted) closeDialog();
       onSaved();
       if (changedNames) explainNames();
     } catch (error) {
@@ -272,12 +306,10 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
   }
 
   return (
-    <div className="preferences">
+    <div className="preferences" inert={pending}>
       <nav aria-label={t('设置分类', 'Settings categories')}>
         <Segments
-          options={pages.filter(
-            ([key]) => key !== 'player' || capabilities.preview.device || capabilities.preview.region,
-          )}
+          options={pages}
           value={page}
           attribute="page"
           onChange={setPage}
@@ -285,25 +317,6 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
         />
       </nav>
       <section id="pref-general" hidden={page !== 'general'}>
-        <Choice
-          id="theme"
-          label={t('外观', 'Theme')}
-          labels={themes}
-          value={draft.theme}
-          onChange={(theme) => setDraft({ ...draft, theme })}
-        />
-        {theme === 'clean' && (
-          <>
-            <Choice
-              id="color-mode"
-              label={t('颜色模式', 'Color mode')}
-              labels={colorModes}
-              value={color_mode}
-              onChange={(color_mode) => setDraft({ ...draft, color_mode })}
-            />
-            {toggle('adaptive_color', 'adaptive-color', t('跟随英雄和地图配色', 'Use champion and map colors'))}
-          </>
-        )}
         {boot && has('library') && (
           <Choice
             id="startup-source"
@@ -313,6 +326,12 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             onChange={(startup_source) => setDraft({ ...draft, startup_source })}
           />
         )}
+        {boot &&
+          toggle(
+            'open_browser',
+            'open-browser',
+            t('下次启动时自动打开浏览器', 'Open the browser automatically on startup'),
+          )}
         {has('gameNames') && (
           <>
             <Choice
@@ -328,6 +347,39 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
           </>
         )}
         {toggle('recent', 'show-recent', t('显示最近访问的 4 个对象', 'Show the four most recent entries'))}
+        {toggle(
+          'hide_base',
+          'hide-default',
+          t('默认隐藏与原皮共用的声音', 'Hide sounds shared with the base skin by default'),
+        )}
+        {toggle('ignore_revision', 'ignore-revision', t('忽略游戏版本修订号', 'Hide game revision numbers'))}
+        {!persistent && (
+          <small className="pref-note">
+            {t('设置仅在本次打开工作台时生效。', 'Changes apply to this session only.')}
+          </small>
+        )}
+      </section>
+      <section id="pref-appearance" hidden={page !== 'appearance'}>
+        <Choice
+          id="theme"
+          label={t('主题', 'Theme')}
+          labels={themes}
+          value={theme}
+          onChange={(theme) => setDraft({ ...draft, theme })}
+        />
+        {theme === 'clean' && (
+          <>
+            <Choice
+              id="color-mode"
+              label={t('颜色模式', 'Color mode')}
+              labels={colorModes}
+              value={color_mode}
+              onChange={(color_mode) => setDraft({ ...draft, color_mode })}
+            />
+            {toggle('adaptive_color', 'adaptive-color', t('跟随英雄和地图配色', 'Use champion and map colors'))}
+          </>
+        )}
+        {toggle('dense', 'dense-list', t('紧凑行高', 'Compact rows'))}
         {has('skinArt') && (
           <>
             {toggle('skin_preview', 'skin-preview', t('显示皮肤预览栏', 'Show skin preview strip'))}
@@ -346,18 +398,92 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             )}
           </>
         )}
-        {toggle(
-          'hide_base',
-          'hide-default',
-          t('默认隐藏与原皮共用的声音', 'Hide sounds shared with the base skin by default'),
-        )}
-        {toggle('ignore_revision', 'ignore-revision', t('忽略游戏版本修订号', 'Hide game revision numbers'))}
-        {boot &&
-          toggle(
-            'open_browser',
-            'open-browser',
-            t('下次启动时自动打开浏览器', 'Open the browser automatically on startup'),
+        <div className="reset-columns">
+          <button className="btn btn-sec" id="restore-layout" aria-describedby="reset-note" onClick={resetColumns}>
+            <Icon name="columns" />
+            {t('恢复默认栏宽', 'Reset column widths')}
+          </button>
+          <small className="pref-note" id="reset-note">
+            {t(
+              '恢复后关闭设置，其他未保存的修改将丢弃。',
+              'Resets the columns and closes Settings without saving other changes.',
+            )}
+          </small>
+        </div>
+      </section>
+      <section id="pref-player" hidden={page !== 'player'}>
+        {page === 'player' && capabilities.preview.device && <OutputDevices />}
+        {region && toggle('region', 'enable-region', t('显示 A/B 区间循环', 'Show A/B looping controls'))}
+      </section>
+      {persistent && (
+        <section id="pref-delivery" hidden={page !== 'delivery'}>
+          {boot && <OutputField boot={boot} value={root} onChange={setRoot} output={output} />}
+          {boot && has('library') && (
+            <button className="btn btn-sec btn-xs" id="switch-library" onClick={() => openLibrary(ctx)}>
+              {t('打开已有媒体库…', 'Open existing library…')}
+            </button>
           )}
+          {boot && has('autoSave') && (
+            <div>
+              <Choice
+                id="auto-save"
+                label={t('自动保存到媒体库', 'Save originals to the library')}
+                labels={savingModes}
+                value={saving}
+                onChange={(mode) =>
+                  setDraft({
+                    ...draft,
+                    save_visible: mode === 'browse' || mode === 'both',
+                    save_preview: mode === 'listen' || mode === 'both',
+                  })
+                }
+              />
+              <small className="pref-note" id="auto-note">
+                {draft.save_visible &&
+                  t(
+                    '滚动列表也会保存原件，可能占用较多空间。',
+                    'Scrolling the list will also save originals and may use more disk space.',
+                  )}
+              </small>
+            </div>
+          )}
+          {has('gameNames') && (
+            <Choice
+              id="export-names"
+              label={t('默认导出名称', 'Default export names')}
+              labels={nameModes}
+              value={draft.export_names}
+              onChange={(export_names) => setDraft({ ...draft, export_names })}
+            />
+          )}
+          <DeliveryFields
+            values={delivery}
+            onChange={setDelivery}
+            organized={!!boot || !!capabilities.delivery.zip}
+          />
+          {boot &&
+            has('folder') &&
+            directories.desktop &&
+            toggle(
+              'open_after_export',
+              'open-after-export',
+              t('导出完成后打开所在文件夹', 'Open the containing folder after export'),
+            )}
+          {boot && (
+            <div className="config-location">
+              {t('配置与收藏', 'Settings and favorites')}
+              <small className="mono">{profileDirectory}</small>
+            </div>
+          )}
+          {has('browserPreferences') && (
+            <small className="pref-note">
+              {t('偏好保存在当前浏览器的本站数据中。', 'Preferences are saved in this browser for this site.')}
+            </small>
+          )}
+        </section>
+      )}
+      <section id="pref-help" hidden={page !== 'help'}>
+        <SettingsHelp />
         {logs && (
           <div className="log-options">
             <Choice
@@ -389,82 +515,16 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
           </div>
         )}
       </section>
-      <section id="pref-player" hidden={page !== 'player'}>
-        {page === 'player' && capabilities.preview.device && <OutputDevices />}
-        {capabilities.preview.region &&
-          capabilities.preview.seek &&
-          toggle('region', 'enable-region', t('显示 A/B 区间循环', 'Show A/B looping controls'))}
-      </section>
-      <section id="pref-delivery" hidden={page !== 'delivery'}>
-        {boot && <OutputField boot={boot} value={root} onChange={setRoot} output={output} />}
-        {boot && has('library') && (
-          <button className="btn btn-sec btn-xs" id="switch-library" onClick={() => openLibrary(ctx)}>
-            {t('打开已有媒体库…', 'Open existing library…')}
-          </button>
-        )}
-        {boot && has('autoSave') && (
-          <div>
-            <Choice
-              id="auto-save"
-              label={t('自动保存到媒体库', 'Save originals to the library')}
-              labels={savingModes}
-              value={saving}
-              onChange={(mode) =>
-                setDraft({
-                  ...draft,
-                  save_visible: mode === 'browse' || mode === 'both',
-                  save_preview: mode === 'listen' || mode === 'both',
-                })
-              }
-            />
-            <small className="pref-note" id="auto-note">
-              {draft.save_visible &&
-                t(
-                  '滚动列表也会保存原件，可能占用较多空间。',
-                  'Scrolling the list will also save originals and may use more disk space.',
-                )}
-            </small>
-          </div>
-        )}
-        {has('gameNames') && (
-          <Choice
-            id="export-names"
-            label={t('默认导出名称', 'Default export names')}
-            labels={nameModes}
-            value={draft.export_names}
-            onChange={(export_names) => setDraft({ ...draft, export_names })}
-          />
-        )}
-        <DeliveryFields
-          values={delivery}
-          onChange={setDelivery}
-          organized={!!boot || !!capabilities.delivery.zip}
-        />
-        {boot &&
-          has('folder') &&
-          directories.desktop &&
-          toggle(
-            'open_after_export',
-            'open-after-export',
-            t('导出完成后打开所在文件夹', 'Open the containing folder after export'),
-          )}
-        {boot ? (
-          <div className="config-location">
-            {t('配置与收藏', 'Settings and favorites')}
-            <small className="mono">{profileDirectory}</small>
-          </div>
-        ) : (
-          <small className="pref-note">
-            {t('偏好保存在当前浏览器的本站数据中。', 'Preferences are saved in this browser for this site.')}
-          </small>
-        )}
-      </section>
       <DialogFooter>
         <button className="btn btn-sec" id="cancel-settings" onClick={closeDialog}>
           {t('取消', 'Cancel')}
         </button>
-        <button className="btn btn-primary" ref={submit} id="save" disabled={invalid || pending} onClick={save}>
-          {moving ? t('保存并迁移', 'Save and move') : t('保存设置', 'Save settings')}
+        <button className="btn btn-primary" id="save" disabled={invalid || pending} onClick={save}>
+          {moving
+            ? t('保存并迁移', 'Save and move')
+            : persistent
+              ? t('保存设置', 'Save settings')
+              : t('应用设置', 'Apply settings')}
         </button>
       </DialogFooter>
     </div>

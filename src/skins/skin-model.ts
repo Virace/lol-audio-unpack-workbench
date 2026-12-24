@@ -12,6 +12,7 @@ export type Variant = Skin & {
   id: number;
   alias: string;
   classic: boolean;
+  order: number;
   special?: string;
   types?: string[] | null;
   shared?: number;
@@ -37,31 +38,36 @@ export const nameOf = (skin: Skin) => skinName(localizedName(skin), skin.skin);
 export const modeName = (variant: Variant) =>
   variant.classic || variant.special ? t('经典模式', 'Classic') : t('普通模式', 'Standard');
 
-// 显示和勾选使用完整 ID。只合并已核对关联且序号相同的款式，其他经典炫彩留在各自的主款下。
+// 旧来源可能只给序号。经典模式临时使用独立的选择键，不把它显示或传回提供方。
+const optionKey = (skin: Skin, classic: boolean) => skin.id ?? (classic ? -(skin.skin + 1) : skin.skin);
+
+// 只合并已核对关联且序号相同的款式，其他经典炫彩留在各自的主款下。
 function skinGroups({ ordinary, classic, links = [] }: Family) {
   const linked = new Map(links.map((link) => [link.skin, link]));
   const groups: Group[] = [];
   const prime = new Map<number, Group>();
   for (const side of [ordinary, classic]) {
     if (!side) continue;
-    for (const skin of side.skins) {
+    for (const [order, skin] of side.skins.entries()) {
       const isClassic = side === classic;
       const link = isClassic ? linked.get(skin.skin) : undefined;
-      const shared = side.sharing?.shared[skin.skin];
+      const types = side.sharing?.independent?.[skin.skin];
+      const shared = types?.length === 0 ? side.sharing?.shared?.[skin.skin] : undefined;
       const variant: Variant = {
         ...skin,
-        id: skin.id ?? skin.skin,
+        id: optionKey(skin, isClassic),
+        order,
         alias: side.alias,
         classic: isClassic,
         special: side.special,
-        types: link && shared == null ? link.independent : side.sharing?.independent[skin.skin],
+        types: types && link && shared == null ? link.independent : types,
         shared,
         positions: link?.positions,
         unique: link?.unique_positions,
         sameSkin: link?.same_skin_positions,
       };
       const paired = prime.get(skin.skin);
-      if (link?.prime === skin.skin && paired) {
+      if (link?.prime === skin.skin && link.same != null && link.events_same != null && paired) {
         paired.variants[0].positions = link.prime_positions;
         paired.variants.push(variant);
         paired.link = link;
@@ -104,7 +110,7 @@ export function selectedSkins(family: Family, ids: Set<number>, allowAll: boolea
   const result: SkinSelection = new Map();
   for (const side of [family.ordinary, family.classic]) {
     if (!side) continue;
-    const numbers = side.skins.filter((s) => ids.has(s.id ?? s.skin)).map((s) => s.skin);
+    const numbers = side.skins.filter((s) => ids.has(optionKey(s, side === family.classic))).map((s) => s.skin);
     if (numbers.length) {
       result.set(side.alias, allowAll && numbers.length === side.skins.length ? null : numbers);
     }
@@ -125,7 +131,7 @@ function matchesSkin(skin: Skin, query: string) {
     .includes(query);
 }
 
-function skinTree(groups: Group[], mode: string, query: string) {
+function skinTree(groups: Group[], mode: string, query: string, foldBase: boolean) {
   const nodes: SkinNode[] = [];
   const byId = new Map<number, SkinNode>();
   for (const { id, variants, link } of groups) {
@@ -135,18 +141,27 @@ function skinTree(groups: Group[], mode: string, query: string) {
     if (!items.length) continue;
     // 仅声明不同仍在同一行选择，事件随原始目标分别保留。
     const split = items.length > 1 && link?.same !== true;
-    const node = { id, items, split, link, kids: [], folded: !split && items.every((s) => s.shared != null) };
+    const node = {
+      id: mode ? items[0].id : id,
+      items,
+      split,
+      link,
+      kids: [],
+      folded: !split && items.every((s) => s.shared != null),
+    };
     nodes.push(node);
     for (const s of items) byId.set(s.id, node);
   }
   const roots: SkinNode[] = [];
+  // 后台核对补齐另一模式时，保持当前名单原有次序和滚动锚点。
+  if (mode) nodes.sort((a, b) => a.items[0].order - b.items[0].order);
   const parents = new Set(nodes.map((node) => node.items[0].parent));
   const parentOf = (item: Variant) => (item.parent == null ? undefined : byId.get(item.parent));
   for (const node of nodes) {
     const skin = node.items[0];
     const parent = parentOf(skin);
     // 主款与原皮共用声音时，仍要保留主款自己的炫彩。
-    const foldIntoBase = node.folded && skin.shared === 0 && !parents.has(skin.id);
+    const foldIntoBase = foldBase && node.folded && skin.shared === 0 && !parents.has(skin.id);
     if (parent && (parent.items[0].skin !== 0 || foldIntoBase)) parent.kids.push(node);
     else roots.push(node);
   }
@@ -161,7 +176,7 @@ export function skinRows(
   collapse: boolean,
   expanded: Map<number, boolean>,
 ) {
-  const { roots, parentOf } = skinTree(groups, mode, query);
+  const { roots, parentOf } = skinTree(groups, mode, query, only || collapse);
   const rows: SkinRow[] = [];
   const matches = (node: SkinNode) => node.items.some((s) => matchesSkin(s, query));
   function append(node: SkinNode, child: boolean) {
@@ -169,7 +184,8 @@ export function skinRows(
     const direct = matches(node);
     const via = !direct && only ? kids.filter(matches) : [];
     // 原皮是独立音频的比较基准，本身没有新增类型也应可选。
-    const show = (direct || via.length > 0) && (!only || items.some((s) => s.skin === 0 || s.types?.length));
+    // 缺键或 null 表示尚无证据，只有明确的空数组才能排除一款。
+    const show = (direct || via.length > 0) && (!only || items.some((s) => s.skin === 0 || s.types?.length !== 0));
     const open = expanded.get(id) ?? (!collapse || !!query);
     if (show) {
       const count = !only && !query ? kids.filter((k) => k.folded).length : 0;

@@ -1,15 +1,17 @@
-import { useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { Icon } from '../shared/Icon';
-import { t as tr } from '../shared/i18n';
+import { t as tr, useLanguage } from '../shared/i18n';
 import { label } from '../shared/labels';
 import type { SoundHighlight } from '../shared/interaction';
 import type { Row, Track } from '../shared/track-types';
 import { errorWithId } from '../shared/http';
 import { followPlayback } from '../player/player';
+import { playControl, usePreviewActivity } from '../player/preview-activity';
 import { basename, size } from './catalog';
 import { choice } from './sound-selection';
 import { TrackDuration } from './AudioInfo';
-import { BookmarkButton } from './Bookmarks';
+import { SoundType } from './SoundType';
+import { Locked } from '../shared/Locked';
 import { capabilities, has } from '../shared/runtime';
 
 export type SoundView = {
@@ -28,9 +30,10 @@ export type SoundView = {
   onMenu: (event: React.MouseEvent<HTMLElement>, row: Row, checked: boolean) => void;
 };
 
-type SoundProps = { row: Row; offset: number; view: SoundView; highlight?: SoundHighlight };
+type SoundProps = { row: Row; offset: number; view: SoundView; highlight?: SoundHighlight; showType: boolean };
 
-export function SoundRow({ row, offset, view, highlight }: SoundProps) {
+export const SoundRow = memo(function SoundRow({ row, offset, view, highlight, showType }: SoundProps) {
+  useLanguage();
   const ref = useRef<HTMLDivElement>(null);
   const { t, index } = row,
     { parameters } = view;
@@ -45,6 +48,8 @@ export function SoundRow({ row, offset, view, highlight }: SoundProps) {
   }, [active, highlight]);
   const activeKey = active ? view.selected?.t.key : undefined;
   const playing = active && view.playing === activeKey;
+  const activity = usePreviewActivity(activeKey);
+  const action = playControl(activity ?? (playing ? 'playing' : 'idle'), true);
   useLayoutEffect(() => {
     if (activeKey) return followPlayback(ref.current!, activeKey);
   }, [activeKey]);
@@ -53,8 +58,8 @@ export function SoundRow({ row, offset, view, highlight }: SoundProps) {
   const title = view.label(row, ordinal);
   const liked = has('favorites') && view.isFavorite(t);
   const checked = view.chosen.has(choice(t));
-  const caption =
-    row.e && !t.lobby ? label(t.type || 'sound') + ' ' + String(ordinal + 1).padStart(2, '0') : title;
+  const numbered = row.e && !t.lobby;
+  const caption = numbered ? label(t.type || 'sound') + ' ' + String(ordinal + 1).padStart(2, '0') : title;
   const info = [
     t.fragment ? tr('预加载片段', 'Preloaded clip') : '',
     t.multiple && !t.lobby ? basename(t.source) : '',
@@ -80,6 +85,9 @@ export function SoundRow({ row, offset, view, highlight }: SoundProps) {
         t.issue ? 'missing-row' : '',
       ].join(' ')}
     >
+      {!has('setup') && !capabilities.delivery.multiple && (
+        <Locked className="row-select" compact icon="square" label={tr('多选音频', 'Select multiple sounds')} />
+      )}
       {capabilities.delivery.multiple && (
         <input
           type="checkbox"
@@ -92,12 +100,12 @@ export function SoundRow({ row, offset, view, highlight }: SoundProps) {
       )}
       <button
         className="play-btn"
-        aria-label={(playing ? tr('暂停 ', 'Pause ') : tr('试听 ', 'Play ')) + title}
+        aria-label={action.label + ' ' + title}
+        data-tip={activity && action.label}
         disabled={!!t.issue}
       >
-        <Icon name={playing ? 'pause' : 'play'} size={14} />
+        <Icon name={action.icon} size={14} />
       </button>
-      {has('bookmarks') && <BookmarkButton track={t} event={row.e?.name} title={title} />}
       {has('favorites') && (
         <button
           className="quick-favorite"
@@ -118,7 +126,10 @@ export function SoundRow({ row, offset, view, highlight }: SoundProps) {
           <Icon name="heart" size={16} filled={liked} />
         </button>
       )}
-      <b title={title}>{caption}</b>
+      <b title={title} data-audio={showType && numbered ? t.type : undefined}>
+        {showType && !numbered && <SoundType kind={t.type} inline />}
+        {caption}
+      </b>
       <small className="row-source" title={info}>
         {info}
       </small>
@@ -151,4 +162,4 @@ export function SoundRow({ row, offset, view, highlight }: SoundProps) {
       )}
     </div>
   );
-}
+});

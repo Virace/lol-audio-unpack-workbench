@@ -98,9 +98,6 @@ body:not([data-theme='hextech']) .input:focus {
 #find.show-favorites {
   grid-template-columns: minmax(0,1fr) var(--panel-width);
 }
-body:has(#find[hidden]):has(#batch[hidden]) #restore-layout {
-  display: none;
-}
 #find .col-mid {
   overflow: visible;
   min-width: 0;
@@ -124,16 +121,12 @@ body:has(#find[hidden]):has(#batch[hidden]) #restore-layout {
 .resize-right {
   right: calc(var(--panel-width) - 3px);
 }
-#appearance,
 .toolbar-icon,
 .event-head,
 .sound-row,
 .toc-title {
   display: flex;
   align-items: center;
-}
-#appearance {
-  gap: 6px;
 }
 .toolbar-icon {
   width: 26px;
@@ -142,10 +135,15 @@ body:has(#find[hidden]):has(#batch[hidden]) #restore-layout {
   color: var(--text-2);
   border-radius: 5px;
 }
-.toolbar-icon:hover,
+.toolbar-icon:where(:enabled):hover,
 .toolbar-icon[aria-pressed='true'] {
   background: var(--surface-2);
   color: var(--primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-theme='hextech'] .toolbar-icon:enabled:hover {
+    filter: drop-shadow(0 0 4px #e6bc6f99);
+  }
 }
 .topbar {
   background: var(--bg-main);
@@ -206,7 +204,7 @@ body[data-theme='hextech'] .btn-primary {
   border: 1px solid #15bac7;
   background: linear-gradient(#144259, #082433);
 }
-body[data-theme='hextech'] .btn-primary:hover {
+body[data-theme='hextech'] .btn-primary:hover:where(:not(:disabled, [aria-disabled=true])) {
   box-shadow: inset 0 0 13px #2acddd52;
 }
 body[data-theme='hextech'] .mid-hero-hd {
@@ -215,6 +213,9 @@ body[data-theme='hextech'] .mid-hero-hd {
 #find .av { border-radius: 19%; }
 #roster .roster-item {
   min-height: 44px;
+  /* 首次交接只排版视口附近的条目。其余行先按 44px 扣除上下内边距估高。 */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 34px;
 }
 #roster .roster-main {
   gap: 9px;

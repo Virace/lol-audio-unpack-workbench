@@ -1,8 +1,24 @@
-# 工作台接入指南 · API 1.0
+# 工作台接入指南 · API 1.3
 
-[业务接口](index.ts) · [挂载声明](browser.d.ts) · [基础示例](examples/basic.js) · [同源操作和示例](operations.md) · [试听](playback.md) · [兼容范围](compatibility.json)
+[业务接口](index.ts) · [挂载声明](browser.d.ts) · [基础示例](examples/basic.js) · [同源操作和示例](operations.md) · [试听](playback.md) · [Riot CDN 可选协议](riot-cdn.md) · [兼容范围](compatibility.json)
 
-工作台负责显示、筛选、勾选和操作反馈。接入方负责解释来源、核实原始位置、提供音频和交付文件。完整本机版直接访问 LAU 提供的首页。要在自己的页面接入另一种后端，请解压 `-contract.zip`，保留 `dist/` 与 `contract/v1/` 的相对位置。接入方无需安装 React、编译页面或提供 Python 路径。
+工作台负责显示、筛选、勾选和操作反馈。接入方负责解释来源、核实原始位置、提供音频和交付文件。离线版直接访问 LAU 提供的首页。要在自己的页面接入另一种后端，请解压 `-contract.zip`，保留 `dist/` 与 `contract/v1/` 的相对位置。接入方无需安装 React、编译页面或提供 Python 路径。
+
+## 后端接入与兼容性
+
+Web 1.2.0 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。握手接受同一主版本内更高的次版本。API 1.0 至 1.2 的提供方须升级后才能挂载，旧版 LAU 可继续使用随包页面。可选能力仍按声明独立启用。
+
+v1 可按名称独立协商 [prepareSource 与 readProgress](reading.md)。前者依赖头像能力，以独立的候选句柄预备可复用名单和图标，正式 `open` 只通过上下文绑定候选，失败不替换来源。后者在调用上下文接收读取进度和脱敏诊断，与下载进度分开。共享读取只取消退出的订阅，允许在取消后补报既有物理尝试的诊断。两项均缺省关闭，不改变本机 HTTP 正文和最低 API 版本。见[类型示例](examples/reading.ts)。
+
+API 1.3 为浏览器下载增加两个独立的可选能力 [delivery.progress 和 delivery.partialZip](delivery.md)。前者仅在请求上下文提供 `onProgress` 时回报，后者仅在预览和提交都显式请求 `allowPartial: true` 时允许交付成功部分。原调用继续要求完整交付。本机 HTTP、目录写入、任务和资源格式不变。见[类型样本](examples/delivery.ts)。
+
+浏览器宿主注入 `Backend`，本机服务实现[同源 HTTP 操作](operations.md)。两种方式都通过握手声明能力。[Riot CDN 来源](riot-cdn.md)可选，未声明 `riotCdn` 时仍可使用目录来源。选取兼容版本见[选包规则](riot-cdn.md#下游选包)。
+
+`riotCdn.pairs` 是可选能力。提供方同时支持单 GAME 和成对输入时才声明，继续提供 `manifests` 给旧工作台。未声明 `pairs` 时只发送单 GAME 请求。声明后，`inspectManifest` 须接受两份 ID、文件及混合输入，核实 GAME 和 LCU 的角色、身份与游戏主次版本。响应在原 GAME 结果上增加 `lcu`，一个 `source_ref` 绑定整对。用户明确省略 LCU 时仍走单 GAME。不要在配对失败时自动降级。见[请求和状态](riot-cdn.md#请求和状态)及[类型示例](examples/riot-cdn.ts)。
+
+部署版与离线版只列后端候选。`pairs: []` 时直接显示输入框，不显示版本菜单。仅[本地开发预览](riot-cdn.md#本地预览选版表-v1)可为非空 `pairs` 追加静态候选。工作台按 GAME、LCU 双 ID 去重，后端记录优先。握手和业务 API 不变。
+
+配音切换复用当前目录或清单提供的语言列表。使用 `source_ref` 的提供方应允许对当前引用使用所选 `locale` 再次 `open`，返回一致的引用及配音。切换失败时保留原会话。初次配置本机 CDN 存储沿用 [setup](operations.md)，工作台的清单历史按 ID 区分。浏览器另记上次成功来源的恢复偏好，参见[权限与恢复](#权限与恢复)。旧提供方返回的 `bookmarks` 会被忽略，无需增加方法或迁移原有数据。
 
 ## 在宿主页面试用
 
@@ -51,7 +67,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ## 最小实现与版本
 
-1. `describe(context)` 只报告 API、服务身份、资源和能力，不扫描游戏、不请求用户权限。工作台支持 API 1.0 起的兼容次版本、资源格式 1。主版或资源格式不合、缺少必要能力、方法或字段时阻止启动。新增可选字段、未知能力不激活功能。更改已有含义、必填项或去掉操作须更新主版本。
+1. `describe(context)` 只报告 API、服务身份、资源和能力，不扫描游戏、不请求用户权限。工作台支持 API 1.3 起的兼容 1.x 次版本、资源格式 1。主版或资源格式不合、缺少必要能力、方法或字段时阻止启动。新增可选字段、未知能力不激活功能。更改已有含义、必填项或去掉操作须更新主版本。
 2. `resources({revision}, context)` 返回该修订的完整资料。每项业务资料变化都要换修订。LAU 以不含 revision 的紧凑 UTF-8 JSON 字节计算 SHA-256，保留生成时的键顺序。接入方原样传递修订，不自行重排键重新计算。不能拼接不同修订。失败时重新握手，不能进入待写状态。
 3. `capabilities` 至少支持 `sources: ['game']`、`targets: ['champion']`、`selection: 'listing'` 或 `'session'`、`preview: {}` 及一种提供原件的交付方式。新接入可从 `delivery: {targets:['download'], formats:['wem']}` 开始。不要求 profile、持久化、任务、客户端路径或桌面选择器。`features` 可省略。
 4. `chooseSource` 或 `setup` 取得来源。`open` 回传原 `source_ref` 和实际语言、可用语言、`source_stamp`、版本与可选对象。`source_ref` 是会话内不透明引用。重新选语言必须按所选值打开。`details` 给出皮肤和技能，`media` 返回范围对应的 `stamp`、位置及事件。没有 `relations` 扩展时请直接在请求事件时提供关系。命中 `known_stamp` 才可返回 `{unchanged:true, stamp}`。
@@ -62,53 +78,74 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ## 权限与恢复
 
+默认的两参数挂载保留后端选择器。确认后端能通过 `drop` 接收只读目录句柄时，同源宿主可调用 `mountWorkbench(container, backend, { directoryHandles: true })`。仅在安全上下文且声明 `browserPreferences`、没有本机 `setup` 时启用。点选和拖放先在页内确认，再用 `drop` 交给后端扫描。手机直接打开 CDN 表单，游戏目录入口带锁，不恢复目录或监听目录选择。
+
+“下次自动打开此目录”默认勾选。成功打开后将只读目录句柄、配音代码和用于区分不同保存记录的修订标识存入独立的 IndexedDB，取消勾选后成功打开会清除旧记录。启动只查询权限，允许时重新扫描并用仍可用的配音打开，需要授权时等待点击。失效时可重选或忘记。关闭站点存储或未启用此选项时仍可手动选择。只有保存记录的修订标识仍匹配时，工作台才更新配音。句柄不会作为 `source_ref` 持久化，也不会进入偏好或 HTTP。
+
+声明 `browserPreferences` 时，工作台按[站点启动记录](riot-cdn.md#最近使用的清单)选择目录、清单或手动启动。握手后才重新检测默认地址下的纯 ID，并核对上次配音。文件和自定义地址需要用户重新确认。用户手选来源优先，迟到的目录查询不能覆盖当前选择。旧站点没有启动记录时才沿用原来的目录恢复。失败保留候选和原输入，关闭自动打开或移除当前记录后不再自动转向其他来源。
+
 - 能力说明提供方支持什么。当前授权由页面适配器管理。具体请求仍须检查目标、范围和权限是否有效。不要用授权状态代替能力声明或把句柄、私有路径发往 HTTP。只通过明确的操作发起选择、读取、写入或连接，不能在启动、轮询、重连或重试握手时弹窗。
 - 点击时，`chooseSource({kind:'pick'}, ctx)` 应立即发起[只读目录选择](https://developer.mozilla.org/en-US/docs/Web/API/Window/showDirectoryPicker)，例如 `showDirectoryPicker({mode:'read'})`，不要先等待一次后端调用。拖放由工作台在 drop 的同一轮事件里调用 [getAsFileSystemHandle](https://developer.mozilla.org/en-US/docs/Web/API/DataTransferItem/getAsFileSystemHandle)，传入 `{kind:'drop', handle}`。适配器再等待 handle，拒绝空值、文件和无效目录。已获允许只需复核，不重复请求。
+- 点选、拖入和恢复同一目录应返回相同的配音列表。处理来自同源子窗口的句柄时，缺少可选资料目录不影响基础包和配音包的识别。用户取消返回 `cancelled`，无权限、目录无效和实际读取失败分别报告。
 - 需要后续手势时返回 `{status:'needs_action', action:'read', request_ref}` 或写入的 `action:'write'`。为原请求保留短期引用，绑定原来源、范围、交付目标和取消信号。用户点击后 `continueAction` 同步发起所需的[权限请求](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemHandle/requestPermission)。验证后只继续原操作一次。取消、切源、关闭、过期或撤销时丢弃引用和迟到结果。不能把旧授权套在新文件上。未实现继续时直接返回可重选的结果。
 - 游戏目录始终只读。点击“保存到目录”时才选另一个写入位置，拒绝游戏目录及其内部位置。逐次确认实际可写性，拒绝或撤销后停止未开始的写入。下载不需要目录授权。部分完成保留逐项结果，用户确认后才再次尝试。
 - 明确取消返回 `cancelled`，明确拒绝返回 `denied`，授权丢失用 `revoked`，另有 `expired`、`invalid`、`unsupported` 和 `unavailable`。不能仅凭一种浏览器异常推断用户拒绝。原因不唯一时用 `unavailable` 并允许重选。正常系统确认框的位置和文案因环境而异。
 
 ## 可选能力
 
-每项只在声明且实现后启用。`extensions` 的具名方法见[操作对照](operations.md)。例如 `profile-update` 对应 `profileUpdate`。同时提供下列组合时检查它们的依赖。
+每项只在声明且实现后启用。网页版的媒体库和批量处理始终可以切入。缺少相应能力时只显示说明和离线版下载入口，不查询媒体库、不启动任务或轮询，也不持久化不可用的来源。页面内的锁定项仅说明原因，不申请权限或写入偏好。`extensions` 的具名方法见[操作对照](operations.md)。例如 `profile-update` 对应 `profileUpdate`。同时提供下列组合时检查它们的依赖。
 
 | 能力 | 需要同时满足 |
 | --- | --- |
 | `library`、`favorites`、`autoSave` | `library` 与 `sources` 内的同名值一致。收藏需要库和 `profile`。自动保存需要库及明确开启的用户偏好 |
-| `setup`、`migration`、`picker`、`folder` | 本机设置使用 `setup`，迁移依赖设置。选目录和打开文件夹分别声明，受当前系统可用性限制 |
+| `setup`、`migration`、`picker`、`folder` | 本机设置使用 `setup`，迁移依赖设置。工作台在当前站点记住首次教程已完成或跳过。选目录和打开文件夹分别声明，受当前系统可用性限制 |
 | `tasks`、`batch`、`saveSingle` | 交付到 `task` 需要任务查询，批量和任务旁路另存还需要 `task` 交付。任务优先于直接交付 |
 | `cancel`、`retry`、`history`、`reports` | 依赖任务查询。失联后先按提交或任务编号恢复，只重试明确失败的部分 |
 | `items`、`multiSkin`、`lobby`、`family`、`sharing` | 按实际目标、皮肤和来源分别开放。装备还需 `item` 目标及对应地图资料 |
 | `preview`、`parameters`、`portraits`、`cover` | 波形、跳播、区间、速度、设备、参数和图像各自按需提供。区间依赖跳播 |
 | `skinArt` | [皮肤原画](operations.md#皮肤原画)扩展依赖 `cover`。沿用原来的读取权限和方法 |
 | `gameNames` | [资料与导出名称](operations.md#游戏资料与导出名称)扩展。沿用现有操作，实际路径预览依赖 `exportPreview` |
-| `browserPreferences` | 由工作台按站点保存界面、布局与播放偏好。与本机 `profile`、`setup` 互斥 |
-| `bookmarks` | 由工作台保存位置线索，要求可核实的版本、语言、对象和来源。与 `favorites`、`library` 互斥 |
+| `browserPreferences` | 由工作台按站点保存界面、布局、播放偏好、教程状态及上次成功来源的恢复偏好。与本机 `profile`、`setup` 互斥 |
+| `bookmarks` | 已弃用。保留旧声明的类型兼容，工作台不读取、写入或删除既有记录。收藏原件使用 `favorites` |
 | `delivery.zip` | 要求 `download`、`exportPreview` 和 `previewDelivery`。多选另需 `delivery.multiple` |
+| `delivery.progress`、`delivery.partialZip` | API 1.3 起分别依赖 `delivery.zip`，缺省为关闭 |
+| `prepareSource`、`readProgress` | [候选准备](reading.md)需要 `portraits` 和三个候选方法。读取进度按回调独立协商 |
 
-### 浏览器位置与直接下载
+### 浏览器选择与直接下载
 
-这些可选项沿用 API 1.0。未声明时保留既有交付和设置流程。工作台只在相应能力开启时使用站点存储。位置线索不包含游戏目录、原件、授权、来源引用或目录凭据。重新授权后以当前 `builds`、语言、英雄或地图、款式、媒体号和来源复核，不能唯一匹配时禁止直接试听和导出。
+未启用 `setup` 且交付目标不包含 `task` 时，工作台最多保留 500 个去重的音频位置，跨列表累计。整组添加超出限额时全部拒绝，保留之前的选择和撤销历史。进入预览与提交流程前复核上限。事件目录副本和不同格式不会重复计入选择数。该限制属于工作台，提供方仍须按实际资源处理过大的任务。
 
 `previewDelivery(input, context)` 接收去掉 `submission` 的下载参数。它使用和提交相同的完整选择，返回 `files`（按输出顺序的相对目录、文件名和扩展名）、可选 `archive`（ZIP 建议文件名）和 `skipped`（被独有筛选排除的位置数）。`folder` 使用正斜线，平铺为空。预览不触发下载或写入，不预占提交号。详情和冲突避让以同一输入、同一源版本为准。浏览器仍可改变保存名。
 
 - 选择按首次出现的范围与 `stamp` 分组，组内相同 ID 和来源沿用第一次的 `preferred`。自定义 `filename` 只允许单位置文件名，不能带路径。`naming_language` 固定标签语言，`name_language` 决定游戏专名。
 - `organized` 启用对象目录后可按 `group_type`、`group_event` 分组。一个位置的不同关联事件分别保留。`unique_only` 只剔除已证实共用的内容。多文件或有目录时自动打包，`zip` 可强制单文件打包。这些开关默认关闭。
-- 无匹配时返回空列表，不提交。范围过期、来源变化、歧义或无法生成完整结果时拒绝操作。取消信号、切源和关闭应阻止迟到的下载。提交仍需唯一的 `submission`，一个包计一次 `download_started`，不代表已写入磁盘。
+- 无匹配时返回空列表，不提交。范围过期、来源变化或归属不清时拒绝操作。无法生成完整结果时默认拒绝，明确请求[部分交付](delivery.md)时才隔离可归属的失败。取消信号、切源和关闭应阻止迟到的下载。提交仍需唯一的 `submission`，一个包计一次 `download_started`，不代表已写入磁盘。
 
 ### 英雄和地图名单的双语约定
 
 可为[英雄条目](operations.md#英雄名单与界面语言)附带 `name_en`、`title_en`。例如游戏编号 `62` 对应 `number`，内部别名 `MonkeyKing` 对应 `id`，英文正式名 `Wukong` 对应 `name_en`。这两个兼容字段仅用于英文，其他语言不新增同类字段。
 
-支持 `gameNames` 时保留来源原文，按 `name_locales` 和 `localized` 提供经核对的中英文资料，见[HTTP 示例](examples/http.ts)。`name_language` 单独决定本次导出的游戏名称，`naming_language` 继续负责通用标签。最低 API 仍为 1.0。
+支持 `gameNames` 时保留来源原文，按 `name_locales` 和 `localized` 提供经核对的中英文资料，见[HTTP 示例](examples/http.ts)。`name_language` 单独决定本次导出的游戏名称，`naming_language` 继续负责通用标签。
 
 工作台也接受地图的 `name_en`（地图名）和 `title_en`（默认模式名）。检索和批量处理共用一份来源名单，媒体库复用相同的字段解释，详见[名单与界面语言](operations.md#英雄名单与界面语言)。
 
 ## English quick start
 
+The optional v1 [source preparation and read feedback features](reading.md#provider-checklist) are negotiated independently by name. With `prepareSource`, keep the current session active until a successful commit. With `readProgress`, send per-call snapshots and sanitized traces via optional context callbacks. Cancellation detaches one consumer. Late worker traces can complete the diagnostic record of an existing attempt. Existing open payloads and delivery callbacks remain valid. See the [typed example](examples/reading.ts).
+
+API 1.3 adds independent [progress and partial download capabilities](delivery.md#provider-checklist). Each requires `delivery.zip`. Send progress only through the optional call context callback. Keep all-or-nothing behavior unless a capable client explicitly requests `allowPartial: true` for preview and delivery. See the [typed sample](examples/delivery.ts). Local HTTP, directory writes and tasks are unchanged.
+
+Web 1.2.0 requires API 1.3 or a later 1.x release and resource format 1. Upgrade older providers before mounting this version. [Riot CDN](riot-cdn.md) is optional. Advertise `riotCdn` only when the provider supports manifest inspection and opening. Without it, directory access remains available and the workbench makes no CDN requests.
+
+Providers can add `riotCdn.pairs` while keeping `manifests` and single GAME inputs for older clients. Each pair has a GAME and an LCU entry. Accept IDs and files independently for each role. Check the roles, IDs and numeric major/minor game versions. A paired result adds `lcu` to the existing GAME response. Bind both to one `source_ref` and keep the same `open` call. Reject a broken pair and preserve the active source. When the user leaves LCU blank, the workbench explicitly sends the single GAME request. See the [typed examples](examples/riot-cdn.ts).
+
+The deployed site and desktop workbench list only backend candidates. With `pairs: []`, the form shows manual input without a version menu. Only [local development previews](riot-cdn.md#本地预览选版表-v1) can supplement nonempty `pairs` with a static table. The backend entry takes precedence when both IDs match. No new backend method is required.
+
 The optional `delivery.zip` capability requires `download`, `exportPreview` and `previewDelivery`. Preview with the same selection, language, layout and filter options as the download, omitting only `submission`. Return ordered relative paths in `files`, a suggested ZIP name in `archive` when applicable, and the number of shared positions excluded in `skipped`. A ZIP counts as one started download. Reject stale positions and cancel before initiating a download if the source changes. Use `selection: 'session'` for selections across listings and `delivery.multiple` for multiple positions.
 
-Use `browserPreferences` without `profile` or `setup` to store preferences for this site. Use `bookmarks` without `favorites` or `library` to keep location hints. Revalidate each bookmark against the newly authorized source, build, locale and position. Never persist authorization handles, paths, session references or audio in a bookmark.
+Use `browserPreferences` without `profile` or `setup` to store site preferences, including whether the user finished or dismissed the tour. The workbench ignores the deprecated `bookmarks` flag. Use `favorites` with `library` and `profile` for saving originals. Web clients without `setup` or a `task` target limit the selection to 500 distinct positions, including positions selected across listings. Files generated in multiple formats or event folders count once per position. With `riotCdn` and either `setup` or `browserPreferences`, the site keeps a history of successfully opened manifest IDs.
+
+With `browserPreferences`, the workbench also remembers the last successful source and audio locale. After the handshake it rechecks default-URL IDs before opening. File inputs and custom URLs require confirmation again. Never persist a source reference, file, credential or custom URL in a startup record. A manual selection takes precedence over a pending directory lookup. Cancellation, an unsupported pair or a missing locale must leave the active source intact.
 
 Serve the extracted contract ZIP and your host document from the same trusted origin. Keep `dist/` and `contract/v1/` together. Supply the versioned JSON exported above or your own matching `Resources`. Use the HTML example with a short audio file you have permission to use. Choose the example folder, select Example, search for `id:101`, play the result and download the original. The example maps one file to a test listing. It never contacts a local LAU service.
 
@@ -122,4 +159,4 @@ For optional [skin images](operations.md#皮肤原画), advertise both `skinArt`
 
 Start a read-only picker from the click itself. On drop, await the handle already captured by the workbench and check it is a directory. Never write to the game folder. Ask for a separate target only when the user chooses to save. Return `needs_action` with a short-lived request reference when a fresh gesture is required. Resume once from `continueAction`. Invalidate pending requests on cancellation, revocation or source changes. Do not replay writes, infer a specific denial from an ambiguous error, or report a download as a completed disk write.
 
-Advertise `gameNames` to support independent display and export names. Keep the original names and expose verified translations from the same client in `name_locales`, `localized` and `ability_names`. Offline records use their own saved text. Preferences `display_names` and `export_names` each default to `ui` and can follow `audio`. Preview and deliver with the same `name_language` (`zh`, `en` or `audio`). Omission preserves the original names. Continue using `naming_language` for action labels. Without this capability, omit the new fields and controls. See [HTTP examples](examples/http.ts).
+Advertise `gameNames` to support independent display and export names. Keep the original names and expose verified translations from the same client in `name_locales`, `localized` and `ability_names`. Offline records use their own saved text. Preferences `display_names` and `export_names` each default to `ui` and can follow `audio`. Preview and deliver with the same `name_language` (`zh`, `en` or `audio`). Omission preserves the original names. Continue using `naming_language` for action labels. Without this capability, omit the new fields. The web UI can show locked controls without invoking unsupported operations. See [HTTP examples](examples/http.ts).

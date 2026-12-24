@@ -13,6 +13,8 @@ import { t, language } from './i18n';
 import { RequestFailure } from './http';
 import { acceptResources } from './resources';
 import type { Source } from './game-source';
+import { validCatalog } from './manifests';
+import { cancelRead, finishRead, observeCall } from './read-progress';
 
 const controller = new AbortController();
 export const lifetime = controller.signal;
@@ -20,24 +22,31 @@ let listing = new AbortController();
 export let backend: Backend<Blob | Uint8Array>;
 export let capabilities: Capabilities;
 export let description: Description;
+export let directoryHandles = false;
 export const webVersion = import.meta.env.VITE_WEB_VERSION;
 export const has = (name: Feature) => capabilities.features?.includes(name) === true;
+export const hasDownload = (name: 'progress' | 'partialZip') =>
+  capabilities.delivery.zip === true && capabilities.delivery[name] === true;
+// 仅有 GAME 清单时缺少大厅资产，不能直接沿用本机目录的大厅能力。
+export const hasLobby = (source: Source) => has('lobby') && (!source.manifest || !!source.metadata_locale);
 export const listingSignal = () => listing.signal;
 
 export function invalidateListing() {
-  listing.abort();
+  cancelRead(listing, 'selection');
   listing = new AbortController();
 }
 export function shutdown() {
-  listing.abort();
-  controller.abort();
+  cancelRead(listing, 'closed');
+  cancelRead(controller, 'closed');
 }
-export function context(signal?: AbortSignal): CallContext {
-  return {
+export function context(signal?: AbortSignal, action?: string, group = signal): CallContext {
+  const ctx = {
     language: language(),
     request_id: crypto.randomUUID(),
     signal: signal ? AbortSignal.any([lifetime, signal]) : lifetime,
   };
+  if (action && capabilities && has('readProgress')) observeCall(ctx, action, group ?? ctx.signal);
+  return ctx;
 }
 
 function incompatible(value?: Description, detail = '') {
@@ -94,6 +103,9 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     !delivery.formats.includes('wem') ||
     (delivery.multiple !== undefined && typeof delivery.multiple !== 'boolean') ||
     (delivery.zip !== undefined && typeof delivery.zip !== 'boolean') ||
+    [delivery.progress, delivery.partialZip].some(
+      (value) => value !== undefined && (typeof value !== 'boolean' || (value && !delivery.zip)),
+    ) ||
     (caps.features !== undefined && !Array.isArray(caps.features))
   )
     throw incompatible(value);
@@ -103,6 +115,15 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     if (typeof provider[key] !== 'function') throw incompatible(value, key);
   }
   if (!enabled('setup') && typeof provider.chooseSource !== 'function') throw incompatible(value, 'chooseSource');
+  if (enabled('prepareSource')) {
+    for (const key of ['prepareSource', 'preparedPortrait', 'discardPreparation'] as const)
+      if (typeof provider[key] !== 'function') throw incompatible(value, key);
+  }
+  if (
+    caps.riotCdn !== undefined &&
+    (typeof provider.inspectManifest !== 'function' || !validCatalog(caps.riotCdn))
+  )
+    throw incompatible(value, 'riotCdn');
   for (const key of extensions) {
     if (enabled(features[key]) && typeof provider.extensions?.[methodName(key)] !== 'function')
       throw incompatible(value, methodName(key));
@@ -113,13 +134,13 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
   need(enabled('favorites'), 'profile', 'library');
   if (enabled('browserPreferences') && (enabled('profile') || enabled('setup')))
     throw incompatible(value, 'browserPreferences');
-  if (enabled('bookmarks') && (enabled('favorites') || enabled('library'))) throw incompatible(value, 'bookmarks');
   if (delivery.zip) {
     need(true, 'exportPreview');
     if (!delivery.targets.includes('download') || typeof provider.previewDelivery !== 'function')
       throw incompatible(value, 'previewDelivery');
   }
   need(enabled('skinArt'), 'cover');
+  need(enabled('prepareSource'), 'portraits');
   need(enabled('autoSave'), 'library');
   if ((enabled('batch') || enabled('saveSingle')) && !delivery.targets.includes('task'))
     throw incompatible(value, 'delivery.targets');
@@ -143,7 +164,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     throw incompatible(value, 'delivery.samples');
 }
 
-export async function connect(provider: Backend<Blob | Uint8Array>) {
+export async function connect(provider: Backend<Blob | Uint8Array>, host?: { directoryHandles?: boolean }) {
   if (typeof provider?.describe !== 'function') throw incompatible();
   const info = await provider.describe(context()).catch((error) => {
     if (error instanceof RequestFailure && (error.status === 404 || error.record.error_code === 'unknown_route'))
@@ -158,6 +179,8 @@ export async function connect(provider: Backend<Blob | Uint8Array>) {
   backend = provider;
   description = info;
   capabilities = info.capabilities;
+  directoryHandles =
+    !!host?.directoryHandles && has('browserPreferences') && !has('setup') && window.isSecureContext;
 }
 
 // 来源引用不转换为文件路径，显示名、客户端版本和实际输入凭据保持分离。
@@ -174,7 +197,23 @@ export function fromSource(opened: Opened, client?: string): Source {
   };
 }
 
-export function openPreview(item: Position, save: boolean) {
+const previewRequests = new WeakMap<AbortSignal, CallContext>();
+
+export function finishPreview(signal: AbortSignal, outcome: 'success' | 'failed' | 'cancelled') {
+  const request = previewRequests.get(signal);
+  if (request) finishRead(request, outcome);
+  previewRequests.delete(signal);
+}
+
+export function openPreview(item: Position, save: boolean, signal?: AbortSignal) {
   lifetime.throwIfAborted();
-  return backend.openPreview({ item, save: save && has('autoSave') }, context());
+  const ctx = context(signal, signal ? 'preview' : undefined);
+  try {
+    const stream = backend.openPreview({ item, save: save && has('autoSave') }, ctx);
+    if (signal && ctx.onReadProgress) previewRequests.set(signal, ctx);
+    return stream;
+  } catch (error) {
+    finishRead(ctx, 'failed');
+    throw error;
+  }
 }

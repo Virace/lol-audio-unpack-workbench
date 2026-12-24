@@ -44,9 +44,6 @@
   gap: 4px;
   border-radius: 6px;
   font-size: 12px;
-  transition:
-    background-color 0.15s,
-    color 0.15s;
 }
 .facet-options button:hover,
 .facet-strip > .facet-expand:is(:hover, [aria-expanded='true']) {
@@ -57,9 +54,7 @@
   display: flex;
   border-radius: 6px;
   background: var(--surface-2);
-  transition:
-    background-color 0.15s,
-    color 0.15s;
+  transition: var(--control-transition);
 }
 .facet-pair:is(:hover, :focus-within, :has([aria-expanded='true'])) {
   background-color: var(--active-bg);
@@ -82,11 +77,8 @@
 .facet-pair .facet-expand {
   padding-inline: 3px 6px;
 }
-.facet-expand span {
-  overflow: hidden;
+.facet-expand .dropdown-text {
   max-width: 145px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .facets .facet-expand[aria-expanded='true'] svg:last-child {
   transform: rotate(180deg);
@@ -172,12 +164,79 @@ body[data-theme='hextech'] .facet-panel {
   .facet-pair .facet-expand {
     padding-inline: 2px 3px;
   }
-  .facet-expand span {
+  .facet-expand .dropdown-text {
     max-width: 92px;
   }
   .facet-pair > button:first-child {
     max-width: 126px;
   }
+}
+/* 窄屏让展开的细分选项直接排在分类下方，与分类共用滚动区。 */
+#filter-dialog .facets {
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#filter-dialog .facet-strip,
+#filter-dialog .facet-summary {
+  flex-wrap: wrap;
+  gap: 6px;
+  white-space: normal;
+  overflow: visible;
+}
+#filter-dialog .facet-strip > * {
+  max-width: 100%;
+}
+#filter-dialog .facet-summary {
+  margin-top: 10px;
+}
+#filter-dialog .facet-summary span,
+#filter-dialog .facet-expand .dropdown-text,
+#filter-dialog .facet-pair > button:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: none;
+}
+#filter-dialog .facet-summary button {
+  flex-shrink: 1;
+}
+#filter-dialog .facets button {
+  min-height: 34px;
+  padding-inline: 9px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+#filter-dialog .facet-strip button {
+  display: inline-flex;
+  min-width: 0;
+  gap: 4px;
+  text-align: center;
+}
+#filter-dialog .facet-popover {
+  position: static;
+  padding-top: 0;
+  width: 100%;
+  max-width: none;
+}
+/* 将面板上方的间距一起计入展开高度，避免开合时外边距跳出动画容器。 */
+#filter-dialog .facet-popover > div { display: flow-root; }
+#filter-dialog .facet-panel {
+  margin-top: 8px;
+  overflow: visible;
+  max-height: none;
+  box-shadow: none;
+}
+#filter-dialog .facet-options {
+  grid-template-columns: minmax(0,1fr);
+}
+.find-dialog .find-dialog-footer {
+  border-top: 1px solid var(--border);
+  padding: 10px 12px;
+}
+.find-dialog .find-dialog-footer button {
+  width: 100%;
+  height: 36px;
 }
 @media (prefers-reduced-motion: reduce) {
   .facet-pair,

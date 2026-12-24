@@ -1,9 +1,41 @@
+.result-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+}
 #results {
   flex: 1;
   min-height: 0;
   padding: 0;
   position: relative;
   overflow: hidden;
+}
+#find .mid-hero-hd:empty, #find #selection-bar:empty, #find #actions:empty {
+  display: none;
+}
+#find #warning [role='status'] > button { margin-inline-start: 8px; }
+#find.source-wait:not(.show-favorites) #inspector { opacity: 1; }
+#results > .choose-entry {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  height: 100%;
+  padding-inline: 20px;
+  overflow: auto;
+}
+.choose-entry > svg { color: var(--primary); margin-bottom: 4px; }
+.choose-entry > b { font-size: 16px; color: var(--text); }
+#results .choose-entry #open-roster {
+  height: 44px;
+  margin-top: 8px;
+  padding: 0 18px;
+}
+@media (max-width: 679px) {
+  #find:not(.show-favorites):has(.choose-entry) #inspector { display: none; }
 }
 .result-layout {
   display: flex;
@@ -33,6 +65,31 @@
   min-height: 38px;
   background: var(--surface-2);
 }
+[data-audio='VO'] { --tone: var(--vo); }
+[data-audio='SFX'] { --tone: var(--sfx); }
+[data-audio='MUS'] { --tone: var(--mus); }
+[data-audio='mixed'] { --tone: var(--primary); }
+body[data-theme='light'] [data-audio='SFX'] { --tone: #006ca1; }
+body[data-theme='light'] [data-audio='VO'] { --tone: #7031c4; }
+body[data-theme='light'] [data-audio='MUS'] { --tone: #067457; }
+.sound-type, .sound-row b[data-audio] { color: var(--tone, var(--text-2)); }
+.sound-type {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 20px;
+}
+.sound-type.badge {
+  min-width: 55px;
+  justify-content: center;
+  padding: 1px 7px;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent);
+}
+.sound-row .sound-type { vertical-align: middle; margin-right: 7px; }
 .event-head .mono,
 .event-head b,
 .sound-row b,
@@ -71,8 +128,11 @@
   background: var(--bg-main);
 }
 .event-head small {
-  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.event-head .event-select, .event-head small:last-child { flex: none; }
 .event-kind {
   color: var(--primary);
   font-weight: 600;
@@ -90,7 +150,7 @@
   gap: 12px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
   cursor: pointer;
-  transition: background 0.13s;
+  transition: background-color var(--control-motion), box-shadow var(--control-motion);
 }
 .dense .sound-row {
   min-height: 37px;

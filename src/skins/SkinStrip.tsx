@@ -156,7 +156,7 @@ export function SkinStrip({ count, active, square, onActive, renderCard }: Props
                 ? count - 1
                 : clamp(index + (event.key === 'ArrowLeft' ? -1 : 1), count - 1);
           if (next === index) return;
-          pendingFocus.current = { index: next, control: target.matches('input') ? 'input' : 'button' };
+          pendingFocus.current = { index: next, control: target.matches('input') ? 'input' : '.skin-thumb' };
           reveal(next);
           focusPending();
           onActive(next);

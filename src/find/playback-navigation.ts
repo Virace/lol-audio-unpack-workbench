@@ -14,7 +14,7 @@ type Navigation = {
   libraryRow(): Row | undefined;
   rows(): Row[];
   playing(): boolean;
-  scope(): TrackScope;
+  scope(): TrackScope | undefined;
   reviewing(): boolean;
   chosen: ReadonlyMap<string, Track>;
   select(row: Row, play: boolean): void;
@@ -41,7 +41,9 @@ function locate(view: Navigation) {
   } else if (selected.index < 0 && view.chosen.has(choice(selected.t))) {
     view.review();
   } else if (selected.index < 0) {
-    const { client, source_ref, source_stamp, locale, champion, map } = view.scope();
+    const scope = view.scope();
+    if (!scope) return;
+    const { client, source_ref, source_stamp, locale, champion, map } = scope;
     const source = selected.t.scope;
     if (
       source.client !== client ||
@@ -107,7 +109,8 @@ export function bindNavigation(view: Navigation) {
     'keydown',
     (event) => {
       if (
-        (page !== 'find' && page !== 'favorites') ||
+        $('find').hidden ||
+        (searchMode === 'find' && !view.rows().length) ||
         $('inspector')!.inert ||
         document.querySelector('dialog[open]') ||
         event.ctrlKey ||

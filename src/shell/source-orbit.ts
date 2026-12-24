@@ -1,6 +1,4 @@
-import darkLogo from '../../public/orbit-dark.svg?raw';
-import hextechLogo from '../../public/orbit-hextech.svg?raw';
-import lightLogo from '../../public/orbit-light.svg?raw';
+import { centerStar, orbitLayers } from '../shared/orbit-art';
 
 type Motion = 'wave' | 'flip';
 type Attributes = Record<string, number | string>;
@@ -88,11 +86,7 @@ function star(parent: SVGGElement, shape: SVGGElement, i: number, wave: boolean,
   const head = add(parent, 'g');
   const haze = add(head, 'circle', { stroke: 'none', r: 108, fill: i ? 'url(#orbitCool)' : 'url(#orbitWarm)' });
   const streak = add(head, 'ellipse', { stroke: 'none', rx: 118, ry: 6, fill: 'url(#orbitWarm)' });
-  const light = shape.previousElementSibling;
-  if (light instanceof SVGCircleElement) {
-    set(light, { cx: 0, cy: 0 });
-    head.append(light);
-  }
+  centerStar(shape);
   head.append(shape);
 
   return (t: number, rx: number, ry: number, angle: number, side: number) => {
@@ -165,12 +159,8 @@ function accents(parent: SVGGElement, wave: boolean, settle: number, sparkle: st
   };
 }
 
-// 只解析随工作台打包的本地 SVG。每次播放创建独立图层，顶栏与页签仍使用原图。
 export function createOrbit(motion: Motion) {
-  const theme = document.body.dataset.theme;
-  const logo = theme === 'light' ? lightLogo : theme === 'dark' ? darkLogo : hextechLogo;
-  const art = new DOMParser().parseFromString(logo, 'image/svg+xml');
-  const svg = document.importNode(art.querySelector('svg')!, true);
+  const { svg, record, button, orbit, lights, rotor, ring, clip } = orbitLayers();
   const defs = svg.querySelector('defs')!;
   glow(defs, 'orbitCool', 'var(--flare)');
   glow(defs, 'orbitWarm', 'var(--gleam)');
@@ -178,21 +168,12 @@ export function createOrbit(motion: Motion) {
   const wave = motion === 'wave';
   const direction = wave ? 1 : -1;
   const settle = wave ? 0.707 : 0.648;
-  const record = svg.querySelector<SVGGElement>('#record')!;
   const scene = record.parentElement!;
-  const orbit = svg.querySelector<SVGGElement>('#orbit')!;
-  const lights = svg.querySelector<SVGGElement>('#lights')!;
-  const rotor = orbit.querySelector('g')!;
-  const clip = defs.querySelector('#orbitClip path')!;
-  const ring = rotor.querySelector('g')!;
   const bands = ring.querySelectorAll('ellipse');
   const under = add(svg, 'g', { transform: 'translate(256 256)' });
   scene.insertBefore(under, record);
   const drawAccents = accents(under, wave, settle, lights.querySelector('path')!.getAttribute('d')!);
 
-  // 三套主题的唱片上，直接子路径共同组成播放键。唱片旋转时播放键始终朝右。
-  const button = add(record, 'g');
-  button.append(...record.querySelectorAll(':scope > path'));
   const echo = add(ring, 'g', { fill: 'none', 'stroke-linecap': 'round' });
   const echoes = ['var(--flare)', 'var(--gleam)'].map((stroke, i) =>
     add(echo, 'ellipse', {

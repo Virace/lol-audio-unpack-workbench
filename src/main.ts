@@ -1,9 +1,10 @@
 import type { Backend } from '../contract/v1';
-import { connect, lifetime, shutdown, webVersion } from './shared/runtime';
+import { connect, has, lifetime, shutdown, webVersion } from './shared/runtime';
 import { t } from './shared/i18n';
 import { errorText } from './shared/http';
 
 type Bridge = {
+  directoryHandles?: boolean;
   backend: Backend<Blob | Uint8Array>;
   started: boolean;
   dispose(): void;
@@ -68,12 +69,13 @@ async function start() {
         t('页面与脚本版本不一致，请重新安装工作台。', 'Page and script versions differ. Reinstall the workbench.'),
       );
     const adapter = bridge ? bridge.backend : (await import('./adapters/local')).localBackend();
-    await connect(adapter);
+    await connect(adapter, bridge);
     lifetime.throwIfAborted();
     welcome.replaceChildren();
     welcome.hidden = true;
     // 模块顶部的词表索引、页面监听器和 React 根只能在握手成功后创建。
-    const app = await import('./app');
+    const standalone = bridge && !has('setup') && !has('profile') && !has('tasks');
+    const app = standalone ? await import('./shell/welcome') : await import('./app');
     lifetime.throwIfAborted();
     disposePage = app.dispose;
     await app.start();

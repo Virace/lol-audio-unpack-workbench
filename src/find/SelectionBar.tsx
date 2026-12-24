@@ -2,9 +2,22 @@ import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { Icon } from '../shared/Icon';
 import { formatNumber, t, useLanguage } from '../shared/i18n';
-import { capabilities } from '../shared/runtime';
+import { capabilities, has } from '../shared/runtime';
+import { Locked } from '../shared/Locked';
+import { useMobileFind } from './MobileFind';
+import { webSelectionLimit } from './sound-selection';
+import { ParameterNotice } from './AudioInfo';
+import type { watchParameters } from './parameters';
+import { ReadFeedback } from '../shared/ReadFeedback';
+import { errorText } from '../shared/http';
+import { useReview, type SkinReview } from '../skins/skin-session';
 
 type Props = {
+  parameters: ReturnType<typeof watchParameters>;
+  signal: AbortSignal;
+  sharing?: SkinReview;
+  onRetrySharing(): void;
+  retry?: boolean;
   warning: () => string;
   summary: () => string;
   available: number;
@@ -21,7 +34,35 @@ type Props = {
   onReload(): void;
 };
 
+function SharingNotice({ review, retry }: { review: SkinReview; retry(): void }) {
+  useLanguage();
+  const state = useReview(review);
+  if (state.phase === 'loading')
+    return (
+      <small role="status">
+        {t(' · 正在核对独立音频', ' · Checking unique audio')}
+        {state.signal && <ReadFeedback signal={state.signal} compact />}
+      </small>
+    );
+  if (state.phase !== 'failed' && state.phase !== 'partial') return null;
+  return createPortal(
+    <div role="status">
+      {t('尚未核实这款皮肤的独立音频', 'Unique audio for this skin is unverified')}
+      {state.phase === 'failed' && ' · ' + errorText(state.error)}
+      <button className="btn btn-sec btn-xs" onClick={retry}>
+        {t('重试核对', 'Retry check')}
+      </button>
+    </div>,
+    document.getElementById('warning')!,
+  );
+}
+
 function SelectionBar({
+  parameters,
+  signal,
+  sharing,
+  onRetrySharing,
+  retry,
   warning,
   summary,
   available,
@@ -38,20 +79,41 @@ function SelectionBar({
   onReload,
 }: Props) {
   useLanguage();
+  const mobile = useMobileFind();
   const notice = warning();
   const multiple = capabilities.delivery.multiple;
   const listing = capabilities.selection === 'listing';
   const all = count > 0 && count === available;
   const picked = formatNumber(count);
-  const selectedTotal = formatNumber(total);
+  const limit = webSelectionLimit();
+  const selectedTotal = formatNumber(total) + (limit ? ' / ' + formatNumber(limit) : '');
   const results = formatNumber(available);
+  const selectLabel = all ? t('取消结果', 'Deselect all') : t('全选结果', 'Select all');
   const description = t(
     `当前筛选结果中已选 ${picked} / ${results} 条`,
     `${picked} of ${results} results selected`,
   );
   return (
     <>
-      {notice && createPortal(notice, document.getElementById('warning')!)}
+      {notice &&
+        createPortal(
+          <div role="status">
+            {notice}
+            {retry && (
+              <button
+                className="btn btn-sec btn-xs"
+                data-action="retry-sounds"
+                disabled={busy || checking}
+                onClick={onReload}
+              >
+                {t('重试', 'Retry')}
+              </button>
+            )}
+          </div>,
+          document.getElementById('warning')!,
+        )}
+      <ParameterNotice parameters={parameters} />
+      {!multiple && !has('setup') && !review && <Locked label={t('全选结果', 'Select all')} />}
       {multiple && (
         <label className="line" hidden={review}>
           <input
@@ -60,30 +122,53 @@ function SelectionBar({
             checked={all}
             disabled={!available}
             title={description}
+            aria-label={selectLabel + ' · ' + description}
             ref={(box) => {
               if (box) box.indeterminate = count > 0 && count < available;
             }}
             onChange={(e) => onAll(e.target.checked)}
           />
           <span id="select-label" title={description}>
-            {(all ? t('取消结果', 'Deselect all') : t('全选结果', 'Select all')) +
-              (count ? t(' · 已选 ', ' · ') + picked : '')}
+            {mobile
+              ? all
+                ? t('取消', 'None')
+                : t('全选', 'All')
+              : selectLabel + (count ? t(' · 已选 ', ' · ') + picked : '')}
           </span>
         </label>
       )}
-      <span id="result-summary">
-        {review ? <b>{t(`已选清单 · ${selectedTotal} 条`, `Selection · ${selectedTotal}`)}</b> : summary()}
+      <span id="result-summary" data-review={review} data-selected={!!total}>
+        {review ? (
+          <b>
+            {mobile
+              ? t('已选 ', 'Selected ') + selectedTotal
+              : t(`已选清单 · ${selectedTotal} 条`, `Selection · ${selectedTotal}`)}
+          </b>
+        ) : (
+          <span>{summary()}</span>
+        )}
         {listing && total > 0 && (
           <small role="status">{t(' · 切换目录会清空勾选', ' · Changing lists clears selections')}</small>
         )}
-        {!review && busy && <span id="media-loading" aria-label={t('正在关联事件', 'Linking events')} />}
+        {sharing && <SharingNotice review={sharing} retry={onRetrySharing} />}
+        {!review && busy && (
+          <span
+            id="media-loading"
+            aria-label={available ? t('正在关联事件', 'Linking events') : t('正在读取声音', 'Loading sounds')}
+          />
+        )}
+        {!review && (checking || (busy && !!available)) && <ReadFeedback signal={signal} compact />}
       </span>
       <div className="selection-tools">
+        {!multiple && !has('setup') && (
+          <Locked className="btn btn-ghost btn-xs" label={t('仅看已选', 'Selected')} />
+        )}
         {multiple && (
           <>
             <button
               className="btn btn-ghost btn-xs"
               id="chosen-only"
+              data-limit={limit}
               aria-pressed={review}
               title={
                 review
@@ -100,14 +185,15 @@ function SelectionBar({
             >
               {review ? (
                 <>
-                  <Icon name="back" size={14} /> {t('返回查找', 'Back to results')}
+                  <Icon name="back" size={14} />{' '}
+                  {mobile ? t('返回查找', 'Back') : t('返回查找', 'Back to results')}
                 </>
               ) : (
-                t('仅看已选 ', 'Selected ') + selectedTotal
+                (mobile ? t('已选 ', 'Selected ') : t('仅看已选 ', 'Selected ')) + selectedTotal
               )}
             </button>
             <button className="btn btn-ghost btn-xs" data-action="clear" disabled={!total} onClick={onClear}>
-              {t('清空全部', 'Clear all')}
+              {mobile ? t('清空', 'Clear') : t('清空全部', 'Clear all')}
             </button>
             <button
               className="toolbar-icon"
@@ -138,6 +224,6 @@ function SelectionBar({
 }
 
 const root = createRoot(document.getElementById('selection-bar')!);
-export function renderSelectionBar(props: Props) {
-  root.render(<SelectionBar {...props} />);
+export function renderSelectionBar(props?: Props) {
+  root.render(props ? <SelectionBar {...props} /> : null);
 }

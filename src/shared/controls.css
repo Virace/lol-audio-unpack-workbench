@@ -1,8 +1,60 @@
+.action-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .action-label { animation: action-in .16s ease-out; }
+  .action-label [data-icon='forward'] { transition: transform var(--control-motion); }
+  button:enabled:is(:hover, :focus-visible) .action-label [data-icon='forward'] { transform: translateX(3px); }
+  button[aria-busy='true'] .action-label [data-icon='refresh'] { animation: action-spin 1s linear infinite; }
+}
+@keyframes action-in { from { opacity: 0; transform: translateY(2px); } }
+@keyframes action-spin { to { transform: rotate(360deg); } }
 .ui-icon {
   display: inline-block;
   flex: none;
   vertical-align: middle;
   pointer-events: none;
+}
+.dropdown-label {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  line-height: 1.25;
+}
+.dropdown-text, .dropdown-label > small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dropdown-label > small { flex: none; }
+@media (max-width: 679px) {
+  button.dropdown-button {
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  button.dropdown-button[data-active='true'] {
+    color: var(--primary);
+    border-color: var(--primary);
+    background: var(--active-bg);
+  }
+  .dropdown-label:has(> small) {
+    display: inline-grid;
+    grid-template-columns: minmax(0, max-content) auto;
+    row-gap: 0;
+  }
+  .dropdown-label:has(> small) > .ui-icon { grid-area: 1 / 2 / 3; }
 }
 summary {
   list-style: none;
@@ -295,8 +347,6 @@ select.input option:disabled,
   .control-menu, .language-options:popover-open {
     animation: control-open .18s ease-out;
   }
-  .language-trigger svg:last-child { transition: transform .16s ease-out; }
-  .language-trigger:has(+ .language-options:popover-open) svg:last-child { transform: rotate(180deg); }
 }
 @keyframes control-open {
   from {

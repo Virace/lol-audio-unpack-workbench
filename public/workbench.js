@@ -5,9 +5,10 @@ const instances = new WeakMap();
 /**
  * @param {HTMLElement} container
  * @param {import('../contract/v1').Backend<Blob> | import('../contract/v1').Backend} backend
+ * @param {{directoryHandles?: boolean}} [options] 宿主确认可用 drop 打开只读目录句柄并允许本站记住目录。
  * @returns {import('../contract/v1').Workbench}
  */
-export function mountWorkbench(container, backend) {
+export function mountWorkbench(container, backend, options) {
   const page = new URL('./index.html', import.meta.url);
   if (page.origin !== container.ownerDocument.location.origin || page.origin === 'null')
     throw new Error('Serve the workbench and its host from the same origin.');
@@ -27,6 +28,7 @@ export function mountWorkbench(container, backend) {
   });
   const bridge = {
     backend,
+    directoryHandles: options?.directoryHandles === true,
     started: false,
     ready: done,
     fail,

@@ -53,6 +53,7 @@
   background: var(--border);
 }
 .skin-strip-bar::-webkit-slider-thumb {
+  transition: background-color var(--control-motion);
   appearance: none;
   width: var(--skin-thumb);
   height: 8px;
@@ -61,6 +62,7 @@
   background: var(--handle);
 }
 .skin-strip-bar::-moz-range-thumb {
+  transition: background-color var(--control-motion);
   width: var(--skin-thumb);
   height: 8px;
   border: none;

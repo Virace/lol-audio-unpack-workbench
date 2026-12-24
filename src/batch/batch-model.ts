@@ -7,7 +7,7 @@ import { organizedOptions } from '../tasks/task-view';
 import { batchExportAvailable } from '../tasks/submission';
 import { cleanPath } from '../shared/paths';
 import { t } from '../shared/i18n';
-import { has } from '../shared/runtime';
+import { has, hasLobby } from '../shared/runtime';
 import type { Entry, Source } from '../shared/game-source';
 export type { Entry, Source } from '../shared/game-source';
 export type BatchContext = Omit<TaskContext, 'source'> & {
@@ -74,7 +74,7 @@ export function loadDraft(source: Source, options: typeof settings, previous?: B
       search: '',
       action: batchExportAvailable() ? 'export' : 'audit',
       filter: 'all',
-      lobby: has('lobby'),
+      lobby: hasLobby(source),
       unique_only: false,
       advanced: false,
       ...(retained?.state ?? defaultOutput(output)),
@@ -93,7 +93,7 @@ export const onlyLobby = (state: BatchState) => state.action !== 'audit' && stat
 export const onlyMusic = (state: BatchState) => state.action !== 'audit' && state.filter === 'MUS';
 
 export const supportsLobby = (filter: BatchState['filter']) =>
-  has('lobby') && (filter === 'all' || filter === 'VO' || filter === 'SFX');
+  filter === 'all' || filter === 'VO' || filter === 'SFX';
 
 export function targetMode(group: Entry[], id: string) {
   return group.length > 1 ? (id === group[0].id ? 'regular' : 'classic') : '';
@@ -125,7 +125,10 @@ export function buildPayload(
     targets,
     filter: action === 'audit' ? ('all' as const) : filter === 'onlyLobby' ? ('category' as const) : filter,
     category: onlyLobby(state) ? 'Lobby' : '',
-    lobby: hasHero && (onlyLobby(state) || (action !== 'audit' && state.lobby && supportsLobby(filter))),
+    lobby:
+      hasHero &&
+      hasLobby(source) &&
+      (onlyLobby(state) || (action !== 'audit' && state.lobby && supportsLobby(filter))),
     unique_only: has('sharing') && hasHero && action !== 'audit' && state.unique_only,
   };
   if (action === 'audit') return { ...shared, action, filter: 'all' as const };

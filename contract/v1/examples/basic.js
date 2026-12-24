@@ -50,7 +50,7 @@ export function exampleBackend(resources, original) {
   return {
     async describe() {
       return {
-        api: { major: 1, minor: 0 },
+        api: { major: 1, minor: 3 },
         backend: { name: 'Example', version: '1.0' },
         resources: { format: resources.format, revision: resources.revision },
         capabilities: {

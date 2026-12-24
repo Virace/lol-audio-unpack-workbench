@@ -48,6 +48,11 @@ export function ownerNames(entry: { localized?: Localized; special?: string }, s
 export function nameFallback(lang = language(), preference = settings.display_names) {
   const locales = gameLocales();
   if (!locales || !has('gameNames')) return '';
+  if (!locales.source && source?.manifest && !source.manifest.lcu)
+    return t(
+      '未加载 LCU 资料，部分名称显示为原名或编号。仍可试听。',
+      'LCU data is unavailable. Some names appear as aliases or IDs. You can still preview audio.',
+    );
   if (!locales.source)
     return t(
       '当前客户端缺少游戏名称资料，将保留可用原名或编号。',

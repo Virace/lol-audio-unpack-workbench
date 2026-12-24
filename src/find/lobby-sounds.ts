@@ -1,7 +1,7 @@
 import { ServiceDisconnected } from '../shared/http';
 import { operations } from '../shared/operations';
 import { ownerNames } from '../shared/game-names';
-import { has } from '../shared/runtime';
+import { hasLobby } from '../shared/runtime';
 import { t } from '../shared/i18n';
 import { rosterName } from '../shared/roster';
 import { warningFor, warningsFor, type Warning } from './warnings';
@@ -17,7 +17,7 @@ const order: Lobby[] = ['choose', 'ban', 'sfx'];
 // 大厅是英雄资产。原皮只决定是否展示，不能把皮肤编号写入大厅原件的查询凭据。
 export async function loadLobby(model: SourceModel, source: Source) {
   const { entry, classic, signal, selection, numbers } = model;
-  if (!has('lobby') || entry.group !== 'champion') return;
+  if (!hasLobby(source) || entry.group !== 'champion') return;
   const heroes = selection
     ? (classic ? [entry, classic] : [entry]).filter((hero) => selection.get(hero.id)?.includes(0))
     : numbers.includes(0)
