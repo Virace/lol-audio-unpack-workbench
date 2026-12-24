@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import semver from 'semver';
+import compatibility from '../contract/v1/compatibility.json' with { type: 'json' };
 
 export const ui = 'Virace/lol-audio-unpack-workbench';
 export const wasm = 'Virace/lol-audio-unpack-web';
@@ -40,7 +41,7 @@ export function compatible(a, b) {
   return (
     a.api.major === 1 &&
     a.api.major === b.api.major &&
-    b.api.minor >= 2 &&
+    b.api.minor >= compatibility.api.min_minor &&
     a.api.min_minor <= b.api.minor &&
     a.resource_format === 1 &&
     b.resources.format === a.resource_format &&

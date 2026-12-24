@@ -1,4 +1,4 @@
-/** API 1.2 的消息示例。ID 和版本为候选快照，引用仅供说明。 */
+/** API 1.3 的消息示例。ID 和版本为候选快照，引用仅供说明。 */
 import type { Capabilities, ManifestChoice, ManifestInput, ManifestPair, OpenInput } from '../index';
 
 const pair: ManifestPair = {

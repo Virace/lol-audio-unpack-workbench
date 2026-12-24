@@ -127,9 +127,6 @@ export function webBackend(back) {
   assert.equal(info.resources.format, resources.format);
   assert.equal(info.resources.revision, revision);
   const cdn = info.capabilities.riotCdn;
-  assert(
-    validCatalog(cdn, info.api.minor) && Array.isArray(cdn.pairs),
-    '站点要求声明有效的 riotCdn.pairs，允许空数组',
-  );
+  assert(validCatalog(cdn) && Array.isArray(cdn.pairs), '站点要求声明有效的 riotCdn.pairs，允许空数组');
   return { files, data, pairs: cdn.pairs.length };
 }

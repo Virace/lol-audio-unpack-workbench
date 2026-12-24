@@ -86,7 +86,7 @@ function validPair(game: ManifestEntry, lcu: ManifestEntry) {
   );
 }
 
-export function validCatalog(cdn: Catalog, minor: number) {
+export function validCatalog(cdn: Catalog) {
   if (
     !Array.isArray(cdn?.manifests) ||
     !cdn.manifests.every(validEntry) ||
@@ -94,7 +94,7 @@ export function validCatalog(cdn: Catalog, minor: number) {
   )
     return false;
   if (cdn.pairs === undefined) return true;
-  if (minor < 2 || !Array.isArray(cdn.pairs)) return false;
+  if (!Array.isArray(cdn.pairs)) return false;
   const keys = new Set<string>();
   for (const pair of cdn.pairs) {
     if (!pair || !validPair(pair.game, pair.lcu)) return false;

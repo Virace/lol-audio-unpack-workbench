@@ -14,7 +14,7 @@ Swipe up on the mini player or tap the track title to expand the player and deta
 
 In **Settings → Appearance & layout**, enable **Compact rows** and choose **Save settings** to return to the workbench. **Reset column widths** closes Settings immediately and discards other unsaved changes.
 
-**Web 1.1.0** remains compatible with API 1.0 and resource format 1. A compatible LAU service or same-origin host supplies game data and audio. The static ZIP alone cannot read a game installation.
+**Web 1.2.0** requires API 1.3 or a later 1.x release and resource format 1. A same-origin WASM backend supplies game data and audio on the website. Older LAU releases keep their bundled UI. The static ZIP alone cannot read a game installation.
 
 The [online workbench](https://lauw.oogoo.top/) uses the [LAU Web](https://github.com/Virace/lol-audio-unpack-web) WASM backend. Once the preview opens, select your installation in a browser that supports directory access. Game files stay on your device. The site updates independently of the bundled desktop UI. See [website delivery](RELEASING.md#handoff-in-english).
 

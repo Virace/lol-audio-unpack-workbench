@@ -6,13 +6,15 @@
 
 ## 后端接入与兼容性
 
+Web 1.2.0 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。握手接受同一主版本内更高的次版本。API 1.0 至 1.2 的提供方须升级后才能挂载，旧版 LAU 可继续使用随包页面。可选能力仍按声明独立启用。
+
 v1 可按名称独立协商 [prepareSource 与 readProgress](reading.md)。前者依赖头像能力，以独立的候选句柄预备可复用名单和图标，正式 `open` 只通过上下文绑定候选，失败不替换来源。后者在调用上下文接收读取进度和脱敏诊断，与下载进度分开。共享读取只取消退出的订阅，允许在取消后补报既有物理尝试的诊断。两项均缺省关闭，不改变本机 HTTP 正文和最低 API 版本。见[类型示例](examples/reading.ts)。
 
 API 1.3 为浏览器下载增加两个独立的可选能力 [delivery.progress 和 delivery.partialZip](delivery.md)。前者仅在请求上下文提供 `onProgress` 时回报，后者仅在预览和提交都显式请求 `allowPartial: true` 时允许交付成功部分。原调用继续要求完整交付。本机 HTTP、目录写入、任务和资源格式不变。见[类型样本](examples/delivery.ts)。
 
-工作台最低要求 API 1.0 和资源格式 1。浏览器宿主注入 `Backend`，本机服务实现[同源 HTTP 操作](operations.md)。两种方式都通过握手声明能力。API 1.1 的 [Riot CDN 来源](riot-cdn.md)可选，未声明 `riotCdn` 时仍可使用目录来源。选取兼容版本见[选包规则](riot-cdn.md#下游选包)。
+浏览器宿主注入 `Backend`，本机服务实现[同源 HTTP 操作](operations.md)。两种方式都通过握手声明能力。[Riot CDN 来源](riot-cdn.md)可选，未声明 `riotCdn` 时仍可使用目录来源。选取兼容版本见[选包规则](riot-cdn.md#下游选包)。
 
-API 1.2 增加可选的 `riotCdn.pairs`。提供方同时支持单 GAME 和成对输入时才声明，继续提供 `manifests` 给旧工作台。未声明 `pairs` 时只发送旧请求。声明后，`inspectManifest` 须接受两份 ID、文件及混合输入，核实 GAME 和 LCU 的角色、身份与游戏主次版本。响应在原 GAME 结果上增加 `lcu`，一个 `source_ref` 绑定整对。用户明确省略 LCU 时仍走单 GAME。不要在配对失败时自动降级。见[请求和状态](riot-cdn.md#请求和状态)及[类型示例](examples/riot-cdn.ts)。
+`riotCdn.pairs` 是可选能力。提供方同时支持单 GAME 和成对输入时才声明，继续提供 `manifests` 给旧工作台。未声明 `pairs` 时只发送单 GAME 请求。声明后，`inspectManifest` 须接受两份 ID、文件及混合输入，核实 GAME 和 LCU 的角色、身份与游戏主次版本。响应在原 GAME 结果上增加 `lcu`，一个 `source_ref` 绑定整对。用户明确省略 LCU 时仍走单 GAME。不要在配对失败时自动降级。见[请求和状态](riot-cdn.md#请求和状态)及[类型示例](examples/riot-cdn.ts)。
 
 部署版与离线版只列后端候选。`pairs: []` 时直接显示输入框，不显示版本菜单。仅[本地开发预览](riot-cdn.md#本地预览选版表-v1)可为非空 `pairs` 追加静态候选。工作台按 GAME、LCU 双 ID 去重，后端记录优先。握手和业务 API 不变。
 
@@ -65,7 +67,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ## 最小实现与版本
 
-1. `describe(context)` 只报告 API、服务身份、资源和能力，不扫描游戏、不请求用户权限。工作台支持 API 1.0 起的兼容次版本、资源格式 1。主版或资源格式不合、缺少必要能力、方法或字段时阻止启动。新增可选字段、未知能力不激活功能。更改已有含义、必填项或去掉操作须更新主版本。
+1. `describe(context)` 只报告 API、服务身份、资源和能力，不扫描游戏、不请求用户权限。工作台支持 API 1.3 起的兼容 1.x 次版本、资源格式 1。主版或资源格式不合、缺少必要能力、方法或字段时阻止启动。新增可选字段、未知能力不激活功能。更改已有含义、必填项或去掉操作须更新主版本。
 2. `resources({revision}, context)` 返回该修订的完整资料。每项业务资料变化都要换修订。LAU 以不含 revision 的紧凑 UTF-8 JSON 字节计算 SHA-256，保留生成时的键顺序。接入方原样传递修订，不自行重排键重新计算。不能拼接不同修订。失败时重新握手，不能进入待写状态。
 3. `capabilities` 至少支持 `sources: ['game']`、`targets: ['champion']`、`selection: 'listing'` 或 `'session'`、`preview: {}` 及一种提供原件的交付方式。新接入可从 `delivery: {targets:['download'], formats:['wem']}` 开始。不要求 profile、持久化、任务、客户端路径或桌面选择器。`features` 可省略。
 4. `chooseSource` 或 `setup` 取得来源。`open` 回传原 `source_ref` 和实际语言、可用语言、`source_stamp`、版本与可选对象。`source_ref` 是会话内不透明引用。重新选语言必须按所选值打开。`details` 给出皮肤和技能，`media` 返回范围对应的 `stamp`、位置及事件。没有 `relations` 扩展时请直接在请求事件时提供关系。命中 `known_stamp` 才可返回 `{unchanged:true, stamp}`。
@@ -111,7 +113,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ### 浏览器选择与直接下载
 
-下载和多选能力沿用 API 1.0。未启用 `setup` 且交付目标不包含 `task` 时，工作台最多保留 500 个去重的音频位置，跨列表累计。整组添加超出限额时全部拒绝，保留之前的选择和撤销历史。进入预览与提交流程前复核上限。事件目录副本和不同格式不会重复计入选择数。该限制属于工作台，提供方仍须按实际资源处理过大的任务。
+未启用 `setup` 且交付目标不包含 `task` 时，工作台最多保留 500 个去重的音频位置，跨列表累计。整组添加超出限额时全部拒绝，保留之前的选择和撤销历史。进入预览与提交流程前复核上限。事件目录副本和不同格式不会重复计入选择数。该限制属于工作台，提供方仍须按实际资源处理过大的任务。
 
 `previewDelivery(input, context)` 接收去掉 `submission` 的下载参数。它使用和提交相同的完整选择，返回 `files`（按输出顺序的相对目录、文件名和扩展名）、可选 `archive`（ZIP 建议文件名）和 `skipped`（被独有筛选排除的位置数）。`folder` 使用正斜线，平铺为空。预览不触发下载或写入，不预占提交号。详情和冲突避让以同一输入、同一源版本为准。浏览器仍可改变保存名。
 
@@ -123,7 +125,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 可为[英雄条目](operations.md#英雄名单与界面语言)附带 `name_en`、`title_en`。例如游戏编号 `62` 对应 `number`，内部别名 `MonkeyKing` 对应 `id`，英文正式名 `Wukong` 对应 `name_en`。这两个兼容字段仅用于英文，其他语言不新增同类字段。
 
-支持 `gameNames` 时保留来源原文，按 `name_locales` 和 `localized` 提供经核对的中英文资料，见[HTTP 示例](examples/http.ts)。`name_language` 单独决定本次导出的游戏名称，`naming_language` 继续负责通用标签。最低 API 仍为 1.0。
+支持 `gameNames` 时保留来源原文，按 `name_locales` 和 `localized` 提供经核对的中英文资料，见[HTTP 示例](examples/http.ts)。`name_language` 单独决定本次导出的游戏名称，`naming_language` 继续负责通用标签。
 
 工作台也接受地图的 `name_en`（地图名）和 `title_en`（默认模式名）。检索和批量处理共用一份来源名单，媒体库复用相同的字段解释，详见[名单与界面语言](operations.md#英雄名单与界面语言)。
 
@@ -133,9 +135,9 @@ The optional v1 [source preparation and read feedback features](reading.md#provi
 
 API 1.3 adds independent [progress and partial download capabilities](delivery.md#provider-checklist). Each requires `delivery.zip`. Send progress only through the optional call context callback. Keep all-or-nothing behavior unless a capable client explicitly requests `allowPartial: true` for preview and delivery. See the [typed sample](examples/delivery.ts). Local HTTP, directory writes and tasks are unchanged.
 
-The workbench requires API 1.0 and resource format 1. [Riot CDN](riot-cdn.md) is optional. Advertise `riotCdn` only when the provider supports manifest inspection and opening. Without it, directory access remains available and the workbench makes no CDN requests.
+Web 1.2.0 requires API 1.3 or a later 1.x release and resource format 1. Upgrade older providers before mounting this version. [Riot CDN](riot-cdn.md) is optional. Advertise `riotCdn` only when the provider supports manifest inspection and opening. Without it, directory access remains available and the workbench makes no CDN requests.
 
-API 1.2 providers can add `riotCdn.pairs` while keeping `manifests` and single GAME inputs for older clients. Each pair has a GAME and an LCU entry. Accept IDs and files independently for each role. Check the roles, IDs and numeric major/minor game versions. A paired result adds `lcu` to the existing GAME response. Bind both to one `source_ref` and keep the same `open` call. Reject a broken pair and preserve the active source. When the user leaves LCU blank, the workbench explicitly sends the single GAME request. See the [typed examples](examples/riot-cdn.ts).
+Providers can add `riotCdn.pairs` while keeping `manifests` and single GAME inputs for older clients. Each pair has a GAME and an LCU entry. Accept IDs and files independently for each role. Check the roles, IDs and numeric major/minor game versions. A paired result adds `lcu` to the existing GAME response. Bind both to one `source_ref` and keep the same `open` call. Reject a broken pair and preserve the active source. When the user leaves LCU blank, the workbench explicitly sends the single GAME request. See the [typed examples](examples/riot-cdn.ts).
 
 The deployed site and desktop workbench list only backend candidates. With `pairs: []`, the form shows manual input without a version menu. Only [local development previews](riot-cdn.md#本地预览选版表-v1) can supplement nonempty `pairs` with a static table. The backend entry takes precedence when both IDs match. No new backend method is required.
 

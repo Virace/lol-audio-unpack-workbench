@@ -6,7 +6,7 @@
 
 向接入方提供同一构建的发行清单和 `-contract.zip`。从包内 [contract/v1/README.md](contract/v1/README.md#后端接入与兼容性) 查看握手要求、接口类型、兼容范围和通用示例。LAU 本机安装另需 `-static.zip`。
 
-下游按发行清单筛选兼容包。若新版最低要求 API 1.1，仍提供 1.0 的 LAU 或 WASM 应自动匹配支持 1.0 的最高 Web 版本。[在线工作台](#在线工作台)另需能区分本地预览与部署环境的页面、API 1.2 或兼容的 1.x 次版本、双清单能力（候选可为空）和资源格式 1。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
+下游按发行清单筛选兼容包。Web 1.2.0 要求 API 1.3 或更高的 1.x 次版本，旧版 LAU 继续使用随包页面。[在线工作台](#在线工作台)另需能区分本地预览与部署环境的页面、双清单能力（候选可为空）和资源格式 1。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
 
 ## 本地交接
 
@@ -22,18 +22,18 @@ aube run package
 
 离线版和部署版只使用后端候选，不读取外部版本表。网站根目录的 `/versions.json` 记录装配版本，与游戏清单无关。
 
-以 Web 1.1.0 为例，三个文件都在 `release/` 下。
+以 Web 1.2.0 为例，三个文件都在 `release/` 下。
 
 | 文件 | 用途 |
 | --- | --- |
-| `lol-audio-unpack-workbench-1.1.0-static.zip` | 供 LAU 开发环境和 full 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
-| `lol-audio-unpack-workbench-1.1.0-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
-| `lol-audio-unpack-workbench-1.1.0-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
+| `lol-audio-unpack-workbench-1.2.0-static.zip` | 供 LAU 开发环境和 full 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
+| `lol-audio-unpack-workbench-1.2.0-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
+| `lol-audio-unpack-workbench-1.2.0-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
 
 将同次构建的清单与静态包放在一起。先确认 [LAU 主仓](https://github.com/Virace/lol-audio-unpack)的本地源码包含 `tools/workbench.py`，并支持清单指定的 API 和资源格式。早期 V4 版本自带页面，无法直接安装独立工作台。以下命令在支持独立安装的 LAU 源码根目录执行。先停止本机服务，再将示例路径替换为实际清单路径。
 
 ```sh
-uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.1.0-manifest.json
+uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.2.0-manifest.json
 uv run --locked python -B tools/workbench.py verify
 uv run --locked lau-web
 ```
@@ -57,7 +57,7 @@ uv run --locked lau-web
 
 ## 在线工作台
 
-本地装配保留 API 1.2 的兼容组合，用于验证旧端等待和完整交付。网站首发候选还要实际协商 API 1.3 的 [下载进度与部分交付](contract/v1/delivery.md)。同一候选核实正常下载、可归属的单文件失败、全败、取消、切源和退避重试。回读成品、失败清单和下载次数，比较固定输入下进度开关的耗时与内存。仅有旧握手通过不足以确认这些交互。
+本地装配与部署均要求 WASM 提供 API 1.3 或更高的 1.x 次版本。网站首发候选还要实际协商 API 1.3 的 [下载进度与部分交付](contract/v1/delivery.md)。同一候选核实正常下载、可归属的单文件失败、全败、取消、切源和退避重试。回读成品、失败清单和下载次数，比较固定输入下进度开关的耗时与内存。仅有旧握手通过不足以确认这些交互。
 
 本仓的 [deploy-site](.github/workflows/deploy-site.yml) 从本仓和 [LAU Web](https://github.com/Virace/lol-audio-unpack-web) 的公开发行附件组装 [lauw.oogoo.top](https://lauw.oogoo.top/)。[宿主页](site/start.js) 在同一来源加载 `mountWorkbench`、`createBackend` 和后端配套资源。启动时不探测本机服务，未授权时不读游戏目录。这里不更新 LAU 本体或文档站。
 
@@ -67,12 +67,12 @@ uv run --locked lau-web
 
 ~~~sh
 aube run package --out-dir .temp/site-review
-aube run site .temp/site-review/lol-audio-unpack-workbench-1.1.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json --out-dir .temp/site-review --serve
+aube run site .temp/site-review/lol-audio-unpack-workbench-1.2.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json --out-dir .temp/site-review --serve
 ~~~
 
 [装配器](tools/site.mjs)默认写入 `release/site-<id>/`。`--out-dir` 可改用其他本地输出目录。加 `--serve` 后只监听 `127.0.0.1`，默认由系统分配端口，可另加 `--port 43120`。终端打印地址、组合 ID 和 PID，按 Ctrl+C 停止。重启已核验的组合用 `node tools/site-preview.mjs .temp/site-review/site-<id> 43120`。端口占用时选另一端口。预览只提供启动时读入的公开文件，重新装配不会改变运行中的快照。
 
-[附件核验](tools/site-assets.mjs)比较两份工作台 ZIP 的页面和许可，核对 Web 清单、包内各项、模块引用、WASM、资源内容和修订。在独立 Node 进程中调用包内入口握手，核对 API、资源、`riotCdn.pairs`、选源及浏览器下载能力。声明 ZIP 时还需导出预览。站点接受 `pairs: []`，拒收会自动读取静态表的旧工作台、API 1.1、未声明双清单能力及清单与实际返回不一致的包。接入文档和类型不随站点发布。构建目录的 `dependencies.json` 来自 Web 发行清单，许可见 `backend/dist/NOTICE.txt` 与 `workbench/licenses/THIRD-PARTY.txt`。
+[附件核验](tools/site-assets.mjs)比较两份工作台 ZIP 的页面和许可，核对 Web 清单、包内各项、模块引用、WASM、资源内容和修订。在独立 Node 进程中调用包内入口握手，核对 API、资源、`riotCdn.pairs`、选源及浏览器下载能力。声明 ZIP 时还需导出预览。站点接受 `pairs: []`，拒收会自动读取静态表的旧工作台、低于 API 1.3 的后端、未声明双清单能力及清单与实际返回不一致的包。接入文档和类型不随站点发布。构建目录的 `dependencies.json` 来自 Web 发行清单，许可见 `backend/dist/NOTICE.txt` 与 `workbench/licenses/THIRD-PARTY.txt`。
 
 ### 本地预览选版表
 
@@ -94,9 +94,9 @@ aube run site .temp/site-review/lol-audio-unpack-workbench-1.1.0-manifest.json /
 
 ## Handoff in English
 
-Keep API 1.2 combinations for backward compatibility checks. The first online release must also verify both [API 1.3 download capabilities](contract/v1/delivery.md#provider-checklist) on the same candidate. Check the archive and failure report, count download starts, exercise cancellation and source changes, and compare time and memory with progress enabled and disabled on identical inputs.
+Both local and production builds require WASM API 1.3 or a later 1.x release. The first online release must also verify both [API 1.3 download capabilities](contract/v1/delivery.md#provider-checklist) on the same candidate. Check the archive and failure report, count download starts, exercise cancellation and source changes, and compare time and memory with progress enabled and disabled on identical inputs.
 
-For the website, keep both the static and contract ZIPs beside the workbench manifest. Keep the backend ZIP and resource JSON beside the Web manifest. Run `aube run site <workbench-manifest> <backend-manifest> --serve`. Open the printed loopback URL and stop with Ctrl+C. Restart with `node tools/site-preview.mjs <site-directory> [port]`. The site requires a workbench that limits static tables to local previews, API 1.2 or a compatible 1.x minor, `riotCdn.pairs` (which can be empty), resource format 1, source selection, and browser downloads. A backend advertising ZIP delivery must also provide export previews.
+For the website, keep both the static and contract ZIPs beside the workbench manifest. Keep the backend ZIP and resource JSON beside the Web manifest. Run `aube run site <workbench-manifest> <backend-manifest> --serve`. Open the printed loopback URL and stop with Ctrl+C. Restart with `node tools/site-preview.mjs <site-directory> [port]`. The site requires a workbench that limits static tables to local previews, API 1.3 or a later 1.x minor, `riotCdn.pairs` (which can be empty), resource format 1, source selection, and browser downloads. A backend advertising ZIP delivery must also provide export previews.
 
 Local previews supplement nonempty backend pairs with the [static v1 list](site/audio-data/v1/versions.json). Matching GAME and LCU IDs appear once, with the backend entry taking precedence. Add `--backend-only` to check the deployed behavior. The deployed site omits the table and its metadata, and opening the menu makes no request for it. With empty pairs, both modes show manual input directly.
 
@@ -106,4 +106,4 @@ Use Node.js 24 and the aube version pinned in `package.json` in this repository.
 
 Check the source, ZIP sizes and SHA-256 values against the manifest. The API major and resource format must match, and the server must support at least the specified API minor. A null commit identifies a local build without a verified clean checkout. Preserve older matching sets before rebuilding the same version.
 
-The first baseline is Web 1.0.0, API 1.0 and resource format 1. Keep these versions unchanged for routine development. Identify builds by commit and digest. Set a new version when preparing a release. A version tag pushed to this repository prepares a draft release. Review all three assets before publishing with authorization. Reruns compare existing attachments and can supply missing files only to a draft. Published frontend releases leave LAU builds and existing installations unchanged.
+The first baseline is Web 1.0.0, API 1.0 and resource format 1. Keep the current versions unchanged for routine development. Identify builds by commit and digest. Set a new version when preparing a release. A version tag pushed to this repository prepares a draft release. Review all three assets before publishing with authorization. Reruns compare existing attachments and can supply missing files only to a draft. Published frontend releases leave LAU builds and existing installations unchanged.

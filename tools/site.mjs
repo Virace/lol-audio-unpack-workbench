@@ -30,7 +30,7 @@ const [front, back] = online
   : [local(ui, webInput), local(wasm, backendInput)];
 const a = front.manifest,
   b = back.manifest;
-assert(compatible(a, b), '站点需要 API 1.2 或兼容次版本、资源格式 1 和兼容的工作台');
+assert(compatible(a, b), '站点需要 API 1.3 或兼容次版本、资源格式 1 和兼容的工作台');
 const assets = new Map();
 for (const [path, data] of workbench(front)) assets.set('workbench/' + path, data);
 const backend = webBackend(back);

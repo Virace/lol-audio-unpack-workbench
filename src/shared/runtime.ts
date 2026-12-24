@@ -26,7 +26,7 @@ export let directoryHandles = false;
 export const webVersion = import.meta.env.VITE_WEB_VERSION;
 export const has = (name: Feature) => capabilities.features?.includes(name) === true;
 export const hasDownload = (name: 'progress' | 'partialZip') =>
-  description.api.minor >= 3 && capabilities.delivery.zip === true && capabilities.delivery[name] === true;
+  capabilities.delivery.zip === true && capabilities.delivery[name] === true;
 // 仅有 GAME 清单时缺少大厅资产，不能直接沿用本机目录的大厅能力。
 export const hasLobby = (source: Source) => has('lobby') && (!source.manifest || !!source.metadata_locale);
 export const listingSignal = () => listing.signal;
@@ -103,10 +103,9 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     !delivery.formats.includes('wem') ||
     (delivery.multiple !== undefined && typeof delivery.multiple !== 'boolean') ||
     (delivery.zip !== undefined && typeof delivery.zip !== 'boolean') ||
-    (api.minor >= 3 &&
-      [delivery.progress, delivery.partialZip].some(
-        (value) => value !== undefined && (typeof value !== 'boolean' || (value && !delivery.zip)),
-      )) ||
+    [delivery.progress, delivery.partialZip].some(
+      (value) => value !== undefined && (typeof value !== 'boolean' || (value && !delivery.zip)),
+    ) ||
     (caps.features !== undefined && !Array.isArray(caps.features))
   )
     throw incompatible(value);
@@ -122,7 +121,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
   }
   if (
     caps.riotCdn !== undefined &&
-    (typeof provider.inspectManifest !== 'function' || !validCatalog(caps.riotCdn, api.minor))
+    (typeof provider.inspectManifest !== 'function' || !validCatalog(caps.riotCdn))
   )
     throw incompatible(value, 'riotCdn');
   for (const key of extensions) {

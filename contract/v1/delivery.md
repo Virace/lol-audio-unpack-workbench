@@ -4,13 +4,13 @@
 
 ## 协商与请求
 
-只扩展浏览器 `target: 'download'`。仍须核实原始位置、来源和读取权限。两项能力各自要求 API 1.3 或更高的 1.x、`delivery.zip`、`download`、`exportPreview` 和 `previewDelivery`。最低 API 1.0、资源格式 1 不变。
+只扩展浏览器 `target: 'download'`。仍须核实原始位置、来源和读取权限。两项能力各自要求 API 1.3 或更高的 1.x、`delivery.zip`、`download`、`exportPreview` 和 `previewDelivery`。资源格式仍为 1。
 
 | 声明 | 工作台对 previewDelivery 和 deliver 的行为 | 提供方的兼容行为 |
 | --- | --- | --- |
 | `delivery.progress: true` | 分别传入 `CallContext.onProgress` | 无回调就不发送，结果与关闭时一致 |
 | `delivery.partialZip: true` | 两次输入均带 `allowPartial: true` | 未请求时保持完整交付及旧返回值 |
-| 低于 1.3 或两项都没有 | 不发送上述字段，等待原结果 | 沿用原始语义 |
+| 两项能力均未声明 | 不发送上述字段，等待原结果 | 沿用原始语义 |
 
 预览和提交使用同一份完整选择、名称、格式、位深和筛选。提交额外带唯一 `submission`，同号至多触发一次下载。预览不写入、不发包、不占提交号。两次请求分别绑定 `request_id`、来源和取消信号。回调留在调用上下文内，跨线程只传可克隆的快照，按请求号分派。拒绝或结束后停止回报并释放监听。取消、关闭、切源均须在发包前再次检查。
 
