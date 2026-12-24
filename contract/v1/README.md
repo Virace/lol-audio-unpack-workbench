@@ -16,7 +16,7 @@ API 1.2 增加可选的 `riotCdn.pairs`。提供方同时支持单 GAME 和成�
 
 提供非空 `pairs` 时，工作台可在展开列表时读取[在线选版表 v1](riot-cdn.md#在线选版表-v1)。该静态文件由前端直接读取，握手和业务 API 不变。`pairs: []` 保留仅手动输入模式。
 
-配音切换复用当前目录或清单提供的语言列表。使用 `source_ref` 的提供方应允许对当前引用使用所选 `locale` 再次 `open`，返回一致的引用及配音。切换失败时保留原会话。初次配置本机 CDN 存储沿用 [setup](operations.md)，清单历史仅在工作台侧记录 ID。旧提供方返回的 `bookmarks` 会被忽略，无需增加方法或迁移原有数据。
+配音切换复用当前目录或清单提供的语言列表。使用 `source_ref` 的提供方应允许对当前引用使用所选 `locale` 再次 `open`，返回一致的引用及配音。切换失败时保留原会话。初次配置本机 CDN 存储沿用 [setup](operations.md)，工作台的清单历史按 ID 区分。浏览器另记上次成功来源的恢复偏好，参见[权限与恢复](#权限与恢复)。旧提供方返回的 `bookmarks` 会被忽略，无需增加方法或迁移原有数据。
 
 ## 在宿主页面试用
 
@@ -80,6 +80,8 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 “下次自动打开此目录”默认勾选。成功打开后将只读目录句柄、配音代码和用于区分不同保存记录的修订标识存入独立的 IndexedDB，取消勾选后成功打开会清除旧记录。启动只查询权限，允许时重新扫描并用仍可用的配音打开，需要授权时等待点击。失效时可重选或忘记。关闭站点存储或未启用此选项时仍可手动选择。只有保存记录的修订标识仍匹配时，工作台才更新配音。句柄不会作为 `source_ref` 持久化，也不会进入偏好或 HTTP。
 
+声明 `browserPreferences` 时，工作台按[站点启动记录](riot-cdn.md#最近使用的清单)选择目录、清单或手动启动。握手后才重新检测默认地址下的纯 ID，并核对上次配音。文件和自定义地址需要用户重新确认。用户手选来源优先，迟到的目录查询不能覆盖当前选择。旧站点没有启动记录时才沿用原来的目录恢复。失败保留候选和原输入，关闭自动打开或移除当前记录后不再自动转向其他来源。
+
 - 能力说明提供方支持什么。当前授权由页面适配器管理。具体请求仍须检查目标、范围和权限是否有效。不要用授权状态代替能力声明或把句柄、私有路径发往 HTTP。只通过明确的操作发起选择、读取、写入或连接，不能在启动、轮询、重连或重试握手时弹窗。
 - 点击时，`chooseSource({kind:'pick'}, ctx)` 应立即发起[只读目录选择](https://developer.mozilla.org/en-US/docs/Web/API/Window/showDirectoryPicker)，例如 `showDirectoryPicker({mode:'read'})`，不要先等待一次后端调用。拖放由工作台在 drop 的同一轮事件里调用 [getAsFileSystemHandle](https://developer.mozilla.org/en-US/docs/Web/API/DataTransferItem/getAsFileSystemHandle)，传入 `{kind:'drop', handle}`。适配器再等待 handle，拒绝空值、文件和无效目录。已获允许只需复核，不重复请求。
 - 点选、拖入和恢复同一目录应返回相同的配音列表。处理来自同源子窗口的句柄时，缺少可选资料目录不影响基础包和配音包的识别。用户取消返回 `cancelled`，无权限、目录无效和实际读取失败分别报告。
@@ -101,7 +103,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 | `preview`、`parameters`、`portraits`、`cover` | 波形、跳播、区间、速度、设备、参数和图像各自按需提供。区间依赖跳播 |
 | `skinArt` | [皮肤原画](operations.md#皮肤原画)扩展依赖 `cover`。沿用原来的读取权限和方法 |
 | `gameNames` | [资料与导出名称](operations.md#游戏资料与导出名称)扩展。沿用现有操作，实际路径预览依赖 `exportPreview` |
-| `browserPreferences` | 由工作台按站点保存界面、布局、播放偏好和教程已完成或跳过的标记。与本机 `profile`、`setup` 互斥 |
+| `browserPreferences` | 由工作台按站点保存界面、布局、播放偏好、教程状态及上次成功来源的恢复偏好。与本机 `profile`、`setup` 互斥 |
 | `bookmarks` | 已弃用。保留旧声明的类型兼容，工作台不读取、写入或删除既有记录。收藏原件使用 `favorites` |
 | `delivery.zip` | 要求 `download`、`exportPreview` 和 `previewDelivery`。多选另需 `delivery.multiple` |
 | `delivery.progress`、`delivery.partialZip` | API 1.3 起分别依赖 `delivery.zip`，缺省为关闭 |
@@ -139,7 +141,9 @@ With nonempty `pairs`, opening the list can fetch the [v1 version table](riot-cd
 
 The optional `delivery.zip` capability requires `download`, `exportPreview` and `previewDelivery`. Preview with the same selection, language, layout and filter options as the download, omitting only `submission`. Return ordered relative paths in `files`, a suggested ZIP name in `archive` when applicable, and the number of shared positions excluded in `skipped`. A ZIP counts as one started download. Reject stale positions and cancel before initiating a download if the source changes. Use `selection: 'session'` for selections across listings and `delivery.multiple` for multiple positions.
 
-Use `browserPreferences` without `profile` or `setup` to store site preferences, including whether the user finished or dismissed the tour. The workbench ignores the deprecated `bookmarks` flag. Use `favorites` with `library` and `profile` for saving originals. Web clients without `setup` or a `task` target limit the selection to 500 distinct positions, including positions selected across listings. Files generated in multiple formats or event folders count once per position. With `riotCdn` and either `setup` or `browserPreferences`, only successful manifest IDs are saved in the browser for this origin. Check them again in a new session.
+Use `browserPreferences` without `profile` or `setup` to store site preferences, including whether the user finished or dismissed the tour. The workbench ignores the deprecated `bookmarks` flag. Use `favorites` with `library` and `profile` for saving originals. Web clients without `setup` or a `task` target limit the selection to 500 distinct positions, including positions selected across listings. Files generated in multiple formats or event folders count once per position. With `riotCdn` and either `setup` or `browserPreferences`, the site keeps a history of successfully opened manifest IDs.
+
+With `browserPreferences`, the workbench also remembers the last successful source and audio locale. After the handshake it rechecks default-URL IDs before opening. File inputs and custom URLs require confirmation again. Never persist a source reference, file, credential or custom URL in a startup record. A manual selection takes precedence over a pending directory lookup. Cancellation, an unsupported pair or a missing locale must leave the active source intact.
 
 Serve the extracted contract ZIP and your host document from the same trusted origin. Keep `dist/` and `contract/v1/` together. Supply the versioned JSON exported above or your own matching `Resources`. Use the HTML example with a short audio file you have permission to use. Choose the example folder, select Example, search for `id:101`, play the result and download the original. The example maps one file to a test listing. It never contacts a local LAU service.
 

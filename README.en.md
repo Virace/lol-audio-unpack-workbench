@@ -16,13 +16,17 @@ The [online workbench](https://lauw.oogoo.top/) uses the [LAU Web](https://githu
 
 Find sounds and Batch share one champion and map list for the current game. Library lists saved entries. Switch to **Library** in the top bar to see a wave of sound around the record. Switch back to **Game** and the ring flips over. With reduced motion enabled, the top bar highlights the active source without playing the animation.
 
+After opening a game source, select a champion, map or item in the left pane. Without a specific target, the workbench waits for your selection before loading sounds. On narrow screens, tap **Choose a champion**. Returning from the library with a specific entry opens that entry.
+
 When a champion or skin takes time to load, the center pane shows the target, current step and elapsed time. You can still choose another entry in the left pane. Badges before event names identify the audio types in the filtered results. In **Mixed** groups and Media view, look for the type next to each sound.
 
 Switching the interface language updates the results and sort order while keeping the query, selections and audio pack. Search for `Wukong`, `the Monkey King`, `MonkeyKing` or `62` to find the same champion. The Chinese interface also matches local names, titles, nicknames and pinyin.
 
 When browsing one skin, hover over the right cover to reveal the arrows. Touch devices keep them visible. Click an arrow to switch skins and load the matching sounds. You can also focus an arrow and use the left and right keys. The arrows favor the base skin and skins with unique audio. The player shows a row of dots that expands into a waveform when you start listening. The cover, player and export controls stay in place while you scroll through the event, audio details and source.
 
-Open the skin picker to browse skins that share audio or select several at once. When the backend supports [skin images](contract/v1/operations.md#皮肤原画), both Find sounds and Batch show artwork from the current source. Click a card or use the arrow keys to browse. Badges flag unique voice lines and sound effects. Choose **Browse audio** or **Only this skin** for one skin, or tick the upper-right boxes and choose **Apply** for several. In **Settings → Appearance & layout**, switch from loading portraits to square icons or turn off **Show skin preview strip** for a larger slideshow.
+You can search and select known skins as soon as the picker opens. Unverified skins stay in the list while the workbench checks which ones have unique audio. Retry the check, artwork or sound list separately. You can play a sound as soon as it is listed, even while the artwork loads.
+
+When the backend supports [skin images](contract/v1/operations.md#皮肤原画), both Find sounds and Batch show artwork from the current source. Click a card or use the arrow keys to browse. Badges flag unique voice lines and sound effects. Choose **Browse audio** or **Only this skin** for one skin, or tick the upper-right boxes and choose **Apply** for several. In **Settings → Appearance & layout**, switch from loading portraits to square icons or turn off **Show skin preview strip** for a larger slideshow.
 
 ## Interface, audio, game names and exports
 
@@ -37,7 +41,7 @@ Open the skin picker to browse skins that share audio or select several at once.
 
 ### Game sources and audio languages
 
-Select a game folder or Riot CDN on the browser start screen. On phones, the CDN form opens directly and the folder option is locked. With site storage enabled, you can remember a read-only folder handle and your audio language. The browser checks for permission when you return. Use **Forget folder** in the source selector to remove the saved entry.
+Choose a game folder or Riot CDN on either side of the record. In a browser, you can also drop a game folder onto this screen. During initial offline setup, click the record or focus it with Tab and press Enter to open an existing library. On phones, the CDN form opens directly and the folder option is locked. With site storage enabled, you can remember a read-only folder handle and your audio language. The browser checks for permission when you return. Use **Forget folder** in the source selector to remove the saved entry.
 
 Open the game source selector in the top right. Choose an available audio language under the current folder or manifest, using its locale code to distinguish regional variants. A successful change of source or audio language stops playback and clears the selection. If the change fails, you can keep using the current list.
 
@@ -45,11 +49,15 @@ Open the game source selector in the top right. Choose an available audio langua
 
 Select **Enter ID** to enter a 16-digit hexadecimal ID or use the folder button in either row to choose a `.manifest` file. **GAME supplies the audio and is required. LCU supplies game data and is optional.** Their major and minor versions must match. Revisions can differ. With GAME alone you can preview audio, but champion and skin lists may be incomplete. If LCU fails validation, correct or remove it before retrying.
 
-The bundle URL is optional. Select **Check availability** to see the voice languages and, for manual input, the detected version. The first selection defaults to Simplified Chinese when available. When switching sources, the workbench prefers the language used with this combination in the current session, then the current voice language. GAME-only providers keep the single input. Checking is disabled when the provider lacks CDN support.
+The bundle URL is optional. Select **Check availability** to see the voice languages and, for manual input, the detected version. For the last successfully opened combination, the workbench restores the saved audio language. For other combinations, it tries the language you used with those IDs in this session, then the current audio language, then Simplified Chinese if available. GAME-only providers keep the single input. Checking is disabled when the provider lacks CDN support.
 
-Choose an audio language and confirm. The source changes only after it opens successfully. If the channel drops the selected pair or replaces either manifest, select a version and check it again.
+Choose an audio language and confirm. The workbench shows progress while it opens the source and prepares the roster and portraits. If loading takes too long, choose **Enter and load the rest in the background**. You can pause, resume or retry failed portraits. Sources without portrait data use default icons. If the channel drops the selected pair or replaces either manifest, select a version and check it again.
 
-The offline app and web hosts with site preferences enabled remember successfully opened IDs in the current browser for this site. The same GAME with different LCU IDs can appear in separate entries. After reloading, select a recent entry to restore the IDs, reenter any custom URL and check again. **Forget entry** leaves the current source open.
+The offline app and web hosts with site preferences enabled keep recent manifest IDs in this browser for this site. The same GAME paired with different LCU IDs has separate entries. **Forget entry** also disables automatic startup for that entry and leaves the current source open.
+
+The web workbench remembers the last source and audio language you opened successfully. With IDs and the default URL, it rechecks the same manifests when you return. Cancel during the check or preparation, or clear **Open these manifests automatically next time** in the source selector. If the check fails or the audio language is unavailable, retry or choose another language. After using files or a custom URL, reselect the files or reenter the URL before checking the prefilled IDs. If site storage is unavailable, changes last only for the session. See [manifest handling](contract/v1/riot-cdn.md).
+
+With read feedback enabled, the workbench shows bytes received and the rate during sustained transfers. In **Settings → Help → Recent reads**, search for an action, request ID, bundle or byte range to distinguish retries, errors and cancellations. The log stays on this page. Retry failed audio details in place. If the browser blocks playback, click **Play** to continue.
 
 ### Browser selection and downloads
 

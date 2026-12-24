@@ -96,16 +96,16 @@
 | POST | 归属与能力 | 输入、返回和边界 |
 | --- | --- | --- |
 | `details` | 公共能力 · `targets` 含 champion · 读 | 传英雄范围。返回 `skins` 与按技能键索引的 `abilities`。地图返回空数组和空字典。缺少英雄资料包时可仅有原皮肤。 |
-| `media` | 公共能力 · 已开通的来源与目标 · 读 | 传完整范围。`with_events` 默认 false，要求合并时返回 `events`。`known_stamp` 仅用于同范围已有完整缓存的刷新。命中只返回 `{stamp}`，适配器映射为 `{unchanged:true,stamp}`。未命中返回 `Directory`。 |
+| `media` | 公共能力 · 已开通的来源与目标 · 读 | 传完整范围。`with_events` 默认 false，要求合并时返回 `events`。`known_stamp` 仅用于同范围已有完整缓存的刷新。命中只返回 `{stamp}`，适配器映射为 `{unchanged:true,stamp}`。未命中返回 `Directory`。响应含 `tracks` 就使用新签发的目录，即使 `stamp` 与旧值相同。补查 `details` 时保持同一对象与 `skin_ids`，不撤销刚签发的媒体位置。 |
 | `relations` | 可选扩展 · `relations` · 读 | 传原范围，得到 `stamp`、`events` 和警告。只有凭据与列表相符时才合并。发生变化时整组重查。 |
-| `skin-sharing` | 可选扩展 · `sharing` · 读 | 用英雄范围取得 `shared`、`independent` 和可选 `overlap`。按皮肤序号索引。页面只对英雄调用，旧服务遇到地图可以只返回空对象。 |
+| `skin-sharing` | 可选扩展 · `sharing` · 读 | 用英雄范围取得 `shared`、`independent` 和可选 `overlap`。按皮肤序号索引。核对结果按英雄复用，具体媒体授权仍限于请求的皮肤范围。缺少某款 `independent` 记录表示未核实，空数组才表示已核实无独立音频。页面只对英雄调用，旧服务遇到地图可以只返回空对象。 |
 | `skin-family` | 可选扩展 · `family` · 读 | 同一客户端和音频语言，给普通 `champion` 与对应 `classic` 别名。返回 `ordinary`、`classic` 两侧及按经典皮肤关联的 `links`。关联无法核对时拒绝合并。 |
 | `family-media` | 可选扩展 · `family` · 读 | 在前项输入上增加非空 `champion_skins` 和 `classic_skins`。固定先普通再经典，分别返回含事件的完整目录，各有 `stamp`。只查一侧时用 `media`。 |
 | `items` | 可选扩展 · `targets` 含 item、`items` · 读 | 传来源和语言。只匹配公共地图 0 的 `ITEMS_Global`。`items` 为已确认，`hints` 为候选，均按装备编号排列。`matched/total` 按有位置的事件计，`positions` 按该装备的不同位置计。 |
 | `ownership` | 可选扩展 · `ownership` · 读 | 给当前英雄范围，按需核对所在容器。每条保留 `wad/path/hash/category`、判定归属 `owner` 和声明方 `declared_by`，后两者为完整皮肤 ID 与其数组。无结果为 `[]`。 |
 | `locate` | 可选扩展 · `locate` · 读 | 传 `{scope,id}`，按单个目标查询，英雄不加皮肤限制以遍历所有款式。保留每个命中的 `source` 和皮肤序号数组 `skins`。未命中为 `[]`，来源不完整则报错。 |
-| `portrait` | 可选扩展 · `portraits` · 读 | 客户端加英雄别名或正地图号。`offline:true` 改读库内缓存。地图 `state` 可为 default（缺省）或 active。成功为 PNG，无匹配为 204。 |
-| `cover` | 可选扩展 · `cover` · 读 | 客户端加正地图号，或英雄和至多一款 0 至 999 的皮肤，省略按 0。JPEG 或 PNG，多皮肤、公共资源、离线或无法确认时 204。可选的 [`skin_art`](#皮肤原画) 另需 `skinArt`。 |
+| `portrait` | 可选扩展 · `portraits` · 读 | 客户端加英雄别名或正地图号。`offline:true` 改读库内缓存。地图 `state` 可为 default（缺省）或 active。成功为 PNG，无匹配为 204。支持[候选准备](reading.md)时另用 `preparedPortrait` 读取候选图，不提前切换活动目录。 |
+| `cover` | 可选扩展 · `cover` · 读 | 客户端加正地图号，或英雄和至多一款 0 至 999 的皮肤，省略按 0。JPEG 或 PNG，多皮肤、公共资源、离线、无法确认图像归属或确实无图时 204。支持读取反馈的提供方须另行报告读取失败、内容损坏和取消。可选的 [`skin_art`](#皮肤原画) 另需 `skinArt`。 |
 | `item-icon` | 可选扩展 · `items` · 读 | 同 `items` 的来源加装备数字 `id`，仅在 `icon:true` 时请求。成功为 PNG，缺失为 400 `item_icon_missing`。 |
 
 **位置。** `RawTrack.type` 为 VO、SFX、MUS 或 other。`bytes` 是原件长度，`multiple` 表示同号有多个位置。`position` 用于当前证据下跨范围识别物理位置，缺失时仍保留完整选择。`origin` 是来源匹配凭据，普通目录放在顶层，大厅可逐条给出。`asset_id` 是大厅实际资产号，保留逻辑 `id`。`lobby` 可为 choose、ban 或 sfx。`skins`、`base`、`ordinary`、`fragment` 和 `title` 只在有对应信息时使用。`issue` 或 `issue_detail` 标记不可正常获取的条目，不能把一处故障当成整个目录为空。
@@ -138,7 +138,7 @@
 
 | POST | 归属与能力 | 输入、返回和边界 |
 | --- | --- | --- |
-| `parameters` | 可选扩展 · `parameters` · 读或入库 | 单个 `scope` 与 `stamp`，`items` 为 1 至 16 个 `{id,source}`。按输入顺序逐条返回 `AudioInfo` 或错误，`format` 可缺。`save` 默认 false，true 时可保存游戏原件。单条 `saveError` 指示取用或入库失败，不要丢弃其他结果。 |
+| `parameters` | 可选扩展 · `parameters` · 读或入库 | 单个 `scope` 与 `stamp`，`items` 为 1 至 16 个 `{id,source}`。按输入顺序逐条返回 `AudioInfo` 或错误，`format` 可缺。`save` 默认 false，true 时可保存游戏原件。单条 `saveError` 指示取用或入库失败，不要丢弃其他结果。工作台允许按失败项重试参数，重试不重复提交入库。 |
 | `pcm` | 仅保留旧入口 · 读 | 给单个完整位置，探测首块，不启动播放。返回格式、采样率、声道数、总帧数 `play_samples`、首块帧数 `first_frames`（最多 4096）、`ready_ms`、`ignore_loop:true`、`played:false`，响应为 JSON。 |
 | `preview` | 本机实现 · `openPreview` · 登记 | 给单个完整位置和可选 `save`（默认 false）。返回 JSON 字符串 `key`，仅当前进程有效。最多 32 个在册，满时淘汰最早一项。缺来源、凭据变化或服务关闭时不得继续播放旧选择。 |
 | `waveform` | 本机实现 · `preview.waveform` · 读 | `{key}` 得 `null`（已失效）或 `{peaks:[]}`（尚未开始）。解码后有时长、采样率、声道及最多 64 段按时间排列的峰值。发生错误时保留请求号和错误。 |
