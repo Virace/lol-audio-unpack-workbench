@@ -57,7 +57,9 @@ With a compatible [browser provider](contract/v1/README.md#english-quick-start),
 
 Review the selection before exporting. Group by target, type or event, keep only unique sounds, or choose separate languages for game names and action labels. Grouping by event puts a copy in each linked event folder. You can name a single sound after a voice line. Multiple files or folders automatically produce a ZIP. Preview its paths before confirming and check the download in your browser.
 
-With [progress feedback](contract/v1/delivery.md#provider-checklist), preview and download show the current stage, positions or files processed, and any read retries. A progress bar appears when the stage total is known. The browser starts the download when the archive is ready.
+You can select all results and export without scrolling through the list. After you click **Download ZIP**, the dialog shows the number of selected sounds, the planned file count and elapsed time. The browser fetches uncached audio from Riot CDN as needed. You can cancel during preparation and keep your selection.
+
+With [progress feedback](contract/v1/delivery.md#provider-checklist), preview and download show the current stage, positions or files processed, and any read retries. A progress bar appears when the stage total is known. Without progress reports, the moving light indicates that the ZIP is still being prepared. The browser starts the download when the archive is ready.
 
 With partial delivery, if one of 500 WAV conversions fails, the browser automatically downloads one ZIP with 499 WAV files and a failure report. Exporting both formats preserves successful originals. The dialog lists successful and failed file counts, filtered positions and reasons for each failure. No download starts if all files fail, the filter excludes everything or the archive cannot be finalized. Older providers still require all files to succeed.
 

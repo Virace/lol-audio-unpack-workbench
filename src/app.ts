@@ -48,7 +48,7 @@ const host = {
   deliver: (tracks: SelectionItem[], format: ExportFormat, picked?: boolean, favorites?: boolean): void =>
     capabilities.delivery.targets.includes('task')
       ? deliver(ctx, tracks, format, picked, favorites)
-      : deliverDirect(tracks, format),
+      : deliverDirect(tracks, format, ctx.source?.manifest ? ctx.source.scope.source_ref : undefined),
   save,
   history: () => {
     if (mode !== 'batch') switchMode('batch');

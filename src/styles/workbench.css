@@ -162,6 +162,17 @@ input[type="checkbox"] { accent-color: var(--primary); }
 .event-select .ui-icon { transform: translateY(0.5px); }
 #dialog:has(.export-form) { border-radius: var(--picker-radius); }
 .export-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+#dialog .modal-body:has(> .direct-export) {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+}
+#dialog .direct-export { overflow: auto; padding: 18px; }
+#dialog .direct-export + :is(.orbit-progress, .error) { margin-top: 0; }
+#dialog .direct-export + .error { max-height: 36%; overflow: auto; }
 .export-form #other-path { display: grid; gap: 10px; }
 .export-form .line.wrap { gap: 8px 22px; }
 .export-form .line.wrap label, .export-form #link-option label {
