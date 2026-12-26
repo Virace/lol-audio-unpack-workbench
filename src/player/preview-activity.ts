@@ -29,6 +29,6 @@ export function subscribePreview(notify: () => void) {
   };
 }
 
-export const previewLoading = () => active?.phase === 'loading';
+export const loadingTrack = () => (active?.phase === 'loading' ? active.key : undefined);
 export const usePreviewActivity = (key?: string) =>
   useSyncExternalStore(subscribePreview, () => (active?.key === key ? active?.phase : undefined));
