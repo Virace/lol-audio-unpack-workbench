@@ -1,53 +1,75 @@
 import { useSyncExternalStore } from 'react';
-import type { DeliveryFailure, DeliveryReport, DeliveryStage, Position } from '../../contract/v1';
+import type {
+  DeliveryFailure,
+  DeliveryProgress,
+  DeliveryReport,
+  DeliveryStage,
+  Position,
+} from '../../contract/v1';
 import { DialogFooter, closeDialog } from '../shared/dialog';
 import { localizedMessage } from '../shared/http';
 import { formatNumber, language, t } from '../shared/i18n';
-import { ProgressText } from '../shared/ReadFeedback';
+import { OrbitProgress } from '../shared/OrbitProgress';
+import { ProgressText, ReadFeedback } from '../shared/ReadFeedback';
 import { FilePages } from './FilePages';
 import { stageLabel, type DownloadProgress } from './download-feedback';
 import './delivery-feedback.css';
 
-export function DeliveryMeter({ progress, fallback }: { progress: DownloadProgress; fallback?: string }) {
-  const event = useSyncExternalStore(progress.subscribe, progress.snapshot);
-  if (!event)
-    return (
-      <div className="delivery-meter" role="status">
-        <span className="progress-light" aria-hidden="true" />
-        {fallback && <small>{fallback}</small>}
-      </div>
-    );
-  const { stage, processed, total, unit, failed, skipped, retry, current } = event;
-  const label = t(...stageLabel(stage));
-  const amount = formatNumber(processed) + (total !== undefined ? ' / ' + formatNumber(total) : '');
+type MeterProps = {
+  progress?: DownloadProgress;
+  signal?: AbortSignal;
+  fallback: string;
+  zip?: { start: number; detail: string; hint: string };
+};
+const withoutProgress = { subscribe: () => () => {}, snapshot: () => undefined };
+
+function progressAmount({ processed, total, unit }: DeliveryProgress) {
+  const amount = formatNumber(processed) + (total ? ' / ' + formatNumber(total) : '');
   const number = total ?? processed;
-  const quantity =
-    unit === 'positions'
-      ? t(`${amount} 个位置`, `${amount} ${number === 1 ? 'position' : 'positions'}`)
-      : t(`${amount} 个文件`, `${amount} ${number === 1 ? 'file' : 'files'}`);
+  return unit === 'positions'
+    ? t(`${amount} 个位置`, `${amount} ${number === 1 ? 'position' : 'positions'}`)
+    : t(`${amount} 个文件`, `${amount} ${number === 1 ? 'file' : 'files'}`);
+}
+
+// 预览和提交各用自己的进度快照。只有交付阶段的计数决定轨道，正文读取只作补充。
+export function DeliveryMeter({ progress, signal, fallback, zip }: MeterProps) {
+  const stream = progress ?? withoutProgress;
+  const event = useSyncExternalStore(stream.subscribe, stream.snapshot);
+  const { stage, processed, total, failed, skipped, retry, current } = event ?? {};
+  const label = stage ? t(...stageLabel(stage)) : fallback;
+  const quantity = event && (processed || total) ? progressAmount(event) : '';
   const counts = [
     failed ? t(`失败 ${formatNumber(failed)}`, `${formatNumber(failed)} failed`) : '',
     skipped ? t(`跳过 ${formatNumber(skipped)} 个位置`, `Skipped positions: ${formatNumber(skipped)}`) : '',
   ].filter(Boolean);
-  return (
-    <div className="delivery-meter" role="status">
-      {total !== undefined && total > 0 ? (
-        <progress aria-label={label} aria-valuetext={quantity} value={processed} max={total} />
+  const final = !!total && processed === total;
+  const transfer = !stage || stage === 'reading' || stage === 'preparing' || stage === 'planning';
+  const content = (
+    <div className="delivery-meter">
+      {zip ? (
+        <div className="progress-quantity">{quantity && <span>{quantity}</span>}</div>
       ) : (
-        <span className="progress-light" aria-hidden="true" />
+        <div className="delivery-heading">
+          <strong className="progress-stage" role="status">
+            <ProgressText phase={label}>{label}</ProgressText>
+          </strong>
+          <span>{quantity}</span>
+        </div>
       )}
-      <strong>
-        <ProgressText phase={stage}>
-          {label} · {quantity}
-        </ProgressText>
-      </strong>
+      <progress
+        className="loading-meter"
+        aria-label={label}
+        aria-valuetext={quantity || undefined}
+        value={total ? processed : undefined}
+        max={total || undefined}
+      />
       <div className="delivery-status">
         {retry && (
-          <span className="delivery-warning">
+          <span className="delivery-warning" role="status">
             {[
               t(
-                `正在重试（第 ${retry.attempt} / ${retry.maxAttempts} 次尝试）`,
-                `Retrying (attempt ${retry.attempt} of ${retry.maxAttempts})`,
+                `正在重试 · ${retry.attempt} / ${retry.maxAttempts}`,
+                `Retrying · ${retry.attempt} / ${retry.maxAttempts}`,
               ),
               retry.resource,
               retry.error_code,
@@ -56,14 +78,32 @@ export function DeliveryMeter({ progress, fallback }: { progress: DownloadProgre
               .join(' · ')}
           </span>
         )}
-        {counts.length > 0 && <span>{counts.join(' · ')}</span>}
+        {counts.length > 0 && <span className="delivery-warning">{counts.join(' · ')}</span>}
+        {final && !retry && <span>{t('等待最终结果', 'Awaiting final result')}</span>}
         {current && (
           <span className="delivery-current" title={current}>
             {current}
           </span>
         )}
+        {signal && transfer && !final && (
+          <ReadFeedback
+            signal={signal}
+            delivery={retry ? 'retrying' : stage === 'reading' ? 'reading' : undefined}
+          />
+        )}
       </div>
     </div>
+  );
+  if (!zip) return content;
+  return (
+    <OrbitProgress
+      start={zip.start}
+      title={label}
+      detail={<span title={zip.detail}>{zip.detail}</span>}
+      hint={zip.hint}
+    >
+      {content}
+    </OrbitProgress>
   );
 }
 

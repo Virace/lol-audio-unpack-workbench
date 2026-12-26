@@ -1,35 +1,32 @@
 .delivery-meter {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 4px 1.5em 3em;
-  gap: 5px;
+  grid-template-rows: 22px 5px 54px;
+  gap: 7px;
   width: 100%;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  line-height: 1.5;
+  line-height: 18px;
   overflow-wrap: anywhere;
+  color: var(--text-2);
 }
-.delivery-meter progress, .delivery-meter .progress-light {
-  margin: 0;
-  width: 100%;
-  height: 4px;
-  border: 0;
-  border-radius: 4px;
-  overflow: hidden;
-  accent-color: var(--primary);
+.delivery-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
 }
-.delivery-meter .progress-light {
-  --aura: var(--primary);
-  --flare: var(--primary);
+.delivery-heading strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
 }
+.delivery-heading > span { flex: none; }
 .delivery-status { overflow: auto; min-width: 0; }
 .delivery-status > span { display: block; }
-.delivery-meter progress::-webkit-progress-bar { background: var(--surface-2); }
-.delivery-meter progress::-webkit-progress-value { background: var(--primary); }
 .delivery-current { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .delivery-warning { color: var(--warn); }
-.delivery-meter strong { color: var(--text); font-weight: 500; display: grid; grid-template-columns: minmax(0, 1fr); }
-.delivery-meter strong > span { grid-area: 1 / 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .delivery-failures { font-size: 12px; line-height: 1.55; }
 .delivery-failures summary { cursor: pointer; color: var(--primary); }
 .delivery-failures .download-files { max-height: 15rem; overflow: auto; }
@@ -46,17 +43,41 @@
 .delivery-failures .line { margin-top: 8px; }
 .delivery-result { font-size: 13px; line-height: 1.6; }
 .delivery-result > [role=status] > strong { font-size: 15px; }
-.progress-message:has(.delivery-meter) > .progress-light { display: none; }
-.progress-detail .delivery-meter { order: -1; width: min(92%, 344px); }
-.progress-detail .delivery-meter strong { color: var(--caption); }
-.progress-detail .delivery-meter progress::-webkit-progress-bar { background: color-mix(in srgb, var(--aura) 19%, transparent); }
-.progress-detail .delivery-meter progress::-webkit-progress-value { background: var(--flare); }
-@container waiting (height < 335px) {
-  .progress-content:has(.delivery-meter) .progress-art { width: 52px; }
+/* 弹窗保留原有表单尺寸，避免开始提交时推移取消按钮。 */
+#dialog .direct-export + .delivery-submission {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
+  padding: 14px 18px;
+  max-height: 100%;
+  overflow: auto;
+  background: var(--bg-rail);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -12px 22px color-mix(in srgb, var(--bg-main) 85%, transparent);
+}
+.direct-export[inert]:has(+ .delivery-submission) { opacity: .45; }
+.orbit-progress .delivery-meter {
+  justify-self: center;
+  margin-top: 8px;
+  width: min(94%, 344px);
+}
+.orbit-progress .delivery-meter .read-feedback { height: auto; }
+.orbit-progress .delivery-meter .read-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.orbit-progress .delivery-meter .read-label { text-align: center; }
+.orbit-progress .delivery-meter .read-metrics { justify-content: center; }
+@container waiting (height < 340px) {
+  .progress-content:has(.delivery-meter) .progress-art { width: 55px; }
   .progress-message:has(.delivery-meter) > small { display: none; }
 }
-@container waiting (height < 230px) {
+@container waiting (height < 245px) {
   .progress-content:has(.delivery-meter) .progress-art { display: none; }
-  .progress-detail:has(.delivery-meter) > :not(.delivery-meter) { display: none; }
-  .delivery-meter { gap: 2px; }
+  .orbit-progress .delivery-meter { margin-top: 0; gap: 4px; }
+}
+@container waiting (height < 155px) {
+  .progress-message:has(.delivery-meter) .progress-detail { display: none; }
+  .orbit-progress .delivery-meter { grid-template-rows: 22px 5px 36px; }
 }

@@ -41,18 +41,26 @@ function BatchMeter({
   const error = failed ? t(`${failed} 张加载失败`, `${failed} failed`) : '';
   const note = missing ? t(`${missing} 张暂无图片`, `${missing} unavailable`) : '';
   const pending = paused || (!running && completed < total);
-  const caption = [progress, error, note].filter(Boolean).join(' · ');
+  const status = paused
+    ? t('已暂停', 'Paused')
+    : pending
+      ? t('头像读取未完成', 'Portraits incomplete')
+      : t('后台加载头像', 'Loading portraits');
+  const issues = [error, note].filter(Boolean).join(' · ');
+  const caption = [progress, issues].filter(Boolean).join(' · ');
   return (
     <div className={preparing ? 'portrait-progress' : 'portrait-status'}>
       <div className="portrait-count">
-        <span role="status" title={caption}>
-          {progress}
-        </span>
-        {running && <ReadRate signal={batch.group.signal} />}
+        {!preparing && <strong role="status">{status}</strong>}
+        <span title={caption}>{progress}</span>
+        {preparing && paused && <span role="status">{status}</span>}
+        {preparing && running && !paused && <ReadRate signal={batch.group.signal} />}
       </div>
-      <progress aria-label={progress} value={completed} max={total} />
+      <progress className="loading-meter" aria-label={progress} value={completed} max={total} />
+      <div className="portrait-issues" title={issues}>
+        {issues || (!preparing && running && !paused && <ReadRate signal={batch.group.signal} />)}
+      </div>
       <div className="portrait-actions">
-        <span title={caption}>{[error, note].filter(Boolean).join(' · ')}</span>
         {!preparing && running && !paused && (
           <button type="button" className="btn btn-xs btn-ghost" onClick={batch.pause}>
             {t('暂停', 'Pause')}
@@ -62,19 +70,17 @@ function BatchMeter({
           <button type="button" className="btn btn-xs btn-sec" onClick={batch.retry}>
             {paused
               ? failed
-                ? t('重试并继续', 'Retry and resume')
+                ? t('重试并继续', 'Retry & resume')
                 : t('继续加载', 'Resume')
               : t('重试失败项', 'Retry failed')}
           </button>
         )}
+        {enter && (front || pending || slow) && completed < total && (
+          <button type="button" className="btn btn-primary" onClick={enter}>
+            {pending ? t('先进入工作台', 'Enter now') : t('先进入，后台继续', 'Enter and continue in background')}
+          </button>
+        )}
       </div>
-      {enter && (front || pending || slow) && completed < total && (
-        <button type="button" className="btn btn-primary" onClick={enter}>
-          {pending
-            ? t('先进入工作台', 'Open workbench now')
-            : t('先进入，后台继续', 'Enter and load the rest in the background')}
-        </button>
-      )}
     </div>
   );
 }
@@ -139,19 +145,25 @@ export function Preparing({ state }: { state: View }) {
             {origin}
           </span>
         }
-        hint={
-          unavailable
-            ? t('当前来源没有头像资料，将使用默认图标。', 'Portraits are unavailable. Default icons will be used.')
-            : undefined
-        }
       />
-      <div className="source-read-status" data-portraits={has('portraits') || undefined}>
-        {batch ? <BatchMeter batch={batch} enter={enter} preparing /> : <ReadFeedback signal={signal} grouped />}
-        <CacheNotice />
+      <div className="source-read-status">
+        {batch ? (
+          <BatchMeter batch={batch} enter={enter} preparing />
+        ) : (
+          <ReadFeedback signal={signal} layout="center" />
+        )}
       </div>
       <button type="button" className="link" onClick={state.cancel} disabled={!canCancel}>
         {t('取消，选择其他来源', 'Cancel and choose another source')}
       </button>
+      <div className="source-read-notes">
+        {unavailable && (
+          <small>
+            {t('当前来源没有头像资料，将使用默认图标。', 'Portraits unavailable. Using default icons.')}
+          </small>
+        )}
+        <CacheNotice />
+      </div>
     </div>
   );
 }

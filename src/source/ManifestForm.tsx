@@ -370,18 +370,14 @@ export default function ManifestForm({
         </Expand>
         {checking && !result ? (
           <div className="manifest-check">
-            <div>
-              <span role="status">
-                <Icon name="spinner" size={15} />
-                {preferred
-                  ? t('正在重新检测清单', 'Rechecking manifests')
-                  : t('正在检测清单', 'Checking manifests')}
-              </span>
-              <ReadFeedback signal={checking.signal} />
-            </div>
+            <span className="loading-label" role="status">
+              <Icon name="spinner" size={15} />
+              {preferred ? t('正在重新检测清单', 'Rechecking manifests') : t('正在检测清单', 'Checking manifests')}
+            </span>
             <button className="link" type="button" onClick={cancelCheck}>
               {t('取消检测', 'Cancel check')}
             </button>
+            <ReadFeedback signal={checking.signal} />
           </div>
         ) : !supported ? (
           <Locked
@@ -402,7 +398,7 @@ export default function ManifestForm({
             disabled={disabled}
           >
             {busy
-              ? t('正在打开…', 'Opening…')
+              ? t('正在打开来源', 'Opening source')
               : !result
                 ? checkLabel
                 : current

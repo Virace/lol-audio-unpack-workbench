@@ -21,6 +21,7 @@
 
 #cover {
   position: relative;
+  container: cover / size;
   /* 让原画底部的渐变接入播放区。 */
   margin-bottom: -5px;
   flex: none;
@@ -86,34 +87,41 @@ body[data-theme='hextech'] #cover { --cover-shade: #03101e; }
   overflow: hidden;
 }
 .cover-caption .badge { text-shadow: none; }
-.cover-caption .cover-check {
-  min-width: 0;
-  max-width: 100%;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.cover-caption button.cover-check { min-height: 24px; }
-.cover-check .read-feedback {
-  min-width: 0;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
+.cover-caption button.cover-check { min-height: 24px; gap: 4px; }
+.cover-feedback, .cover-caption span.cover-check {
+  position: absolute;
+  inset: 0 52px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  height: fit-content;
+  margin: auto;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  text-shadow: none;
+  color: var(--text-2);
 }
 .cover-feedback {
-  position: absolute;
-  inset: auto 54px 21px;
   z-index: 1;
-  width: fit-content;
-  max-width: calc(100% - 108px);
-  margin-inline: auto;
-  padding: 3px 8px;
-  font-size: 12px;
-  line-height: 1.4;
+  padding: 4px;
   border-radius: 5px;
-  color: var(--text-2);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
-  text-align: center;
+}
+.cover-caption span.cover-check { top: auto; bottom: 9px; }
+/* 标题和标签在上，核对在下。取图与核对先后完成时，沿用同一块中间区域。 */
+.cover-skin + .cover-feedback { inset-block: 56px 46px; }
+@container cover (height < 150px) {
+  .cover-caption { padding-top: 5px; gap: 2px; }
+  .cover-skin + .cover-feedback { inset-block: 50px 42px; padding-block: 1px; }
+  .cover-caption span.cover-check { bottom: 4px; }
+}
+@container cover (height < 132px) {
+  .cover-check .read-feedback { display: none; }
+  .cover-skin + .cover-feedback { bottom: 24px; }
+}
+@container cover (width < 236px) {
+  .cover-caption span.cover-check { inset-inline: 48px; font-size: 11px; }
 }
 .cover-feedback button {
   display: inline-flex;
@@ -122,12 +130,7 @@ body[data-theme='hextech'] #cover { --cover-shade: #03101e; }
   color: var(--primary);
   min-height: 26px;
 }
-.cover-feedback .read-feedback {
-  display: grid;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+
 #cover:has(.cover-feedback) img { opacity: .42; }
 body:not([data-theme='hextech']) .cover-caption .badge {
   border-radius: 99px;
@@ -359,10 +362,11 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
 }
 @container listening (max-height: 420px) {
   #cover { height: clamp(85px, 100cqh - 264px, 120px); }
-  .cover-caption { padding-top: 6px; gap: 2px; }
+  .cover-caption { padding-top: 2px; gap: 1px; }
   .cover-skin .skin-pages { bottom: 0; }
-  .cover-feedback { bottom: 5px; }
-  .cover-feedback .read-feedback { display: none; }
+  .cover-caption span.cover-check { bottom: 2px; }
+  .cover-skin + .cover-feedback { inset-block: 43px 21px; }
+  .cover-feedback .read-feedback, .cover-check .read-feedback { display: none; }
   .web-player { margin-bottom: 4px; padding-block: 2px 6px; }
   .web-player .big-wave-wrap { height: 32px; margin-top: 3px; }
   .web-player .transport { margin: 3px 0; }
@@ -370,10 +374,10 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
 }
 @container listening (max-height: 335px) {
   #cover { height: 64px; }
-  .cover-caption { padding-inline: 49px; }
+  .cover-caption { padding: 1px 49px 0; }
   .cover-caption .skin-tags { flex-wrap: nowrap; overflow: hidden; }
-  #cover:has(.cover-feedback) .cover-caption { padding-top: 1px; gap: 1px; }
-  .cover-feedback { bottom: 2px; padding-block: 0; line-height: 1.25; }
+  .cover-skin + .cover-feedback { inset-block: 42px 2px; padding-block: 0; line-height: 1.25; }
+  .cover-caption span.cover-check { inset-block: 20px auto; }
   .cover-feedback button, .cover-caption button.cover-check { min-height: 20px; }
   .cover-skin .skin-pages { bottom: 10px; }
   .web-player .big-wave-wrap { height: 25px; }

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { closeDialog, DialogFooter, showDialog } from '../shared/dialog';
 import { formatNumber, t, uiLocale, useLanguage } from '../shared/i18n';
+import { Icon } from '../shared/Icon';
 import { has } from '../shared/runtime';
 import { nameLanguage } from '../shared/game-names';
 import { settings } from '../settings/preferences';
@@ -22,7 +23,7 @@ type Results = Omit<Table, 'message' | 'count'> & {
 type LibraryView = { navigation: Navigation; table: Results; sourceKey: number };
 
 function resultCount(table: Results, favorites: boolean, message: string) {
-  if (table.loading) return t('正在读取…', 'Loading…');
+  if (table.loading) return t('正在读取媒体库', 'Loading library');
   if (table.empty === 'error') return message ? t('读取失败', 'Could not load') : '';
   const count = formatNumber(table.total);
   return favorites
@@ -64,7 +65,7 @@ function LibraryBrowser({ navigation, table, sourceKey }: LibraryView) {
   const count = resultCount(table, navigation.filters.starred, message);
   return (
     <div className="favorite-layout">
-      <LibraryDirectory key={sourceKey} {...navigation} changeNames={changeNames} />
+      <LibraryDirectory key={sourceKey} {...navigation} changeNames={changeNames} loading={table.loading} />
       <div className="favorite-content">
         <LibraryFilters {...navigation} />
         <LibraryRows {...table} count={count} message={message} />
@@ -112,11 +113,16 @@ function UsageDetails({ openStorage }: { openStorage: () => void }) {
         <b>{t('本地媒体库', 'Local library')}</b>
         <p className="mono">{settings.library}</p>
         <p id="library-size" role="status">
-          {!result
-            ? t('正在统计原件…', 'Counting originals…')
-            : 'usage' in result
-              ? formatUsage(result.usage)
-              : errorText(result.error)}
+          {!result ? (
+            <span className="loading-label">
+              <Icon name="spinner" size={14} />
+              {t('正在统计原件', 'Counting originals')}
+            </span>
+          ) : 'usage' in result ? (
+            formatUsage(result.usage)
+          ) : (
+            errorText(result.error)
+          )}
         </p>
       </div>
       <div>

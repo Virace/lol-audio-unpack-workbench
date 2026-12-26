@@ -726,21 +726,14 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     font-size: 13px;
     animation: source-fade .16s ease-out;
   }
-  .manifest-check > div { min-width: 0; }
-  .manifest-check [role='status'] {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 600;
-    line-height: 20px;
+  .manifest-check > .loading-label { font-weight: 600; line-height: 18px; }
+  .manifest-check .ui-icon { color: var(--gold); }
+  .manifest-check:has(.read-feedback) {
+    grid-template-rows: 25px 21px;
+    row-gap: 0;
   }
-  .manifest-check .ui-icon {
-    flex: none;
-    color: var(--gold);
-    animation: source-turn 1s linear infinite;
-  }
-  .manifest-check .read-feedback { color: var(--muted); font-size: 12px; }
-  .manifest-check .link { min-height: 40px; white-space: nowrap; }
+  .manifest-check .read-feedback { grid-column: 1 / -1; font-size: 12px; }
+  .manifest-check .link { min-height: 28px; white-space: nowrap; }
   .manifest-actions [inert] .recent-manifests { opacity: .6; }
   .manifest-details {
     display: grid;
@@ -1157,7 +1150,9 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   }
   .apply-locale > .btn {
     justify-self: end;
+    min-width: min(11em, 100%);
   }
+  .apply-locale > .btn:lang(en) { min-width: min(17em, 100%); }
   .current-source strong,
   .recent-manifests strong {
     overflow-wrap: anywhere;

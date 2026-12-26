@@ -82,7 +82,7 @@ export function useDownloadPreview(payload: DirectPreview | undefined, listing: 
 }
 
 export function fileLabel(root: string, filename: string, files?: FileName[]) {
-  if (!files) return t('正在确认文件名…', 'Checking the file name…');
+  if (!files) return t('正在确认文件名', 'Checking file name');
   if (!files.length) return '';
   const first = files[0];
   const name = filename.trim().replace(/\.(wem|ogg|wav)$/i, '') || first.stem;

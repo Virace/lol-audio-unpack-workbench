@@ -3,6 +3,12 @@ const container = document.getElementById('workbench');
 const zh = navigator.language.toLowerCase().startsWith('zh');
 document.documentElement.lang = zh ? 'zh-CN' : 'en';
 let instance;
+const status = document.createElement('div');
+const delayed = setTimeout(() => {
+  status.setAttribute('role', 'status');
+  status.textContent = zh ? '正在启动工作台' : 'Starting workbench';
+  container.prepend(status);
+}, 230);
 try {
   const [{ mountWorkbench }, { createBackend }, response] = await Promise.all([
     import('./workbench/dist/workbench.js'),
@@ -23,4 +29,7 @@ try {
   container.textContent = zh
     ? '工作台加载失败。请刷新页面重试，或使用 LAU 离线版。'
     : 'The workbench could not load. Reload this page or use LAU offline.';
+} finally {
+  clearTimeout(delayed);
+  status.remove();
 }

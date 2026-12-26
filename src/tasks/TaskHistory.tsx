@@ -69,7 +69,13 @@ function useHistory({ task, refreshKey }: Props) {
   }, [connected, id, record_id, at, status, label, refreshKey, revision]);
 
   const select = (row: TaskSummary) => setEntries((list) => list && { ...list, selected: { ...row } });
-  return { entries, error: error ? errorText(error) : '', select, refresh: () => setRevision((n) => n + 1) };
+  return {
+    entries,
+    loading: connected && !entries && !error,
+    error: error ? errorText(error) : '',
+    select,
+    refresh: () => setRevision((n) => n + 1),
+  };
 }
 
 type DetailProps = Pick<Props, 'ctx' | 'task' | 'blocked'> & { row: TaskSummary };
@@ -107,7 +113,13 @@ function Detail({ row, ctx, task, blocked }: DetailProps) {
   }, [connected, row]);
 
   if (error) return errorText(error);
-  if (!detail) return connected ? t('正在读取任务详情…', 'Loading task details…') : null;
+  if (!detail)
+    return connected ? (
+      <span className="loading-label" role="status">
+        <Icon name="spinner" size={14} />
+        {t('正在读取任务详情', 'Loading task details')}
+      </span>
+    ) : null;
   const current = task?.id === detail.task_id ? task : null;
   return <TaskDetails record={detail} task={current} ctx={ctx} blocked={blocked} names={names} />;
 }
@@ -115,7 +127,7 @@ function Detail({ row, ctx, task, blocked }: DetailProps) {
 export function TaskHistory(props: Props) {
   useLanguage();
   const { ctx, task, back, blocked } = props;
-  const { entries, error, select, refresh } = useHistory(props);
+  const { entries, loading, error, select, refresh } = useHistory(props);
   const selected = entries?.selected;
 
   async function clear() {
@@ -153,6 +165,12 @@ export function TaskHistory(props: Props) {
           </button>
         </div>
         <div className="record-list" aria-label={t('任务记录', 'Task history')}>
+          {loading && (
+            <span className="loading-label" role="status">
+              <Icon name="spinner" size={14} />
+              {t('正在读取任务记录', 'Loading task history')}
+            </span>
+          )}
           {error ||
             (entries?.rows.length === 0 ? (
               <p className="empty">{t('暂无任务记录', 'No recent tasks')}</p>

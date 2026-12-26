@@ -274,7 +274,7 @@ export function FolderAccess({ initial, managed, attach }: Props) {
           }
         >
           {busy
-            ? t('正在读取目录…', 'Reading folder…')
+            ? t('正在读取目录', 'Reading folder')
             : folder
               ? managed
                 ? t('切换来源', 'Switch source')

@@ -9,9 +9,7 @@ import type {
 } from '../../contract/v1';
 import { backend, capabilities, context, has, hasDownload, listingSignal } from '../shared/runtime';
 import { formatNumber, t, useLanguage } from '../shared/i18n';
-import { OrbitProgress } from '../shared/OrbitProgress';
 import { finishRead } from '../shared/read-progress';
-import { ReadFeedback } from '../shared/ReadFeedback';
 import { webSelectionLimit } from '../find/sound-selection';
 import { clearSources } from '../find/find-source';
 import { releaseIdlePortraits } from '../shared/portraits';
@@ -56,30 +54,23 @@ function ZipProgress({
   const count = formatNumber(selected);
   const planned = formatNumber(files);
   return (
-    <OrbitProgress
-      bar
-      start={start}
-      title={t('正在准备 ZIP', 'Preparing ZIP')}
-      detail={
-        <>
-          {progress && <DeliveryMeter progress={progress} />}
-          <ReadFeedback signal={signal} />
-          <span>
-            {t(
-              `已选 ${count} 条声音 · 计划输出 ${planned} 个文件`,
-              `${count} ${selected === 1 ? 'sound' : 'sounds'} selected · ${planned} ${files === 1 ? 'file' : 'files'} planned`,
-            )}
-          </span>
-        </>
-      }
-      hint={
-        cdn
+    <DeliveryMeter
+      progress={progress}
+      signal={signal}
+      fallback={t('正在准备 ZIP', 'Preparing ZIP')}
+      zip={{
+        start,
+        detail: t(
+          `已选 ${count} 条声音 · 计划输出 ${planned} 个文件`,
+          `${count} ${selected === 1 ? 'sound' : 'sounds'} selected · ${planned} ${files === 1 ? 'file' : 'files'} planned`,
+        ),
+        hint: cdn
           ? t(
               '将按需从 Riot CDN 获取未缓存的音频，准备好后自动下载。',
               'Uncached audio is fetched from Riot CDN as needed. The download starts automatically.',
             )
-          : t('准备好后将自动开始下载。', 'The download starts automatically when ready.')
-      }
+          : t('准备好后将自动开始下载。', 'The download starts automatically when ready.'),
+      }}
     />
   );
 }
@@ -282,68 +273,78 @@ function DirectExport({
   }
   return (
     <>
-      <div className="export-form direct-export" inert={!!archive} aria-busy={!!busy}>
-        {!pending && !limits.zip && (
-          <ExportNames
-            names={names}
-            source={source}
-            disabled={disabled}
-            fallback={files?.some((file) => file.name_fallback)}
-          />
-        )}
-        {preview && <ExportPaths root="" files={files} error={error} />}
-        {!pending && !has('setup') && !has('gameNames') && <Locked label={t('游戏名称语言', 'Game names')} />}
-        {!pending && !has('setup') && !limits.zip && (
-          <Locked
-            label={t('打包 ZIP', 'Download as ZIP')}
-            hint={t('当前版本不支持打包下载。', 'ZIP downloads are unavailable in this version.')}
-          />
-        )}
-        {!pending && limits.zip && (
-          <DownloadOptions
-            options={options}
-            onChange={setOptions}
-            single={single}
-            champion={items.some(({ scope }) => !!scope.champion)}
-            disabled={disabled}
-            forceZip={options.organized || format === 'both' || (plan?.result?.files.length ?? 0) > 1}
-            fallback={plan?.result?.files.some((file) => file.name_fallback)}
-          />
-        )}
-        {(!has('setup') || limits.zip || limits.formats.length > 1 || format !== 'wem') && (
-          <DeliveryFields
-            values={preferences}
-            onChange={setPreferences}
-            exporting
-            organized={!!limits.zip && options.organized}
-            disabled={disabled || !!pending}
-          />
-        )}
-        {limits.zip && options.organized && group_event && (
-          <small>
-            {t(
-              '同一声音关联多个事件时，每个事件目录各保留一份。',
-              'A sound linked to several events is included in each event folder.',
-            )}
-          </small>
-        )}
-        {!pending && limits.zip && (
-          <DownloadPaths items={items} result={plan?.result} error={plan?.error} progress={plan?.progress} />
-        )}
-        {plan?.signal && !busy && <ReadFeedback signal={plan.signal} />}
-        <p>
-          {formats[format]} ·{' '}
-          {items.length === 1 ? String(items[0].id) : t(`${items.length} 条`, `${items.length} sounds`)}
-        </p>
-        {limits.targets.includes('directory') && !pending && (
+      <div className="direct-export" inert={!!busy} aria-busy={!!busy}>
+        <div className="export-form" inert={!!pending}>
+          {!limits.zip && (
+            <ExportNames
+              names={names}
+              source={source}
+              disabled={disabled}
+              fallback={files?.some((file) => file.name_fallback)}
+            />
+          )}
+          {!has('setup') && !has('gameNames') && <Locked label={t('游戏名称语言', 'Game names')} />}
+          {!has('setup') && !limits.zip && (
+            <Locked
+              label={t('打包 ZIP', 'Download as ZIP')}
+              hint={t('当前版本不支持打包下载。', 'ZIP downloads are unavailable in this version.')}
+            />
+          )}
+          {limits.zip && (
+            <DownloadOptions
+              options={options}
+              onChange={setOptions}
+              single={single}
+              champion={items.some(({ scope }) => !!scope.champion)}
+              disabled={disabled}
+              forceZip={options.organized || format === 'both' || (plan?.result?.files.length ?? 0) > 1}
+            />
+          )}
+          {(!has('setup') || limits.zip || limits.formats.length > 1 || format !== 'wem') && (
+            <DeliveryFields
+              values={preferences}
+              onChange={setPreferences}
+              exporting
+              organized={!!limits.zip && options.organized}
+              disabled={disabled || !!pending}
+            />
+          )}
+          {limits.zip && options.organized && group_event && (
+            <small>
+              {t(
+                '同一声音关联多个事件时，每个事件目录各保留一份。',
+                'A sound linked to several events is included in each event folder.',
+              )}
+            </small>
+          )}
           <p>
-            {t(
-              '请选择单独的输出目录。若浏览器询问，请允许写入该目录。',
-              'Choose a separate output folder. If prompted, allow writes to that folder.',
-            )}
+            {formats[format]} ·{' '}
+            {items.length === 1 ? String(items[0].id) : t(`${items.length} 条`, `${items.length} sounds`)}
           </p>
+          {limits.targets.includes('directory') && (
+            <p>
+              {t(
+                '请选择单独的输出目录。若浏览器询问，请允许写入该目录。',
+                'Choose a separate output folder. If prompted, allow writes to that folder.',
+              )}
+            </p>
+          )}
+        </div>
+        {pending ? (
+          <div id="export-path" className="export-paths" role="status">
+            {permissionMessage(pending)}
+          </div>
+        ) : limits.zip ? (
+          <DownloadPaths
+            items={items}
+            result={plan?.result}
+            error={plan?.error}
+            progress={plan?.progress}
+            signal={plan?.signal}
+          />
+        ) : (
+          preview && <ExportPaths root="" files={files} error={error} />
         )}
-        {pending && <p role="status">{permissionMessage(pending)}</p>}
       </div>
       {archive && busy && (
         <ZipProgress
@@ -355,8 +356,19 @@ function DirectExport({
           progress={busy.progress}
         />
       )}
-      {!archive && busy?.progress && <DeliveryMeter progress={busy.progress} />}
-      {!archive && busy && <ReadFeedback signal={busy.signal} />}
+      {!archive && busy && (
+        <div className="delivery-submission">
+          <DeliveryMeter
+            progress={busy.progress}
+            signal={busy.signal}
+            fallback={
+              busy.target === 'directory'
+                ? t('正在保存到目录', 'Saving to folder')
+                : t('正在准备下载', 'Preparing download')
+            }
+          />
+        </div>
+      )}
       {message && (
         <div className="error" role="alert">
           {message}

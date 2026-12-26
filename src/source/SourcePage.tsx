@@ -60,9 +60,10 @@ function SourceDoor({
         {folder ? t('游戏目录', 'Game folder') : 'Riot CDN'}
         {!folder && !capabilities.riotCdn && <Icon name="lock" size={14} />}
       </span>
-      <span className="door-hint">
+      <span className={busy ? 'door-hint loading-label' : 'door-hint'}>
+        {busy && <Icon name="spinner" size={14} />}
         {busy
-          ? t('正在查找客户端…', 'Finding clients…')
+          ? t('正在查找客户端', 'Finding clients')
           : folder
             ? t('从本机客户端读取', 'Use your installed game')
             : capabilities.riotCdn

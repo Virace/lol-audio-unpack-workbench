@@ -56,7 +56,7 @@ export function useOutput(boot: Boot | undefined, input: string) {
   const note = unavailable
     ? t('当前服务不支持迁移，请保留原位置。', 'Moving saved audio is unavailable. Keep the existing location.')
     : !preview
-      ? t('正在检查存储位置…', 'Checking storage…')
+      ? t('正在检查存储位置', 'Checking storage')
       : (preview.error ? errorText(preview.error) : '') ||
         (value === boot.custom && (boot.output_error ? errorWithId(boot.output_error) : boot.outputError)) ||
         (moving
@@ -70,7 +70,14 @@ export function useOutput(boot: Boot | undefined, input: string) {
                 'Favorites and exports keep a copy of the original, even after game updates.',
               )
             : '');
-  return { value, invalid: unavailable || !preview?.paths, moving, paths: preview?.paths, note };
+  return {
+    value,
+    invalid: unavailable || !preview?.paths,
+    checking: !preview,
+    moving,
+    paths: preview?.paths,
+    note,
+  };
 }
 
 type OutputProps = {
@@ -92,7 +99,16 @@ export function OutputField({ boot, value, onChange, output, busy }: OutputProps
         disabled={blocked || busy}
         onChange={onChange}
       />
-      <small id="output-note">{output.note}</small>
+      <small id="output-note" role="status">
+        {output.checking ? (
+          <span className="loading-label">
+            <Icon name="spinner" size={14} />
+            {output.note}
+          </span>
+        ) : (
+          output.note
+        )}
+      </small>
       <dl>
         <dt>{t('本地媒体库', 'Local library')}</dt>
         <dd id="library-path">{output.paths?.library || t('待选择', 'Choose a folder')}</dd>
@@ -121,7 +137,13 @@ function initialClient(boot: Boot) {
 type Inspection = 'idle' | 'checking' | 'failed';
 
 function clientNote({ active, locale }: Selection, usable: boolean, status: Inspection) {
-  if (status === 'checking') return t('正在检查客户端…', 'Checking the client…');
+  if (status === 'checking')
+    return (
+      <span className="loading-label">
+        <Icon name="spinner" size={14} />
+        {t('正在检查客户端', 'Checking the client')}
+      </span>
+    );
   if (status === 'failed') return '';
   if (!active)
     return usable
@@ -306,7 +328,7 @@ function ClientPicker({
           title={blocked ? t('请等待当前任务结束', 'Wait for the current task to finish') : ''}
         >
           {loading
-            ? t('正在连接…', 'Connecting…')
+            ? t('正在连接', 'Connecting')
             : boot.onboarding
               ? output.moving
                 ? t('保存并迁移', 'Save and move')

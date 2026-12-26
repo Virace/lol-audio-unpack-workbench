@@ -86,44 +86,44 @@ function SkinCover({ model, current, change }: { model: Search; current: Skin; c
         }
       }}
     >
-      <div aria-live="polite" aria-atomic="true">
-        <div className="cover-caption" key={scope.champion + '-' + skin}>
-          <strong title={title}>{title}</strong>
-          <div className="skin-tags">
-            {state.phase === 'loading' ? (
-              <span className="badge b-CTRL cover-check">
-                {t('正在核对独立音频', 'Checking unique audio')}
-                {state.signal && <ReadFeedback signal={state.signal} compact />}
-              </span>
-            ) : (
-              state.phase !== 'failed' && (
-                <SkinBadges
-                  skin={skin}
-                  classic={classic}
-                  special={model.entry.special}
-                  shared={sharing?.independent[skin]?.length === 0 ? sharing.shared[skin] : undefined}
-                  types={sharing?.independent[skin]}
-                  art
-                />
-              )
-            )}
-            {(state.phase === 'failed' || state.phase === 'partial') && (
-              <button
-                className="badge b-CTRL cover-check"
-                title={
-                  state.phase === 'failed'
-                    ? errorText(state.error)
-                    : t('部分款式未核实', 'Some skins are unverified')
-                }
-                onClick={() => void step(0, true)}
-              >
-                <Icon name="refresh" size={13} />
-                {state.phase === 'failed'
-                  ? t('逐款翻页 · 重试核对', 'All skins · Retry check')
-                  : t('重新核对', 'Check again')}
-              </button>
-            )}
-          </div>
+      <div className="cover-caption">
+        <strong title={title} aria-live="polite">
+          {title}
+        </strong>
+        <div className="skin-tags">
+          {state.phase === 'loading' ? (
+            <span className="cover-check">
+              <span role="status">{t('正在核对独立音频', 'Checking unique audio')}</span>
+              {state.signal && <ReadFeedback signal={state.signal} layout="caption" />}
+            </span>
+          ) : (
+            state.phase !== 'failed' && (
+              <SkinBadges
+                skin={skin}
+                classic={classic}
+                special={model.entry.special}
+                shared={sharing?.independent[skin]?.length === 0 ? sharing.shared[skin] : undefined}
+                types={sharing?.independent[skin]}
+                art
+              />
+            )
+          )}
+          {(state.phase === 'failed' || state.phase === 'partial') && (
+            <button
+              className="badge b-CTRL cover-check"
+              title={
+                state.phase === 'failed'
+                  ? errorText(state.error)
+                  : t('部分款式未核实', 'Some skins are unverified')
+              }
+              onClick={() => void step(0, true)}
+            >
+              <Icon name="refresh" size={13} />
+              {state.phase === 'failed'
+                ? t('逐款翻页 · 重试核对', 'All skins · Retry check')
+                : t('重新核对', 'Check again')}
+            </button>
+          )}
         </div>
       </div>
       {skins.length > 1 && (

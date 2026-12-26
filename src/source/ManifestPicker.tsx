@@ -167,9 +167,9 @@ export function ManifestPicker({ manual, paired, supported, edit, rows, selected
         </div>
       ) : loading ? (
         <div className="manifest-check">
-          <div role="status">
+          <div className="loading-label" role="status">
             <Icon name="spinner" size={15} />
-            {t('正在读取版本列表…', 'Loading versions…')}
+            {t('正在读取版本列表', 'Loading versions')}
           </div>
         </div>
       ) : (

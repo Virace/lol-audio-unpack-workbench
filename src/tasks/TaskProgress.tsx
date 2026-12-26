@@ -7,26 +7,27 @@ import type { Task } from './task-types';
 import { active, modeText, progressCount } from './task-view';
 
 function taskTitle(task: Task) {
-  if (task.status === 'cancelling') return t('正在取消…', 'Cancelling…');
+  if (task.disconnected) return t('任务状态待确认', 'Task status unknown');
+  if (task.status === 'cancelling') return t('正在取消', 'Cancelling');
+  if (!task.overall?.total) return t('正在准备任务', 'Preparing task');
   return (
     {
       archive: t('正在入库', 'Saving to library'),
       export: t('正在导出', 'Exporting'),
-      audit: t('正在检查', 'Checking events'),
+      audit: t('正在检查事件', 'Checking events'),
     }[task.action] || t('处理中', 'Processing')
   );
 }
 
 function currentItem(task: Task) {
+  if (task.disconnected) return t('恢复连接后核对任务', 'Check the task after reconnecting');
   const { target, phase, total = 0, completed = 0, merged = 0, unavailable = 0 } = task.progress ?? {};
   const media =
     phase === 'media' && (total || merged)
       ? `${t('媒体', 'Media')} ${formatNumber(completed + merged + unavailable)}/${formatNumber(total + merged)}`
       : '';
   const name = task.overall?.object_name || target;
-  return [name ? sourceLabel(name) : t('正在准备', 'Preparing'), modeText(task.overall?.mode), media]
-    .filter(Boolean)
-    .join(' · ');
+  return [name && sourceLabel(name), modeText(task.overall?.mode), media].filter(Boolean).join(' · ');
 }
 
 type Props = { task?: Task | null; inspect?: () => void; cancel?: () => void };
@@ -36,9 +37,10 @@ export function TaskProgress({ task, inspect, cancel }: Props) {
   useLanguage();
   if (!task || !active(task)) return null;
   const now = currentItem(task);
+  const title = taskTitle(task);
   const overall = task.overall;
-  const count = progressCount(overall);
-  const seconds = task.elapsed || 0;
+  const count = task.disconnected ? '' : progressCount(overall);
+  const seconds = task.elapsed;
   return (
     <>
       {inspect && has('history') && has('batch') && (
@@ -49,21 +51,18 @@ export function TaskProgress({ task, inspect, cancel }: Props) {
           onClick={inspect}
         />
       )}
-      <div className="run-main">
-        <strong id={inspect ? 'global-task-title' : undefined}>{taskTitle(task)}</strong>
-        <span className="run-count">{count || t('准备中', 'Preparing')}</span>
-        <button
-          type="button"
-          className="btn btn-ghost btn-xs"
-          data-stop=""
-          title={t('取消任务', 'Cancel task')}
-          hidden={!has('cancel') || !cancel || task.status !== 'running' || !!task.disconnected}
-          onClick={cancel}
-        >
-          {t('取消', 'Cancel')}
-        </button>
+      <div className="run-main" data-disconnected={task.disconnected || undefined}>
+        <strong id={inspect ? 'global-task-title' : undefined} role="status" title={title}>
+          {title}
+        </strong>
+        {count && (
+          <span className="run-count" title={count}>
+            {count}
+          </span>
+        )}
       </div>
       <progress
+        className="loading-meter"
         aria-label={t('任务总进度', 'Overall task progress')}
         max={overall?.total || undefined}
         value={overall?.total ? overall.completed : undefined}
@@ -71,9 +70,23 @@ export function TaskProgress({ task, inspect, cancel }: Props) {
       />
       <div className="run-now">
         <span title={now}>{now}</span>
-        <time>
-          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-        </time>
+        {seconds != null && (
+          <time>
+            {Math.floor(seconds / 60)}:{String(Math.floor(seconds % 60)).padStart(2, '0')}
+          </time>
+        )}
+        <button
+          type="button"
+          className="btn btn-ghost btn-xs"
+          data-stop=""
+          aria-label={t('取消任务', 'Cancel task')}
+          title={t('取消任务', 'Cancel task')}
+          hidden={!has('cancel') || !cancel}
+          disabled={task.status !== 'running' || !!task.disconnected}
+          onClick={cancel}
+        >
+          {t('取消', 'Cancel')}
+        </button>
       </div>
     </>
   );

@@ -254,18 +254,32 @@ function SelectionTools({
           {pages > 1 ? text('全选本页', 'Select page') : text('全选结果', 'Select all')}
         </span>
       </label>
+      <span id="favorite-count" className="muted" role="status">
+        {loading ? (
+          <span className="loading-label">
+            <Icon name="spinner" size={13} />
+            {count}
+          </span>
+        ) : (
+          count
+        )}
+      </span>
       <button
         id="library-select-all"
         className="btn btn-ghost btn-xs"
-        hidden={!capabilities.delivery.multiple || capabilities.selection !== 'session' || loading || pages <= 1}
-        disabled={selecting}
+        hidden={!capabilities.delivery.multiple || capabilities.selection !== 'session' || pages <= 1}
+        disabled={selecting || loading}
+        aria-busy={selecting || undefined}
         onClick={actions.selectResults}
       >
-        {selecting ? text('正在选择…', 'Selecting…') : text('选择全部结果', 'Select all results')}
+        <span aria-hidden={selecting}>{text('选择全部结果', 'Select all results')}</span>
+        {selecting && (
+          <span className="loading-label">
+            <Icon name="spinner" size={13} />
+            {text('正在选择', 'Selecting')}
+          </span>
+        )}
       </button>
-      <span id="favorite-count" className="muted" role="status">
-        {count}
-      </span>
       <span
         id="favorite-selected"
         className="muted"
@@ -359,16 +373,17 @@ export function LibraryRows(props: Table) {
           );
         })}
         {!rows.length && !loading && <Empty {...props} />}
+        {!rows.length && loading && <div className="library-skeleton" aria-hidden="true" />}
       </div>
       <div
         id="library-pagination"
         className="line"
-        hidden={!capabilities.delivery.multiple || capabilities.selection !== 'session' || loading || pages <= 1}
+        hidden={!capabilities.delivery.multiple || capabilities.selection !== 'session' || pages <= 1}
       >
         <button
           id="library-prev"
           className="btn btn-sec btn-xs"
-          disabled={page === 0}
+          disabled={loading || page === 0}
           onClick={() => actions.turnPage(-1)}
         >
           {text('上一页', 'Previous')}
@@ -381,7 +396,7 @@ export function LibraryRows(props: Table) {
         <button
           id="library-next"
           className="btn btn-sec btn-xs"
-          disabled={page + 1 >= pages}
+          disabled={loading || page + 1 >= pages}
           onClick={() => actions.turnPage(1)}
         >
           {text('下一页', 'Next')}

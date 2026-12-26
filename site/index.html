@@ -12,6 +12,8 @@
   <style>
     html,body,main { margin:0; width:100%; height:100%; }
     body { background:#091422; color:#eee; font:16px system-ui,sans-serif; }
+    [role=status] { position:fixed; inset:0; display:grid; place-items:center; font-size:15px; }
+    [role=status] + iframe { visibility:hidden; }
     [role=alert] { box-sizing:border-box; padding:2rem; }
   </style>
   <script type="module" src="./builds/BUILD_ID/start.js"></script>

@@ -3,8 +3,8 @@ import { $ } from '../shared/common';
 import { localeName } from '../shared/game-locales';
 import { t, useLanguage } from '../shared/i18n';
 import { Icon } from '../shared/Icon';
-import { Elapsed, OrbitFrame } from '../shared/OrbitProgress';
-import { ProgressText, ReadFeedback, useDisplayStage } from '../shared/ReadFeedback';
+import { OrbitProgress } from '../shared/OrbitProgress';
+import { ReadFeedback, useDisplayStage } from '../shared/ReadFeedback';
 import { rosterName } from '../shared/roster';
 import { nameOf } from '../skins/skin-model';
 import type { ReadStage, Source, SourceModel } from './find-source';
@@ -28,28 +28,23 @@ function SearchProgress({ current, source, start, stage }: Props) {
   const name = skin && skin.skin ? nameOf(skin) : rosterName(entry, lang);
   const origin = (source.manifest ? 'Riot CDN' : t('游戏目录', 'Game folder')) + ' · ' + localeName(source.locale);
   return (
-    <OrbitFrame>
-      <div className="progress-message search-progress">
-        <div className="progress-title" role="status" aria-atomic="true">
-          <b title={name}>{name}</b>
-          <span className="search-step">
-            <ProgressText phase={visibleStage} slide>
-              {stages[visibleStage]()}
-            </ProgressText>
-          </span>
-        </div>
-        <div className="progress-detail">
+    <OrbitProgress
+      name={name}
+      title={stages[visibleStage]()}
+      start={start}
+      detail={
+        <>
           <Icon name={source.manifest ? 'cdn' : 'folder'} size={15} />
           <span className="search-origin" title={origin}>
             {origin}
           </span>
-          <Elapsed key={start} start={start} />
-        </div>
-        <div className="progress-transfer">
-          <ReadFeedback signal={signal} grouped />
-        </div>
+        </>
+      }
+    >
+      <div className="progress-transfer">
+        <ReadFeedback signal={signal} layout="center" />
       </div>
-    </OrbitFrame>
+    </OrbitProgress>
   );
 }
 

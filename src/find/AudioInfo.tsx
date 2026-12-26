@@ -49,7 +49,7 @@ function ParameterStage({ signal }: { signal: AbortSignal }) {
   const label = useSyncExternalStore(meter.subscribe, () => {
     const status = meter.read();
     if (status?.phase === 'retrying') return t('重试', 'Retry') + (status.attempt ? ' ' + status.attempt : '');
-    if (status?.phase === 'waiting') return t('等待中', 'Waiting');
+    if (status?.phase === 'waiting') return t('等待响应', 'Waiting');
     if (status?.phase === 'processing') return t('处理中', 'Working');
     if (status?.phase === 'cached') return t('缓存命中', 'Cached');
     return t('读取中', 'Reading');
@@ -68,7 +68,7 @@ export function TrackDuration({ track }: { track: Track }) {
   if (info && 'pending' in info)
     return (
       <span data-duration="" aria-busy="true">
-        {info.signal ? <ParameterStage signal={info.signal} /> : t('等待中', 'Waiting')}
+        {info.signal ? <ParameterStage signal={info.signal} /> : t('已排队', 'Queued')}
       </span>
     );
   if (probe && info && 'error' in info) return <Retry track={track} reason={errorWithId(info)} row />;
@@ -85,15 +85,29 @@ export function TrackDuration({ track }: { track: Track }) {
 export function TrackSpecs({ track }: { track: Track }) {
   useLanguage();
   const info = useAudioInfo(track);
-  if (info && 'pending' in info)
-    return (
-      <div id="specs" className="parameter-progress">
-        <span role="status">
-          {info.signal ? t('正在读取音频参数…', 'Reading audio details…') : t('等待重试…', 'Waiting to retry…')}
-        </span>
-        {info.signal && <ReadFeedback signal={info.signal} />}
+  const pending = info && 'pending' in info;
+  const title = pending
+    ? info.signal
+      ? t('正在读取音频参数', 'Reading audio details')
+      : t('音频参数 · 等待重试', 'Audio details · Waiting to retry')
+    : t('音频参数', 'Audio details');
+  return (
+    <div className="kv">
+      <div className="kv-k" role="status">
+        {title}
       </div>
-    );
+      {pending ? (
+        <div id="specs" className="parameter-progress">
+          {info.signal && <ReadFeedback signal={info.signal} />}
+        </div>
+      ) : (
+        <SpecsResult track={track} info={info} />
+      )}
+    </div>
+  );
+}
+
+function SpecsResult({ track, info }: { track: Track; info: Track['info'] }) {
   if (info && 'error' in info) {
     const reason = errorWithId(info);
     return (
@@ -179,7 +193,16 @@ export function ParameterNotice({ parameters }: { parameters: ReturnType<typeof 
         aria-label={available ? retryCount + ' · ' + retryLabel : undefined}
         onClick={() => parameters.retry()}
       >
-        {available ? retryCount : retrying ? t('正在重试…', 'Retrying…') : t('重试可见项', 'Retry visible')}
+        {available ? (
+          retryCount
+        ) : retrying ? (
+          <span className="loading-label">
+            <Icon name="spinner" size={13} />
+            {t('正在重试', 'Retrying')}
+          </span>
+        ) : (
+          t('重试可见项', 'Retry visible')
+        )}
       </button>
     </div>,
     document.getElementById('warning')!,

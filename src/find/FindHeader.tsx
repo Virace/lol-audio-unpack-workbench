@@ -140,7 +140,7 @@ function Header({
   const panel = (
     <div id="filters" inert={pending}>
       {pending ? (
-        <span className="filters-loading" aria-hidden="true" />
+        view === 'events' && <span className="filters-loading" aria-hidden="true" />
       ) : (
         <Filters {...filters} mobile={mobile} apply={onApply} />
       )}

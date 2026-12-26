@@ -107,7 +107,7 @@ function Waveform({ state, signal, region, actions, progress }: PlayerProps & { 
   const label = clock(position);
   return (
     <>
-      <div className="big-wave-wrap" hidden={!waveform && !seek && !prompt}>
+      <div className="big-wave-wrap" data-status-only={(!waveform && !seek) || undefined}>
         <div
           className="ab-region"
           data-ui="region"
@@ -133,8 +133,8 @@ function Waveform({ state, signal, region, actions, progress }: PlayerProps & { 
               </div>
             ) : loading ? (
               <>
-                <span role="status">{t('正在准备试听…', 'Preparing audio…')}</span>
-                {signal && <ReadFeedback signal={signal} compact />}
+                <span role="status">{t('正在准备试听', 'Preparing audio')}</span>
+                {signal && <ReadFeedback signal={signal} layout="caption" />}
               </>
             ) : (
               <span role="status">{t('请点击播放继续试听', 'Click Play to continue.')}</span>
@@ -144,7 +144,7 @@ function Waveform({ state, signal, region, actions, progress }: PlayerProps & { 
         <div
           className="playhead"
           data-ui="head"
-          hidden={!duration || prompt}
+          hidden={!duration || prompt || (!waveform && !seek)}
           style={{ left: progress * 100 + '%' }}
         />
         {seek && (

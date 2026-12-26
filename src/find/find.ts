@@ -597,14 +597,14 @@ function renderSelection() {
       .join(' · ');
   renderSelectionBar({
     parameters: m.parameters,
-    sharing: !review && !m.busy && !m.sharing ? m.sharingReview : undefined,
+    sharing: !review && (!m.busy || pool.length > 0) && !m.sharing ? m.sharingReview : undefined,
     onRetrySharing() {
       if (!signal.aborted) void loadSkinSharing(m, true).catch(() => {});
     },
     signal,
     retry: !review && (m.failed || !!lobbyWarning || !!m.reloadWarning),
     warning,
-    summary: m.busy && !m.empty ? () => t('正在读取声音…', 'Loading sounds…') : m.summary,
+    summary: m.summary,
     available: pool.length,
     count,
     total: chosen.size,

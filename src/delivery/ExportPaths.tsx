@@ -15,16 +15,18 @@ export function DownloadPaths({
   result,
   error,
   progress,
+  signal,
 }: {
   items: Position[];
   result?: DeliveryPreview;
   error?: unknown;
   progress?: DownloadProgress;
+  signal?: AbortSignal;
 }) {
-  if (progress)
+  if (!result && !error)
     return (
       <div className="export-paths" id="export-path">
-        <DeliveryMeter progress={progress} fallback={fileLabel('', '')} />
+        <DeliveryMeter progress={progress} signal={signal} fallback={t('规划输出', 'Planning files')} />
       </div>
     );
   if (!result) return <ExportPaths root="" error={error} />;
@@ -32,6 +34,14 @@ export function DownloadPaths({
   const count = formatNumber(files.length);
   return (
     <div className="export-paths" id="export-path" role="status">
+      {files.some((file) => file.name_fallback) && (
+        <small className="delivery-warning">
+          {t(
+            '部分名称缺少对应译名，已保留原名。',
+            'Some translations are missing. Those names keep their original text.',
+          )}
+        </small>
+      )}
       {skipped > 0 && (
         <small>
           {t(
@@ -127,7 +137,10 @@ export function ExportPaths({ root, files, error, filename = '', single, batch }
           )}
         </small>
       ) : !group ? (
-        <small>{fileLabel(root, '')}</small>
+        <small className="loading-label">
+          <Icon name="spinner" size={14} />
+          {fileLabel(root, '')}
+        </small>
       ) : !group.length ? (
         <small>{empty}</small>
       ) : (

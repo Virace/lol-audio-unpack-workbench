@@ -128,7 +128,7 @@ body[data-theme='hextech'] #control-tip { border-radius: 2px; color: var(--text)
 .preferences .pref-choice .seg { min-width: 0; max-width: 100%; flex-wrap: wrap; }
 .preferences .pref-choice button { padding-inline: 9px; }
 .preferences .pref-note { display: block; color: var(--text-2); font-size: 12px; line-height: 1.55; margin-top: 7px; }
-.preferences #output-note:empty, .preferences .pref-note:empty { display: none; }
+.preferences .pref-note:empty { display: none; }
 .preferences .log-options { padding-top: 14px; border-top: 1px solid var(--border); }
 .preferences .log-options .line { gap: 8px; }
 .preferences .log-options .pref-note { flex: 1; }
@@ -194,8 +194,7 @@ body:has(#source-transition > [data-source='game']) #result-progress .progress-c
   animation: none;
   opacity: 0;
 }
-#specs:empty { min-height: 1.5em; }
-#specs:empty::after { content: ''; display: block; margin-block: .3em; height: .9em; width: 75%; border-radius: 3px; background: var(--surface-2); animation: reveal-specs .18s .22s backwards; }
+#specs:empty::after { content: ''; display: block; translate: 0 .3em; height: .9em; width: 75%; border-radius: 3px; background: var(--surface-2); animation: reveal-specs .18s .22s backwards; }
 @keyframes reveal-specs { from { opacity: 0; } to { opacity: 1; } }
 .loading-source #hero:empty { width: 180px; height: 36px; border-radius: 4px; background: var(--surface-2); }
 .quick-favorite { display: grid; place-items: center; width: 22px; height: 26px; color: var(--text-3); opacity: .65; flex: none; }

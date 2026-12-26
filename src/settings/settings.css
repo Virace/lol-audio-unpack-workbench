@@ -2,6 +2,29 @@
   border-top: 1px solid var(--border);
   padding-top: 14px;
 }
+.move-feedback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+  height: 100px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  font-variant-numeric: tabular-nums;
+}
+.move-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+}
+#move-count { flex: none; }
+.move-heading .btn { min-width: 8em; }
+@media (max-width: 400px) {
+  .move-heading { flex-wrap: wrap; min-height: 52px; }
+  .move-feedback { height: 136px; }
+}
 .preferences .tour-chapters button {
   width: 100%;
   display: flex;

@@ -51,6 +51,7 @@ function unavailable(error: unknown) {
   retry.type = 'button';
   retry.onclick = () => {
     retry.disabled = true;
+    retry.textContent = t('正在启动工作台', 'Starting workbench');
     void start();
   };
   card.append(title, reason, retry);
@@ -61,6 +62,14 @@ function unavailable(error: unknown) {
 }
 
 async function start() {
+  const status = document.createElement('div');
+  const delayed = window.setTimeout(() => {
+    if (lifetime.aborted || !document.documentElement.hasAttribute('data-startup')) return;
+    status.id = 'startup-status';
+    status.setAttribute('role', 'status');
+    status.textContent = t('正在启动工作台', 'Starting workbench');
+    document.body.append(status);
+  }, 230);
   try {
     if (window !== window.top && !bridge)
       throw new Error(t('请使用工作台接入入口。', 'Use the workbench mounting entry point.'));
@@ -83,6 +92,9 @@ async function start() {
     bridge?.ready();
   } catch (error) {
     unavailable(error);
+  } finally {
+    clearTimeout(delayed);
+    status.remove();
   }
 }
 void start();

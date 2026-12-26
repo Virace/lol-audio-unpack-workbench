@@ -51,41 +51,32 @@ type Props = {
   start: number;
   title: string;
   detail: ReactNode;
+  name?: string;
+  children?: ReactNode;
   hint?: string;
-  bar?: boolean;
 };
 
-export function OrbitFrame({ children, bar }: { children: ReactNode; bar?: boolean }) {
+// 只更新标题与反馈，不重新挂载唱片或计时器。数值采样不放进阶段的实时播报。
+export function OrbitProgress({ start, title, detail, name, children, hint }: Props) {
   return (
-    <div className={'orbit-theme orbit-progress' + (bar ? ' with-bar' : '')}>
+    <div className="orbit-theme orbit-progress">
       <div className="progress-content">
         <Record />
-        {children}
+        <div className="progress-message">
+          <div className="progress-title" role="status" aria-atomic="true">
+            {name && <b title={name}>{name}</b>}
+            <span className="progress-stage">
+              <ProgressText phase={title}>{title}</ProgressText>
+            </span>
+          </div>
+          <div className="progress-detail">
+            {detail}
+            <Elapsed key={start} start={start} />
+          </div>
+          {children}
+          {hint && <small>{hint}</small>}
+        </div>
       </div>
     </div>
-  );
-}
-
-export function OrbitProgress({ start, title, detail, hint, bar }: Props) {
-  const timer = <Elapsed key={start} start={start} />;
-  return (
-    <OrbitFrame bar={bar}>
-      <div className="progress-message" role="status">
-        <div className="progress-title">
-          <span className="progress-stage">
-            <ProgressText phase={title} slide>
-              {title}
-            </ProgressText>
-          </span>
-          {bar && timer}
-        </div>
-        {bar && <div className="progress-light" aria-hidden="true" />}
-        <div className="progress-detail">
-          {detail}
-          {!bar && timer}
-        </div>
-        {hint && <small>{hint}</small>}
-      </div>
-    </OrbitFrame>
   );
 }

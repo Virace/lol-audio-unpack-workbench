@@ -11,12 +11,27 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 5px;
+  align-content: start;
+  height: 86px;
+  overflow: auto;
+  scrollbar-gutter: stable;
   flex: none;
   margin: 0;
   padding: 9px 11px;
   line-height: 1.5;
   border-radius: var(--option-radius);
   background: var(--bg-rail);
+}
+.direct-export #export-path.export-paths {
+  height: clamp(113px, 19dvh, 142px);
+  margin: 0 18px 18px;
+  overscroll-behavior: contain;
+}
+@media (max-height: 420px) {
+  .direct-export #export-path.export-paths { height: 79px; margin-bottom: 6px; }
+}
+@media (max-height: 320px) {
+  #dialog .direct-export { display: block; overflow: auto; }
 }
 .export-paths .error { padding: 0; }
 .export-paths .mono { overflow-wrap: anywhere; }
@@ -25,6 +40,4 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 5px;
-  max-height: 10rem;
-  overflow: auto;
 }

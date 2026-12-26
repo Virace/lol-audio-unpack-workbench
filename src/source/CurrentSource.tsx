@@ -151,7 +151,7 @@ export function CurrentSource({ source, attach, storage, forget, remember, check
               onClick={apply}
               title={blocked ? t('请等待当前任务结束', 'Wait for the current task to finish') : undefined}
             >
-              {busy ? t('正在切换…', 'Switching…') : t('应用配音', 'Apply audio language')}
+              {busy ? t('正在切换配音', 'Switching audio language') : t('应用配音', 'Apply audio language')}
             </ActionButton>
           </div>
         </Expand>

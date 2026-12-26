@@ -55,6 +55,7 @@ body:not([data-theme='hextech']) .web-player {
   height: 52px;
   margin: 10px 0 0;
 }
+.web-player .big-wave-wrap[data-status-only] { height: 36px; }
 .web-player .big-wave-wrap:not(:has([data-ui='seek']:enabled)) {
   cursor: default;
 }
@@ -99,7 +100,13 @@ body:not([data-theme='hextech']) .web-player {
 .web-player .playback-prompt strong {
   color: var(--err);
 }
-.mini-caption .read-feedback { display: grid; width: 100%; }
+@container listening (max-height: 420px) {
+  .web-player .playback-prompt[data-state='loading'] { gap: 0; font-size: 11px; line-height: 15px; }
+  .playback-prompt .read-feedback { height: 15px; line-height: 15px; }
+}
+@container listening (max-height: 345px) {
+  .playback-prompt .read-feedback { display: none; }
+}
 .web-player .big-wave span.lit,
 .web-player .playhead {
   background: var(--tone);

@@ -73,7 +73,8 @@ export function LibraryDirectory({
   choose,
   storage,
   changeNames,
-}: Navigation & { changeNames: boolean }) {
+  loading,
+}: Navigation & { changeNames: boolean; loading: boolean }) {
   const mobile = useMobileFind();
   const [search, setSearch] = useState('');
   const [near, setNear] = useState(false);
@@ -134,7 +135,7 @@ export function LibraryDirectory({
           </span>
         </span>
         <span className="muted" id={id === 'starred' ? 'starred-count' : undefined}>
-          {formatNumber(total)}
+          {loading && !id && !targets.length ? '…' : formatNumber(total)}
         </span>
       </button>
     );
@@ -203,7 +204,7 @@ export function LibraryDirectory({
               {items.map(({ id, entry, count }) => item(id, rosterName(entry, lang), count, entry))}
             </div>
           ))}
-          {!groups.length && search.trim() && (
+          {!loading && !groups.length && search.trim() && (
             <p className="empty">{t('没有匹配的对象', 'No matching entries')}</p>
           )}
         </div>

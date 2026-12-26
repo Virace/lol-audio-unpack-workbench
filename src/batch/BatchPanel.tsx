@@ -205,7 +205,11 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
         <Segments
           options={[
             ['scope', t('范围', 'Scope')],
-            ['targets', t('对象', 'Targets') + (range.selected.length ? ' · ' + range.selected.length : '')],
+            [
+              'targets',
+              t('对象', 'Targets') +
+                (range.waiting ? ' · …' : range.selected.length ? ' · ' + range.selected.length : ''),
+            ],
             ['task', t('任务', 'Task')],
             ...(has('history') ? [['history', t('记录', 'History')] as const] : []),
           ]}

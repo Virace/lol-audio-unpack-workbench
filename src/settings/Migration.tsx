@@ -1,7 +1,8 @@
 import { has } from '../shared/runtime';
 import { operations } from '../shared/operations';
 import { useEffect, useState } from 'react';
-import { errorText, localizedError, localizedMessage, requestSuffix } from '../shared/http';
+import { errorText, localizedError, localizedMessage, useOnline } from '../shared/http';
+import { Icon } from '../shared/Icon';
 import { t, formatNumber, useLanguage } from '../shared/i18n';
 import { clearProblem, closeDialog, CopyNumber, problem, showDialog, toast } from '../shared/dialog';
 import { stop } from '../player/player';
@@ -9,6 +10,7 @@ import { stop } from '../player/player';
 import type { Migration as Progress } from '../../contract/v1';
 function Migration({ chooseOutput }: { chooseOutput: () => void }) {
   useLanguage();
+  const online = useOnline();
   const [state, setState] = useState<Progress>();
   const [resuming, setResuming] = useState(false);
   const stopped = state?.status === 'paused' || state?.status === 'failed';
@@ -57,43 +59,84 @@ function Migration({ chooseOutput }: { chooseOutput: () => void }) {
     }
   }
 
-  const amount = formatNumber(state?.done ?? 0);
-  const count = state?.total
-    ? amount + ' / ' + formatNumber(state.total) + t(' 个文件', ' files')
-    : t('已检查 ' + amount + ' 个文件', 'Files checked · ' + amount);
+  const { done, total } = state ?? {};
+  const known = done != null && !!total && done <= total;
+  const count =
+    done == null
+      ? ''
+      : known
+        ? formatNumber(done) + ' / ' + formatNumber(total) + t(' 个文件', total === 1 ? ' file' : ' files')
+        : t('已检查 ' + formatNumber(done) + ' 个文件', 'Files checked · ' + formatNumber(done));
+  const message = stopped
+    ? state.status === 'failed'
+      ? t('迁移失败', 'Move failed')
+      : t('迁移已暂停', 'Move paused')
+    : !online
+      ? t('迁移状态待确认', 'Move status unknown')
+      : localizedMessage(
+          state?.message_code,
+          state?.message || (known ? t('正在迁移原件', 'Moving originals') : t('正在检查文件', 'Checking files')),
+        );
   return (
     <>
-      <p id="move-message">
-        {stopped
-          ? t('迁移已暂停', 'Move paused')
-          : localizedMessage(state?.message_code, state?.message ?? t('正在检查文件…', 'Checking files…'))}
-      </p>
-      <progress
-        id="move-progress"
-        hidden={stopped}
-        max={state?.total || undefined}
-        value={state?.total ? state.done : undefined}
-      />
-      <div id="move-count" className="muted">
-        {stopped
-          ? localizedError(state) ||
-            t(
-              '上次迁移未完成，继续时会核对已移动的文件。',
-              'The last move did not finish. Resuming will verify files already moved.',
-            )
-          : state && count}
+      <div className="move-feedback">
+        <div className="move-heading">
+          <strong id="move-message" role="status">
+            {message}
+          </strong>
+          {stopped ? (
+            <button
+              className="btn btn-primary"
+              onClick={retry}
+              disabled={resuming}
+              aria-busy={resuming || undefined}
+            >
+              {resuming ? (
+                <span className="action-label">
+                  <Icon name="spinner" size={14} />
+                  {t('正在继续', 'Resuming')}
+                </span>
+              ) : state.status === 'paused' ? (
+                t('继续迁移', 'Resume move')
+              ) : (
+                t('重新选择目录', 'Choose another folder')
+              )}
+            </button>
+          ) : (
+            <span id="move-count" className="muted">
+              {online && count}
+            </span>
+          )}
+        </div>
+        {stopped ? (
+          <small>
+            {localizedError(state) ||
+              (state.status === 'paused'
+                ? t(
+                    '上次迁移未完成，继续时会核对已移动的文件。',
+                    'The last move did not finish. Resuming will verify files already moved.',
+                  )
+                : t('请检查存储位置。', 'Check your storage location.'))}
+          </small>
+        ) : (
+          <progress
+            id="move-progress"
+            className="loading-meter"
+            aria-labelledby="move-message"
+            aria-valuetext={count || undefined}
+            hidden={!online}
+            max={known ? total : undefined}
+            value={known ? done : undefined}
+          />
+        )}
         {state?.request_id && (
-          <>
-            {requestSuffix(state.request_id)}
+          <small>
+            {t('编号 ', 'ID ')}
+            {state.request_id}
             <CopyNumber number={state.request_id} />
-          </>
+          </small>
         )}
       </div>
-      {stopped && (
-        <button className="btn btn-primary" onClick={retry} disabled={resuming}>
-          {state.status === 'paused' ? t('继续迁移', 'Resume move') : t('重新选择目录', 'Choose another folder')}
-        </button>
-      )}
       <p>
         {t(
           '完成后自动返回工作台。已经导出的文件仍在原处。',

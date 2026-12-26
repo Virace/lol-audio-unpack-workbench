@@ -1,5 +1,4 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { t, useLanguage } from './i18n';
 import { memoryOnly, onCacheChange, readMeter } from './read-progress';
 import { has } from './runtime';
@@ -16,43 +15,9 @@ export function useDisplayStage<T extends string>(stage: T, delay = 200) {
   return visible;
 }
 
-function Transition({ children, slide }: { children: ReactNode; slide?: boolean }) {
-  const present = useIsPresent();
-  const shift = slide ? 5 : 0;
-  return (
-    <motion.span
-      aria-hidden={!present}
-      initial={{ opacity: 0, y: shift }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -shift }}
-      transition={{ duration: slide ? 0.18 : 0.15, ease: 'easeOut' }}
-    >
-      {children}
-    </motion.span>
-  );
-}
-
-// 只在阶段变化时交叠淡换。计时、字节和速度沿用原节点，不逐个采样重播动画。
-export function ProgressText({
-  phase,
-  children,
-  slide,
-}: {
-  phase?: string;
-  children: ReactNode;
-  slide?: boolean;
-}) {
-  const reduced = useReducedMotion();
-  if (reduced) return phase ? <span>{children}</span> : null;
-  return (
-    <AnimatePresence initial={false}>
-      {phase && (
-        <Transition key={phase} slide={slide}>
-          {children}
-        </Transition>
-      )}
-    </AnimatePresence>
-  );
+// 阶段切换时只淡入新文字，数值更新沿用原节点。
+export function ProgressText({ phase, children }: { phase: string; children: ReactNode }) {
+  return <span key={phase}>{children}</span>;
 }
 
 export function CacheNotice() {
@@ -60,9 +25,7 @@ export function CacheNotice() {
   const volatile = useSyncExternalStore(onCacheChange, memoryOnly);
   if (!volatile) return null;
   return (
-    <small role="status">
-      {t('站点缓存不可用，本次使用内存。', 'Site cache unavailable. Using memory for this session.')}
-    </small>
+    <small role="status">{t('站点缓存不可用，本次使用内存。', 'Site cache unavailable. Using memory.')}</small>
   );
 }
 
@@ -81,59 +44,72 @@ function speedLabel(bytesPerSecond: number) {
 export function ReadRate({ signal }: { signal: AbortSignal }) {
   const meter = readMeter(signal);
   const speed = useSyncExternalStore(meter.subscribe, meter.rate);
-  return <span className="read-rate">{!signal.aborted && speed != null && speedLabel(speed)}</span>;
+  if (signal.aborted || speed == null) return null;
+  return <span className="read-rate">{speedLabel(speed)}</span>;
 }
 
-function useReadFeedback(signal: AbortSignal, grouped: boolean) {
+function useReadFeedback(signal: AbortSignal, compact: boolean, grouped: boolean) {
   useLanguage();
   const meter = readMeter(signal);
   const data = useSyncExternalStore(meter.subscribe, meter.read);
   const speed = useSyncExternalStore(meter.subscribe, meter.rate);
-  const active = speed != null && data?.phase !== 'retrying' ? 'reading' : (data?.phase ?? 'reading');
-  const settled = useDisplayStage(active, 320);
-  if (signal.aborted || (!data && !grouped)) return null;
-  const { role, attempt, max_attempts, completed, total } = data ?? {};
-  const bytes = data?.bytes ?? meter.received;
-  const phase = active === 'retrying' || active === settled ? active : 'reading';
+  if (signal.aborted || !data) return;
+  const { phase, role, attempt, max_attempts, completed, total, bytes } = data;
   const retry = phase === 'retrying';
   const stage = {
-    retrying: t('正在重试', 'Retrying'),
+    retrying: compact ? t('重试', 'Retry') : t('正在重试', 'Retrying'),
     cached: t('缓存命中', 'From cache'),
-    waiting: t('正在等待响应', 'Waiting for a response'),
+    waiting: compact ? t('等待响应', 'Waiting') : t('等待响应', 'Waiting for response'),
     processing: t('正在处理', 'Processing'),
     reading: t('正在读取', 'Reading'),
   }[phase];
-  const short = phase === 'waiting' ? t('等待响应', 'Waiting') : stage;
-  const rate = !retry && speed != null ? speedLabel(speed) : '';
-  const retries = retry && attempt && [attempt, max_attempts].filter(Boolean).join('/');
-  const count = total && completed != null && completed <= total && completed + '/' + total;
+  const retries =
+    retry &&
+    attempt &&
+    [attempt, max_attempts && max_attempts >= attempt && max_attempts].filter(Boolean).join(' / ');
+  const count =
+    completed == null
+      ? ''
+      : total && completed <= total
+        ? completed + ' / ' + total
+        : t(`已处理 ${completed} 项`, `${completed} processed`);
   const size = bytes > 0 ? byteLabel(bytes) : '';
-  const title = [role, stage, retries, count, size, rate].filter(Boolean).join(' · ');
-  const label = [!grouped && role, short, retries].filter(Boolean).join(' · ');
-  const compactStage = retry && attempt ? t('重试 ', 'Retry ') + attempt : short;
-  return { phase, compactStage, label, count, size, rate, title };
+  const rate = speed == null ? '' : speedLabel(speed);
+  const label = [!grouped && role, stage, retries].filter(Boolean).join(' · ');
+  const title = [label, count, size, rate].filter(Boolean).join(' · ');
+  return { phase, label, count, size, rate, title };
 }
 
-type FeedbackProps = { signal: AbortSignal; compact?: boolean; grouped?: boolean; fallback?: string };
+type FeedbackProps = {
+  signal: AbortSignal;
+  layout?: 'center' | 'caption' | 'compact' | 'inline';
+  fallback?: string;
+  // 交付已标明读取或重试时，不重复阶段。保留真实的传输量。
+  delivery?: 'reading' | 'retrying';
+};
 
-export function ReadFeedback({ signal, compact, grouped = false, fallback }: FeedbackProps) {
-  const feedback = useReadFeedback(signal, grouped);
+export function ReadFeedback({ signal, layout = 'inline', fallback, delivery }: FeedbackProps) {
+  const compact = layout === 'compact' || layout === 'caption';
+  const feedback = useReadFeedback(signal, compact, layout === 'center');
   if (!has('readProgress')) return fallback ?? null;
-  const text = feedback ? feedback.rate || feedback.compactStage : fallback;
+  const redundant = delivery === 'retrying' || (delivery === 'reading' && feedback?.phase === 'reading');
+  const phase = !redundant && (feedback?.phase ?? fallback);
   return (
-    <span className="read-feedback" data-compact={compact || undefined} title={feedback?.title}>
-      {compact ? (
-        <span>{text}</span>
-      ) : (
-        <span className="read-metrics">
-          <span className="read-label">
-            <ProgressText phase={feedback?.phase ?? fallback}>{feedback?.label ?? fallback}</ProgressText>
+    <span className="read-feedback" data-layout={layout} title={feedback?.title}>
+      <span className="read-line">
+        {phase && (
+          <span className="read-label" data-phase={phase} role="status">
+            <span key={phase}>{feedback?.label ?? fallback}</span>
           </span>
-          <span className="read-count">{feedback?.count || ''}</span>
-          <span className="read-size">{feedback?.size}</span>
-          <span className="read-rate">{feedback?.rate}</span>
-        </span>
-      )}
+        )}
+        {feedback && (
+          <span className="read-metrics">
+            {!compact && feedback.count && <span className="read-count">{feedback.count}</span>}
+            {!compact && feedback.size && <span className="read-size">{feedback.size}</span>}
+            {delivery !== 'retrying' && feedback.rate && <span className="read-rate">{feedback.rate}</span>}
+          </span>
+        )}
+      </span>
     </span>
   );
 }

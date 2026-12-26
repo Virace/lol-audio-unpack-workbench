@@ -19,13 +19,14 @@
   .sound-row [data-duration][aria-busy='true'] > span { animation: parameter-in .15s ease-out; }
 }
 @keyframes parameter-in { from { opacity: .35; } }
-.parameter-progress, .parameter-issue, .parameter-notice {
+.parameter-issue, .parameter-notice {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 3px 6px;
   font-size: 12px;
 }
+#details #specs { min-height: 18px; line-height: 18px; }
 #specs.parameter-progress { color: var(--text-2); }
 #specs.parameter-issue {
   flex-direction: column;

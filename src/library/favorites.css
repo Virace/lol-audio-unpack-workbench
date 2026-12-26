@@ -106,8 +106,19 @@ html:lang(en) #library-language {
   opacity: .6;
   pointer-events: none;
 }
+.library-skeleton {
+  margin: 18px 14px;
+  height: 60px;
+  background:
+    linear-gradient(var(--surface-2) 0 0) 0 0 / 64% 12px no-repeat,
+    linear-gradient(var(--surface-2) 0 0) 0 50% / 89% 12px no-repeat,
+    linear-gradient(var(--surface-2) 0 0) 0 100% / 72% 12px no-repeat;
+}
 #library-size {
+  display: flex;
+  align-items: center;
   font-variant-numeric: tabular-nums;
+  min-height: 1lh;
 }
 #favorites .hero-id {
   flex-wrap: wrap;
@@ -125,7 +136,15 @@ html:lang(en) #library-language {
 }
 #library-select-all {
   color: var(--primary);
+  display: grid;
+  justify-items: center;
 }
+#library-select-all > span { grid-area: 1 / 1; }
+#library-select-all > [aria-hidden=true] { visibility: hidden; }
+#favorite-count, #favorite-selected { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#favorite-count { display: flex; align-items: center; min-width: calc(7em + 19px); line-height: 18px; }
+#library-all-label:lang(en) { min-width: 6em; }
+#favorite-count:lang(en) { min-width: 9em; }
 #find #library-tags {
   gap: 4px;
   overflow-x: auto;

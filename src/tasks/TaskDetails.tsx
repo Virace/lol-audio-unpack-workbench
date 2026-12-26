@@ -5,6 +5,7 @@ import type { LogEntry } from '../../contract/v1/operations';
 import { formatNumber, t, useLanguage } from '../shared/i18n';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { CopyNumber } from '../shared/dialog';
+import { Icon } from '../shared/Icon';
 import { directories, displayFolder } from '../shared/paths';
 import { active, historyError, progressCount, statusText, targetCount, taskLabel } from './task-view';
 import { date, optionsFor, scopeRows, text, type Names } from './task-history';
@@ -19,6 +20,7 @@ export function Badge({ status }: { status: TaskStatus }) {
 
 function Log({ id }: { id: string }) {
   const [lines, setLines] = useState<LogEntry[]>([]);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>();
   const phases: Record<string, string> = {
     submitted: t('已提交', 'Submitted'),
@@ -31,6 +33,7 @@ function Log({ id }: { id: string }) {
   useEffect(() => () => request.current?.abort(), []);
   async function toggle(open: boolean) {
     request.current?.abort();
+    setLoading(open);
     if (!open) return;
     const controller = (request.current = new AbortController());
     try {
@@ -41,11 +44,18 @@ function Log({ id }: { id: string }) {
       }
     } catch (err) {
       if (!controller.signal.aborted) setError(err);
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
     }
   }
   return (
     <details className="record-log" onToggle={(e) => toggle(e.currentTarget.open)}>
-      <summary>{t('本次过程', 'Task activity')}</summary>
+      <summary>
+        <span className="loading-label" aria-busy={loading || undefined}>
+          {t('本次过程', 'Task activity')}
+          {loading && <Icon name="spinner" size={13} />}
+        </span>
+      </summary>
       <div>
         {error
           ? errorText(error)

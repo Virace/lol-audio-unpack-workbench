@@ -9,17 +9,18 @@
 :is(#batch-live, #record-progress, #batch-finished):not([hidden]) ~ .right-scroll { padding-top: 0; }
 #batch-finished { color: var(--text-2); font-size: 12px; background: var(--surface); border-radius: 6px; padding: 9px 12px; }
 #batch-finished button { margin-left: 8px; color: var(--primary); }
-.live-task .run-main, .run-now { display: flex; align-items: center; gap: 7px; }
-.live-task .run-main { flex-wrap: wrap; }
-.run-main strong { color: var(--primary); }
-.run-count { margin-right: auto; white-space: nowrap; }
-.run-main [data-stop] { position: relative; z-index: 1; padding: 2px 5px; height: auto; color: var(--text-2); }
-.run-main [data-stop]:enabled:hover { background: var(--err-bg); color: var(--err); }
-.live-task progress { accent-color: var(--primary); height: 6px; width: 100%; border: none; border-radius: 5px; overflow: hidden; }
-.live-task progress::-webkit-progress-bar { background: var(--surface-2); }
-.live-task progress::-webkit-progress-value { background: var(--primary); border-radius: 5px; }
-.live-task .run-now { color: var(--text-2); justify-content: space-between; font-size: 11.5px; }
-.run-now span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-task .run-main, .run-now { display: flex; align-items: center; gap: 7px; min-height: 20px; }
+.live-task .run-main { justify-content: space-between; }
+.run-main strong { color: var(--text); flex-shrink: 0; max-width: 100%; }
+.run-main[data-disconnected] strong { color: var(--warn); }
+.run-main[data-disconnected] + progress { visibility: hidden; }
+.run-main strong, .run-count, .run-now span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-count { color: var(--primary); }
+.live-task .run-now { color: var(--text-2); font-size: 11.5px; }
+.run-now span { flex: 1; }
+.run-now [data-stop] { position: relative; z-index: 1; padding: 2px 5px; height: 20px; color: var(--text-2); }
+.run-now [data-stop]:disabled { visibility: hidden; }
+.run-now [data-stop]:enabled:hover { background: var(--err-bg); color: var(--err); }
 .run-details { position: absolute; inset: 0; background: transparent; border: 0; border-radius: inherit; cursor: pointer; }
 .run-details:hover { box-shadow: inset 0 0 0 1px var(--primary); }
 dialog.confirm-action { width: min(396px, 94vw); }
@@ -43,9 +44,8 @@ dialog.confirm-action { width: min(396px, 94vw); }
 }
 /* 收起时只让进度条附近接收指针，文字下方仍可点击、滚动。 */
 #global-task {
-  width: fit-content;
+  width: 184px;
   max-width: calc(100vw - 24px);
-  min-width: min(157px, calc(100vw - 24px));
   padding: 7px 11px;
   gap: 6px;
   opacity: .58;
@@ -53,14 +53,12 @@ dialog.confirm-action { width: min(396px, 94vw); }
   box-shadow: 0 3px 14px rgb(0 0 0 / .14);
   transition: var(--control-transition);
 }
-#global-task .run-main { justify-content: space-between; flex-wrap: nowrap; min-height: 20px; }
-#global-task .run-main strong, #global-task [data-stop] { flex: none; }
-#global-task .run-count { margin-right: 0; overflow: hidden; text-overflow: ellipsis; }
+#global-task:lang(en) { width: 224px; }
 #global-task progress, .task-handle { grid-area: 2 / 1; }
 #global-task progress { height: 4px; }
 /* 在窗口底部也为详情留出空间，悬停展开时进度条不会跳出鼠标下方。 */
-#global-task[data-expanded='false'] { margin-bottom: 24px; }
-#global-task[data-expanded='false'] :is([data-stop], .run-now, .run-details) { display: none; }
+#global-task[data-expanded='false'] { margin-bottom: 26px; }
+#global-task[data-expanded='false'] :is(.run-now, .run-details) { display: none; }
 #global-task[data-expanded='true'] {
   width: 283px;
   opacity: 1;
@@ -69,7 +67,6 @@ dialog.confirm-action { width: min(396px, 94vw); }
 }
 #global-task:lang(en)[data-expanded='true'] { width: 304px; }
 #global-task[data-expanded='true'] .run-main { gap: 4px; }
-#global-task .run-now { min-height: 18px; }
 #global-task .run-details { z-index: 0; }
 #global-task .run-details:focus-visible { outline: 2px solid var(--primary); }
 .task-handle {

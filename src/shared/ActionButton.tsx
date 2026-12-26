@@ -13,7 +13,7 @@ export function ActionButton({ children, busy, icon, disabled, type = 'button', 
     <button {...props} type={type} disabled={disabled || busy} aria-busy={busy || undefined}>
       <span className="action-label" key={children}>
         {children}
-        {busy ? <Icon name="refresh" /> : icon && <Icon name={icon} />}
+        {busy ? <Icon name="spinner" /> : icon && <Icon name={icon} />}
       </span>
     </button>
   );

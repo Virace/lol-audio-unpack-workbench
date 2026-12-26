@@ -55,16 +55,36 @@ function LocationSearch({ id, queue, entryScope, onChoose }: Props) {
   return (
     <>
       <div id="scan" className="muted">
-        {done
-          ? t(
+        {done ? (
+          <span role="status">
+            {t(
               `已查 ${checked}/${queue.length} 个对象 · 找到 ${matches} 处 · 未核实 ${skipped.length} 个对象`,
               `Checked ${checked} of ${queue.length} · Found ${matches} · Unverified ${skipped.length}`,
-            )
-          : t(
-              `正在查询 ${current} · ${checked}/${queue.length} · 已找到 ${matches} 处`,
-              `Checking ${current} · ${checked}/${queue.length} · Found ${matches}`,
             )}
-        {!done && read && <ReadFeedback signal={read} compact />}
+          </span>
+        ) : (
+          <>
+            <div className="line space">
+              <strong title={current}>
+                {t('正在查询 ', 'Checking ')}
+                {current}
+              </strong>
+              <span>
+                {checked} / {queue.length}
+              </span>
+            </div>
+            <progress
+              className="loading-meter"
+              aria-label={t('已查询对象', 'Entries checked')}
+              value={checked}
+              max={queue.length}
+            />
+            <div className="line">
+              <span>{t(`已找到 ${matches} 处`, `${matches} found`)}</span>
+              {read && <ReadFeedback signal={read} layout="compact" />}
+            </div>
+          </>
+        )}
       </div>
       <div id="hits">
         {found.map(({ entry, hits }) => {
@@ -101,7 +121,7 @@ function LocationSearch({ id, queue, entryScope, onChoose }: Props) {
         ))}
       </details>
       <DialogFooter>
-        <small>
+        <small style={{ visibility: done ? 'hidden' : 'visible' }}>
           {t(
             '查询当前来源的全部对象和皮肤。关闭窗口即停止后续查询。',
             'Searching all entries and skins in this source. Close this dialog to stop.',

@@ -38,7 +38,7 @@ class ReadMeter {
   private executions = new Map<string, number>();
   private bytes = 0;
   private current?: ReadProgress;
-  private pending = new Set<CallContext>();
+  private pending = new Map<string, ReadProgress | undefined>();
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -47,17 +47,19 @@ class ReadMeter {
   read = () => this.snapshot;
   // 网速按操作采样，独立于单个请求的开始和结束。
   rate = () => this.speed;
-  // 多个串行请求属于同一次检索。请求之间没有传输状态，已接收的总量仍有效。
-  get received() {
-    return this.bytes;
-  }
   start(ctx: CallContext) {
-    this.pending.add(ctx);
+    this.pending.set(ctx.request_id, undefined);
   }
   finish(ctx: CallContext) {
-    this.pending.delete(ctx);
-    if (!this.pending.size) {
+    this.pending.delete(ctx.request_id);
+    // 已经退出的订阅不能继续显示为本批次的阶段，尚未回报的请求也不能假定为读取中。
+    if (this.current?.request_id === ctx.request_id) {
       this.current = undefined;
+      for (const active of this.pending.values()) {
+        if (active) this.current = active;
+        if (active?.phase === 'reading') break;
+      }
+      if (!this.pending.size) this.samples.length = 0;
       this.refresh();
     }
   }
@@ -70,9 +72,14 @@ class ReadMeter {
       this.executions.set(key, Math.max(before, loaded));
       if (this.executions.size > 4096) this.executions.delete(this.executions.keys().next().value!);
     }
+    const previous = this.current;
+    this.pending.set(event.request_id, event);
     this.current = event;
-    // 等候中的并发请求不代表仍在下载。最后提供字节的请求重试后，重新积累样本。
-    if (event.phase === 'retrying' && event.request_id === this.lastTransfer) {
+    // 单个请求离开读取阶段后重新积累样本。并发读取中只让实际传输方的重试中断采样。
+    if (
+      event.phase !== 'reading' &&
+      (this.pending.size === 1 || (event.phase === 'retrying' && event.request_id === this.lastTransfer))
+    ) {
       this.samples.length = 0;
       this.speed = undefined;
     }
@@ -81,15 +88,17 @@ class ReadMeter {
       for (const listener of storageListeners) listener();
     }
     if (delta > 0 && event.phase !== 'cached') {
-      this.lastTransfer = event.request_id;
       this.bytes += delta;
+    }
+    if (delta > 0 && event.phase === 'reading') {
+      this.lastTransfer = event.request_id;
       const at = performance.now();
       const last = this.samples.at(-1);
       if (last && at - last.at < 80) last.bytes = this.bytes;
       else this.samples.push({ at, bytes: this.bytes });
       while (this.samples.length && at - this.samples[0].at > 2000) this.samples.shift();
     }
-    if (this.timer === undefined) this.refresh();
+    if (this.timer === undefined || (previous?.phase !== event.phase && this.pending.size === 1)) this.refresh();
     else this.dirty = true;
   }
 
@@ -97,22 +106,20 @@ class ReadMeter {
     clearTimeout(this.timer);
     this.timer = undefined;
     this.dirty = false;
-    const event = this.current;
+    let event = this.current;
     const now = performance.now();
     const first = this.samples[0];
     const last = this.samples.at(-1);
-    // 同一批次里，最后回报的请求可能正在解码，其他请求仍在传输。按整批实际新增字节采样，
-    // 短暂的处理间隙沿用最近读数，停止接收、重试或操作结束时清空。
+    // 聚合时只让仍在读取的请求携带速度。单个操作进入等待、处理、缓存或重试即撤掉旧读速。
     const recent = last && now - last.at < 1250;
-    if (!recent) {
+    if (recent && event?.phase !== 'reading' && event?.phase !== 'retrying' && this.pending.size > 1) {
+      const transfer = this.lastTransfer && this.pending.get(this.lastTransfer);
+      if (transfer && transfer.phase === 'reading') event = transfer;
+    }
+    if (!recent || event?.phase !== 'reading') {
       this.speed = undefined;
-      this.samples.length = 0;
-    } else if (
-      event &&
-      (event.phase === 'reading' || (this.pending.size > 1 && now - last.at < 320)) &&
-      now - first.at >= 250 &&
-      last.bytes > first.bytes
-    )
+      if (!recent) this.samples.length = 0;
+    } else if (now - first.at >= 250 && last.bytes > first.bytes)
       this.speed = ((last.bytes - first.bytes) * 1000) / (now - first.at);
     this.snapshot = event && {
       phase: event.phase,

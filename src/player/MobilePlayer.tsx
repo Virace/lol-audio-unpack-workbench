@@ -21,7 +21,7 @@ function clock(seconds: number) {
 }
 
 function statusText({ phase, position, duration }: PreviewState) {
-  if (phase === 'loading') return t('加载中…', 'Loading…');
+  if (phase === 'loading') return t('加载中', 'Loading');
   if (phase === 'blocked') return t('点击播放继续', 'Tap Play to continue');
   if (phase === 'failed') return t('试听失败', 'Playback failed');
   // 很多音效不足一秒，短片段保留和列表相同的百分秒精度。
@@ -131,7 +131,7 @@ export function MobilePlayer({ title, state, progress, signal }: Props) {
           <b>{title}</b>
           <small id="mini-player-status">
             {!expanded && state.phase === 'loading' && signal ? (
-              <ReadFeedback signal={signal} compact fallback={statusText(state)} />
+              <ReadFeedback signal={signal} layout="compact" fallback={statusText(state)} />
             ) : (
               statusText(state)
             )}

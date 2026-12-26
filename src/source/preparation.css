@@ -15,7 +15,7 @@
   min-width: 0;
   min-height: 300px;
   padding-block: 8px;
-  gap: 10px;
+  gap: 6px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -29,73 +29,88 @@
   color: var(--tone);
 }
 .source-preparation .orbit-progress .progress-art { width: 106px; }
-.source-preparation .progress-message { width: 100%; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.source-preparation .progress-title { line-height: 22px; }
-.source-preparation .progress-detail { color: var(--muted); flex-wrap: nowrap; line-height: 19px; }
-.source-preparation :is(.source-name, .progress-stage > span) {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.source-preparation .progress-content { gap: 14px; }
+.source-preparation .progress-title { font-size: 16px; line-height: 23px; }
+.source-view .source-preparation > .link { color: var(--muted); }
 .source-preparation > .link:disabled { visibility: hidden; }
 .source-read-status {
-  width: min(100%, 320px);
-  min-height: 20px;
+  width: min(100%, 340px);
+  min-height: 86px;
   min-width: 0;
   color: var(--muted);
   font-size: 13px;
 }
-.source-read-status > .read-feedback { display: grid; height: 20px; line-height: 20px; }
-.source-read-status[data-portraits] { display: grid; grid-template-rows: 116px auto; }
-.source-read-status small { display: block; }
+/* 名单、头像和最终交接共用同一块空间。预备期间取消按钮不随计数、失败或提前进入开关移动。 */
+.source-read-notes { min-height: 36px; width: 100%; color: var(--muted); }
+.source-read-notes small {
+  display: block;
+  font-size: 12px;
+  line-height: 18px;
+  text-wrap: balance;
+}
 .portrait-progress, .portrait-status {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
   min-width: 0;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 .portrait-progress {
-  grid-template-rows: 20px 6px 28px 42px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 21px 5px 17px 34px;
+  gap: 3px;
 }
 .portrait-count, .portrait-actions {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
   min-width: 0;
+  gap: 10px;
+  white-space: nowrap;
+}
+.portrait-count { color: var(--tone, var(--text)); }
+.portrait-progress .portrait-count {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   gap: 6px;
 }
-.portrait-count [role='status'] { color: var(--tone, var(--text)); }
-.portrait-count .read-rate { min-width: 11ch; height: 20px; line-height: 20px; }
-.portrait-actions > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.portrait-actions .btn { flex: none; }
-.portrait-progress .btn-primary {
-  grid-row: 4;
-  place-self: center;
-  max-width: 100%;
-  min-height: 34px;
-  height: auto;
-  padding-block: 4px;
+.portrait-progress .portrait-count > :first-child { grid-column: 2; }
+.portrait-progress .portrait-count > :last-child:not(:only-child) { justify-self: start; }
+.portrait-count > *, .portrait-issues {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.portrait-count > span:first-of-type { flex: none; }
+.portrait-issues { color: var(--warn); font-size: 12px; align-self: center; }
+.portrait-progress .portrait-actions .btn {
+  height: 34px;
+  min-width: 0;
+  padding-inline: 9px;
+  font-size: 12px;
+  line-height: 15px;
   white-space: normal;
 }
-.portrait-progress progress, .portrait-status progress {
-  display: block;
-  width: 100%;
-  height: 6px;
-  border: 0;
-  border-radius: 4px;
-  appearance: none;
-  overflow: hidden;
-  background: var(--surface-2);
-  accent-color: var(--primary);
+.portrait-progress:has(.btn-sec) .btn-primary { flex: none; }
+.source-preparation:has(.portrait-progress .btn-sec) :is(.spinning-record, .orbit-star) {
+  animation-play-state: paused;
 }
-:is(.portrait-progress, .portrait-status) progress::-webkit-progress-bar { background: var(--surface-2); }
-:is(.portrait-progress, .portrait-status) progress::-webkit-progress-value { background: var(--primary); border-radius: 4px; }
-:is(.portrait-progress, .portrait-status) progress::-moz-progress-bar { background: var(--primary); border-radius: 4px; }
-.portrait-status { padding: 4px 12px 8px; gap: 3px; font-size: 12px; color: var(--text-2); }
-.portrait-status .portrait-actions { min-height: 26px; }
+.portrait-status {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 19px 5px 26px;
+  align-items: center;
+  padding: 4px 12px 8px;
+  gap: 5px 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.portrait-status :is(.portrait-count, .loading-meter) { grid-column: 1 / -1; }
+.portrait-status .portrait-count { justify-content: space-between; }
+.portrait-status .portrait-count strong { font-weight: 500; }
+.portrait-status .portrait-issues { text-align: left; }
 @media (max-height: 540px) {
   .source-preparation .orbit-progress { height: 126px; }
-  .source-view .source-preparation { min-height: 196px; }
+  .source-preparation .orbit-progress .progress-art { width: 62px; }
+  .source-preparation .progress-content { gap: 6px; }
+  .source-view .source-preparation { min-height: 196px; gap: 4px; }
 }

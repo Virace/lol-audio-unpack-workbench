@@ -46,10 +46,18 @@ function Ownership({ track }: { track: Track }) {
       `Owner ${result.owner} · Declared by ${result.declared_by.join(', ')}`,
     );
   return (
-    <button className="btn btn-sec btn-xs" id="owner" disabled={!!checking} onClick={check}>
-      {checking ? tr('正在核对归属', 'Checking ownership') : tr('核对皮肤归属', 'Check skin ownership')}
-      {checking && <ReadFeedback signal={checking} compact />}
-    </button>
+    <div className="owner-check">
+      <button
+        className="btn btn-sec btn-xs"
+        id="owner"
+        disabled={!!checking}
+        aria-busy={!!checking}
+        onClick={check}
+      >
+        {checking ? tr('正在核对归属', 'Checking ownership') : tr('核对皮肤归属', 'Check skin ownership')}
+      </button>
+      {checking && <ReadFeedback signal={checking} layout="compact" />}
+    </div>
   );
 }
 
@@ -115,10 +123,7 @@ function Details({ row, mixed }: { row: Row; mixed: boolean }) {
           {t.asset_id}
         </Field>
       )}
-      <div className="kv">
-        <div className="kv-k">{tr('音频参数', 'Audio details')}</div>
-        <TrackSpecs track={t} />
-      </div>
+      <TrackSpecs track={t} />
       {usage && (
         <Field
           label={

@@ -23,16 +23,19 @@ export function ReviewFeedback({ state, listed, classic, retry }: CheckProps) {
     return listed ? t('正在核对独立音频', 'Checking unique audio') : t('正在读取皮肤', 'Loading skins');
   }
   return (
-    <div className="skin-feedback" role="status">
+    <div className="skin-feedback">
       {phase === 'failed' ? (
         <details>
           <summary>{failure}</summary>
           {errorText(state.error)}
         </details>
       ) : (
-        message()
+        <span className="loading-label" role="status">
+          {pending && <Icon name="spinner" size={14} />}
+          {message()}
+        </span>
       )}
-      {pending && signal && <ReadFeedback signal={signal} compact />}
+      {pending && signal && <ReadFeedback signal={signal} layout={listed ? 'compact' : 'caption'} />}
       {(phase === 'failed' || phase === 'partial') && (
         <button className="btn btn-ghost btn-xs" onClick={retry}>
           {listed ? t('重新核对', 'Check again') : t('重试', 'Retry')}
@@ -56,7 +59,10 @@ export function PictureFeedback({ status, view, retry, skin }: PictureProps) {
   const label = main ? t('重试原画', 'Retry artwork') : t('重试缩略图', 'Retry preview');
   const failure = status.state === 'failed' && errorText(status.error);
   return (
-    <span className={view === 'cover' ? 'cover-feedback' : 'skin-picture-info'} role={main ? 'status' : undefined}>
+    <span
+      className={view === 'cover' ? 'cover-feedback' : 'skin-picture-info'}
+      role={view === 'slide' ? 'status' : undefined}
+    >
       {status.state === 'failed' ? (
         <button
           className={view === 'cover' ? undefined : 'skin-picture-retry'}
@@ -73,11 +79,14 @@ export function PictureFeedback({ status, view, retry, skin }: PictureProps) {
         </span>
       ) : status.state === 'loading' ? (
         <>
-          {t('正在载入原画', 'Loading artwork')}
-          {status.signal && <ReadFeedback signal={status.signal} compact />}
+          <span className="loading-label" role="status">
+            <Icon name="spinner" size={14} />
+            {t('正在载入原画', 'Loading artwork')}
+          </span>
+          {status.signal && <ReadFeedback signal={status.signal} layout="caption" />}
         </>
       ) : (
-        t('暂无图片', 'No artwork')
+        <span role={view === 'cover' ? 'status' : undefined}>{t('暂无图片', 'No artwork')}</span>
       )}
     </span>
   );

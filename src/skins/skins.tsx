@@ -260,12 +260,9 @@ function SkinPicker(options: PickerOptions) {
       `Showing ${shown} of ${data.groups.length} · ${picked} selected`,
     );
   const checking = state.phase === 'loading' || state.phase === 'idle';
-  const feedback = review &&
-    (batch
-      ? sharing || state.phase !== 'ready'
-      : !data || state.phase === 'failed' || state.phase === 'partial') && (
-      <ReviewFeedback state={state} listed={!!data} classic={classic} retry={() => void check(options, true)} />
-    );
+  const feedback = review && (state.phase !== 'ready' || (batch && sharing)) && (
+    <ReviewFeedback state={state} listed={!!data} classic={classic} retry={() => void check(options, true)} />
+  );
 
   function commit(ids: Set<number>) {
     if (!data || signal.aborted || !ids.size) return;
@@ -394,11 +391,7 @@ function SkinPicker(options: PickerOptions) {
             )}
             <label className="line skin-independent">
               {!batch && checking && (
-                <span
-                  className="skin-checking"
-                  role="status"
-                  aria-label={t('正在核对独立音频', 'Checking unique audio')}
-                >
+                <span className="skin-checking" aria-hidden="true">
                   <Icon name="spinner" />
                 </span>
               )}
@@ -430,7 +423,7 @@ function SkinPicker(options: PickerOptions) {
           </div>
         )}
       </div>
-      {data && feedback}
+      {data && (batch || !checking) && feedback}
       {batch && !art && controls}
       {multiple && (
         <HiddenSkins
@@ -491,6 +484,17 @@ function SkinPicker(options: PickerOptions) {
           <div className="skin-find-actions">
             {multiple ? (
               <>
+                {review && (
+                  <div className="skin-multi-status">
+                    {data && checking ? (
+                      feedback
+                    ) : (
+                      <span className="muted" role="status">
+                        {status}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <button
                   className="btn btn-ghost"
                   id="skin-cancel-multi"
@@ -512,9 +516,13 @@ function SkinPicker(options: PickerOptions) {
               </>
             ) : (
               <>
-                <span className="muted" id="skin-count" role="status">
-                  {data && t(`${shown} / ${data.groups.length} 款`, `${shown} of ${data.groups.length} skins`)}
-                </span>
+                {data && checking && feedback ? (
+                  feedback
+                ) : (
+                  <span className="muted" id="skin-count" role="status">
+                    {data && t(`${shown} / ${data.groups.length} 款`, `${shown} of ${data.groups.length} skins`)}
+                  </span>
+                )}
                 {canSelectMany && (
                   <button
                     className="btn btn-sec"

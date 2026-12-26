@@ -35,16 +35,23 @@ type Props = {
   onReload(): void;
 };
 
+function Activity({ label, signal }: { label: string; signal?: AbortSignal }) {
+  return (
+    <span className="selection-activity">
+      <span className="loading-label" role="status">
+        <Icon name="spinner" size={13} />
+        {label}
+      </span>
+      {signal && <ReadFeedback signal={signal} layout="compact" />}
+    </span>
+  );
+}
+
 function SharingNotice({ review, retry }: { review: SkinReview; retry(): void }) {
   useLanguage();
   const state = useReview(review);
   if (state.phase === 'loading')
-    return (
-      <small role="status">
-        {t(' · 正在核对独立音频', ' · Checking unique audio')}
-        {state.signal && <ReadFeedback signal={state.signal} compact />}
-      </small>
-    );
+    return <Activity label={t('正在核对独立音频', 'Checking unique audio')} signal={state.signal} />;
   if (state.phase !== 'failed' && state.phase !== 'partial') return null;
   return createPortal(
     <div role="status">
@@ -145,20 +152,25 @@ function SelectionBar({
               ? t('已选 ', 'Selected ') + selectedTotal
               : t(`已选清单 · ${selectedTotal} 条`, `Selection · ${selectedTotal}`)}
           </b>
+        ) : busy && !available ? (
+          <Activity label={t('正在读取声音', 'Loading sounds')} />
         ) : (
-          <span>{summary()}</span>
+          <span className="selection-count" title={summary()}>
+            {summary()}
+          </span>
         )}
         {listing && total > 0 && (
-          <small role="status">{t(' · 切换目录会清空勾选', ' · Changing lists clears selections')}</small>
+          <small role="status" className="selection-scope">
+            {t('切换目录会清空勾选', 'Changing lists clears selections')}
+          </small>
         )}
-        {sharing && <SharingNotice review={sharing} retry={onRetrySharing} />}
-        {!review && busy && (
-          <span
-            id="media-loading"
-            aria-label={available ? t('正在关联事件', 'Linking events') : t('正在读取声音', 'Loading sounds')}
+        {!review && (checking || (busy && !!available)) && (
+          <Activity
+            label={checking ? t('正在检查来源', 'Checking source') : t('正在关联事件', 'Linking events')}
+            signal={signal}
           />
         )}
-        {!review && (checking || (busy && !!available)) && <ReadFeedback signal={signal} compact />}
+        {sharing && <SharingNotice review={sharing} retry={onRetrySharing} />}
       </span>
       <div className="selection-tools">
         {!multiple && !has('setup') && (

@@ -28,21 +28,19 @@ export function flattenGroups(model: Search, source: Omit<Group, 'start'>[]) {
   const events = list.filter((g) => g.e).length;
   const interrupted = model.interrupted && !model.review && !rows.length;
   const summary = () =>
-    model.busy && !count
-      ? tr('正在读取声音…', 'Loading sounds…')
-      : interrupted
-        ? ''
-        : (events ? formatNumber(events) + tr(' 个事件 · ', events === 1 ? ' event · ' : ' events · ') : '') +
-          formatNumber(count) +
-          (model.mixed
-            ? tr(' 份音频', count === 1 ? ' sound' : ' sounds')
-            : tr(' 个媒体位置', count === 1 ? ' location' : ' locations')) +
-          (hidden
-            ? tr(
-                ` · 已隐藏 ${formatNumber(hidden)} 条共享`,
-                ` · ${formatNumber(hidden)} shared sound${hidden === 1 ? '' : 's'} hidden`,
-              )
-            : '');
+    interrupted || (model.busy && !count)
+      ? ''
+      : (events ? formatNumber(events) + tr(' 个事件 · ', events === 1 ? ' event · ' : ' events · ') : '') +
+        formatNumber(count) +
+        (model.mixed
+          ? tr(' 份音频', count === 1 ? ' sound' : ' sounds')
+          : tr(' 个媒体位置', count === 1 ? ' location' : ' locations')) +
+        (hidden
+          ? tr(
+              ` · 已隐藏 ${formatNumber(hidden)} 条共享`,
+              ` · ${formatNumber(hidden)} shared sound${hidden === 1 ? '' : 's'} hidden`,
+            )
+          : '');
   const empty = {
     message: () =>
       model.review

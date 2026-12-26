@@ -43,6 +43,16 @@ html:lang(en) .record-entry strong { white-space: normal; overflow-wrap: anywher
 .record-results > details { margin-top: 8px; padding: 9px 12px; }
 .record-results details[open] > summary { color: var(--primary); }
 .record-results [data-target] { margin-top: 10px; }
+.record-results [data-page] { display: grid; grid-template-columns: minmax(0, 1fr); }
+.record-results [data-page] > div { grid-area: 1 / 1; align-self: start; }
+.record-results [data-page] > [inert] { visibility: hidden; }
+.record-results .loading-label, .record-list > .loading-label { padding-block: 8px; }
+.report-download { position: relative; padding-bottom: 12px; font-variant-numeric: tabular-nums; }
+.report-download progress { position: absolute; inset: auto 0 0; }
+.report-download :is(b, [data-download]) { display: grid; }
+.report-download [data-download] { justify-items: center; }
+.report-download span { grid-area: 1 / 1; }
+.report-download [aria-hidden=true] { visibility: hidden; }
 .record-log > div { color: var(--text-2); font-size: 12px; }
 @media (max-width: 920px) {
   .history-panel { grid-template-columns: minmax(184px, 30vw) minmax(0,1fr); }

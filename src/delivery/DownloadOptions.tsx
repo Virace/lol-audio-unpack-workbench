@@ -33,10 +33,9 @@ type Props = {
   champion: boolean;
   disabled: boolean;
   forceZip: boolean;
-  fallback?: boolean;
 };
 
-export function DownloadOptions({ options, onChange, single, champion, disabled, forceZip, fallback }: Props) {
+export function DownloadOptions({ options, onChange, single, champion, disabled, forceZip }: Props) {
   const locales = gameLocales();
   const update = (patch: Partial<Options>) => onChange({ ...options, ...patch });
   return (
@@ -88,14 +87,12 @@ export function DownloadOptions({ options, onChange, single, champion, disabled,
           {t('打包 ZIP', 'Download as ZIP')}
         </label>
       </div>
-      {forceZip && (
-        <small>
-          {t(
-            '多个文件或包含目录时自动打包为 ZIP。',
-            'Multiple files or folders are bundled in a ZIP automatically.',
-          )}
-        </small>
-      )}
+      <small>
+        {t(
+          '多个文件或包含目录时自动打包为 ZIP。',
+          'Multiple files or folders are bundled in a ZIP automatically.',
+        )}
+      </small>
       {options.unique_only && (
         <small>
           {t(
@@ -139,14 +136,6 @@ export function DownloadOptions({ options, onChange, single, champion, disabled,
             <option value="en">{localeName('en')}</option>
           </select>
         </label>
-        {fallback && (
-          <small className="export-name-note" role="status">
-            {t(
-              '部分名称缺少对应译名，已保留原名。',
-              'Some translations are missing. Those names keep their original text.',
-            )}
-          </small>
-        )}
       </div>
     </>
   );

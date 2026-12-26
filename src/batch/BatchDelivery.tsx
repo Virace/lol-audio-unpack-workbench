@@ -263,7 +263,7 @@ function ContentFilters({ source, state, range, patch }: Props) {
   );
   const showLobby = heroOptions && hasLobby(source) && supportsLobby(state.filter);
   const audioLabel = t('音频内容', 'Audio');
-  const count = formatNumber(range.selected.length);
+  const count = range.waiting ? '…' : formatNumber(range.selected.length);
   return (
     <div className="batch-fields">
       <div className="hero-row">

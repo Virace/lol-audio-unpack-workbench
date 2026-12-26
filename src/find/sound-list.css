@@ -264,6 +264,46 @@ body:not([data-theme='hextech']) .sound-row.selected :is(small, [data-duration])
 #selection-bar {
   container: selection-bar / inline-size;
 }
+/* 工具栏只按可用栏宽排版，两个并发操作各自带业务名称，读速不会将操作按钮挤到下一行。 */
+#selection-bar #result-summary {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  min-width: 0;
+  min-height: 36px;
+  container: summary / inline-size;
+  line-height: 18px;
+}
+#result-summary :is(.selection-count, .selection-scope) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#result-summary:has(.selection-activity ~ .selection-activity, .selection-scope ~ .selection-activity) .selection-count {
+  display: none;
+}
+.selection-activity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 18px;
+  color: var(--text-2);
+}
+.selection-activity .loading-label { flex: none; white-space: nowrap; }
+@container selection-bar (width < 560px) {
+  #selection-bar #result-summary[data-selected='true'][data-review='false'] { order: 1; flex-basis: 100%; }
+  @media (min-width: 680px) {
+    #selection-bar #result-summary[data-review='false'] { order: 1; flex-basis: 100%; }
+  }
+}
+.selection-activity .read-feedback { flex: 1; }
+@container summary (width < 230px) {
+  .selection-activity:lang(en) .read-feedback { display: none; }
+}
+@container summary (width < 178px) {
+  .selection-activity .read-feedback { display: none; }
+}
 .toc-slot {
   display: contents;
 }

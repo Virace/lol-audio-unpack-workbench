@@ -52,10 +52,20 @@
   color: var(--text-2);
 }
 .skin-feedback .btn { color: var(--primary); }
+.skin-find-actions .skin-feedback {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  align-content: center;
+  line-height: 18px;
+}
+.skin-find-actions .skin-feedback .loading-label { overflow: hidden; }
 .skin-feedback details { max-width: 100%; overflow-wrap: anywhere; }
 .skin-feedback summary { color: var(--warn); cursor: pointer; }
-.skin-feedback .read-feedback { min-width: 0; }
+.skin-feedback .read-feedback { flex: 1 1 90px; }
+.skin-feedback .loading-label { white-space: nowrap; }
 #skin-list > .skin-feedback { justify-content: center; align-content: center; min-height: 140px; }
+#skin-list > .skin-feedback .read-feedback { flex-basis: 100%; }
 
 #skin-list.skin-gallery {
   --skin-accent: #e4c68e;
@@ -346,6 +356,17 @@ body:not([data-theme='hextech']) #skin-list.skin-gallery {
 .skin-empty { justify-content: center; flex-wrap: wrap; padding: 12px; }
 .skin-find-actions .btn { min-height: 38px; }
 .skin-find-actions .muted { font-size: 12px; }
+.skin-multi-status {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  align-items: center;
+}
+@media (max-width: 560px) {
+  .skin-find-actions:has(.skin-multi-status) { flex-wrap: wrap; }
+  .skin-multi-status { flex-basis: 100%; }
+}
 #dialog:has(#skin-list[data-find]) #hidden-skins { flex: none; }
 #dialog:has(#skin-list[data-find]) #hidden-skins summary { margin-bottom: 0; }
 #hidden-skins[open] > .line { margin-top: 6px; }

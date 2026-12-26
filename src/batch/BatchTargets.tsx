@@ -1,4 +1,5 @@
 import { Icon } from '../shared/Icon';
+import { useOnline } from '../shared/http';
 import { has } from '../shared/runtime';
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Portrait } from '../shared/Portrait';
@@ -18,7 +19,7 @@ import {
   type Patch,
 } from './batch-model';
 import { selectObjects, selectPreset, type BatchRange, type Music } from './batch-range';
-import { scanSummary, scopeLabel, type ScanResult } from './batch-labels';
+import { scanSummary, scopeLabel } from './batch-labels';
 
 type TargetProps = {
   draft: BatchDraft;
@@ -68,47 +69,64 @@ function scopeOptions({ groups, state, entries, range, music }: TargetProps) {
     });
   const tabs: [string, string][] = choices.map(([id, label]) => {
     const count = range.available.filter(({ group }) => id === 'all' || group[0].group === id).length;
-    const unknown = onlyMusic(state) && id !== 'map' && !range.pending && range.incomplete;
+    const unknown = onlyMusic(state) && id !== 'map' && (range.pending || range.incomplete);
     return [id, label + ' (' + (unknown ? '…' : formatNumber(count)) + ')'];
   });
-  tabs.push(['selected', t('已选', 'Selected') + ' (' + formatNumber(range.selected.length) + ')']);
+  const selected = range.waiting ? '…' : formatNumber(range.selected.length);
+  tabs.push(['selected', t('已选', 'Selected') + ' (' + selected + ')']);
   return { presets, tabs, hasClassics: !!classics.length };
 }
 
 function ScanNotice({ state, range, retry }: Pick<TargetProps, 'state' | 'range' | 'retry'>) {
   const { pending, requests, found, hidden, failures, maps } = range;
   const total = requests.length;
-  const [notice, setNotice] = useState<ScanResult | null>(null);
-  const previous = useRef({ filter: '', pending: 0 });
+  const online = useOnline();
+  const [lobbyNotice, setLobbyNotice] = useState(false);
   const filter = state.action === 'audit' ? '' : state.filter;
   useLayoutEffect(() => {
-    const before = previous.current;
-    if (pending || failures.length) setNotice(null);
-    else if (before.pending && filter === 'MUS' && total) setNotice({ found, hidden });
-    else if (before.filter !== filter) setNotice(filter === 'onlyLobby' && maps ? { maps } : null);
-    previous.current = { filter, pending };
-  }, [filter, pending, failures.length, total, found, hidden, maps]);
-  useLayoutEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 3800);
+    if (filter !== 'onlyLobby' || !maps) return setLobbyNotice(false);
+    setLobbyNotice(true);
+    const timer = setTimeout(() => setLobbyNotice(false), 3800);
     return () => clearTimeout(timer);
-  }, [notice]);
+  }, [filter, maps]);
+  // 扫描、重试和结果使用同一行空间，完成后不再定时将对象列表推回上方。
+  const result = filter === 'MUS' && total ? { found, hidden } : lobbyNotice ? { maps } : null;
   const error = !pending && failures.length > 0;
-  const summary = scanSummary(range, notice);
+  const summary = scanSummary(range, result);
   return (
-    <div id="batch-scan" role="status" data-filter={filter} hidden={!pending && !error && !notice}>
-      <span data-tip={error ? failures.map((f) => f.id + ' · ' + f.error()).join('\n') : undefined}>
-        {summary}
-      </span>
-      <progress
-        aria-label={t('查找英雄音乐', 'Checking champion music')}
-        max={total || 1}
-        value={total - pending}
-        hidden={!pending}
-      />
-      <button className="btn btn-ghost btn-xs" data-b="recheck" hidden={!error} onClick={retry}>
-        {t('重试', 'Retry')}
-      </button>
+    <div id="batch-scan" data-filter={filter} hidden={!pending && !error && !result}>
+      {pending ? (
+        <>
+          <div className="scan-line">
+            <strong role="status">
+              {online ? t('正在查找英雄音乐', 'Checking champion music') : t('查找已暂停', 'Search paused')}
+            </strong>
+            <span>
+              {formatNumber(total - pending)} / {formatNumber(total)}
+            </span>
+          </div>
+          <progress
+            className="loading-meter"
+            aria-label={t('查找英雄音乐', 'Checking champion music')}
+            aria-valuetext={online ? summary : undefined}
+            max={total}
+            value={total - pending}
+          />
+          <small>{t('已找到 ' + formatNumber(found) + ' 位', formatNumber(found) + ' found')}</small>
+        </>
+      ) : (
+        <div className="scan-line">
+          <span
+            role="status"
+            data-tip={error ? failures.map((f) => f.id + ' · ' + f.error()).join('\n') : undefined}
+          >
+            {summary}
+          </span>
+          <button className="btn btn-ghost btn-xs" data-b="recheck" hidden={!error} onClick={retry}>
+            {t('重试', 'Retry')}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -179,6 +197,7 @@ function Tile({ item, state, music, patch, chooseSkins }: TileProps) {
 }
 
 function TargetGrid({ state, range, draft, resetKey, patch, chooseSkins, music }: TargetProps) {
+  const online = useOnline();
   const list = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<{ element: HTMLElement; index: number } | null>(null);
   const tab = useRef(state.tab);
@@ -229,8 +248,15 @@ function TargetGrid({ state, range, draft, resetKey, patch, chooseSkins, music }
       ) : (
         <div className="batch-label">
           {range.pending
-            ? t('正在查找有音乐的英雄…', 'Looking for champions with music…')
-            : t('没有符合条件的对象', 'No matching targets')}
+            ? online && (
+                <span className="loading-label">
+                  <Icon name="spinner" size={14} />
+                  {t('正在查找有音乐的英雄', 'Looking for champions with music')}
+                </span>
+              )
+            : range.failures.length
+              ? t('读取未完成，请重试失败项。', 'Some sources could not be read. Retry the failed sources.')
+              : t('没有符合条件的对象', 'No matching targets')}
         </div>
       )}
     </div>
