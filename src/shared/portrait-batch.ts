@@ -1,5 +1,5 @@
 import { lifetime } from './runtime';
-import { cancelDeferred, cancelRead, deferWhileReading, type Cancellation } from './read-progress';
+import { cancelRead, type Cancellation } from './read-progress';
 import type { Source } from './game-source';
 
 export type PortraitRead = (key: string, signal: AbortSignal, group: AbortSignal) => Promise<Blob>;
@@ -144,7 +144,6 @@ export class PortraitBatch {
   }
   private pump = () => {
     if (this.closed || this.paused || this.resumeTimer || !this.waiting.size) return;
-    if (this.background && deferWhileReading(this.pump)) return;
     const limit = this.background ? 2 : this.concurrency;
     if (this.active.size >= limit) return;
 
@@ -201,7 +200,6 @@ export class PortraitBatch {
     if (this.closed) return;
     this.closed = true;
     lifetime.removeEventListener('abort', this.dispose);
-    cancelDeferred(this.pump);
     cancelRead(this.controller, typeof reason === 'string' ? reason : lifetime.aborted ? 'closed' : 'source');
     this.group.abort();
     clearTimeout(this.resumeTimer);

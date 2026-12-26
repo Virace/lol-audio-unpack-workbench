@@ -140,30 +140,6 @@ class ReadMeter {
 }
 
 const meters = new WeakMap<AbortSignal, ReadMeter>();
-const priority = new Set([
-  'media',
-  'details',
-  'lobby',
-  'cover',
-  'skin-sharing',
-  'skin-family',
-  'family-media',
-  'relations',
-  'items',
-  'deliver',
-  'open',
-  'prepareSource',
-]);
-const foreground = new Set<CallContext>();
-const deferred = new Set<() => void>();
-export function deferWhileReading(resume: () => void) {
-  if (!foreground.size) return false;
-  deferred.add(resume);
-  return true;
-}
-export function cancelDeferred(resume: () => void) {
-  deferred.delete(resume);
-}
 const ends = new WeakMap<CallContext, (result: ReadResult) => void>();
 export function readMeter(signal: AbortSignal) {
   let meter = meters.get(signal);
@@ -176,24 +152,14 @@ export function observeCall(ctx: CallContext, action: string, signal: AbortSigna
   const record = beginRead(action, ctx.request_id);
   let sequence = -1;
   let bytes = 0;
-  let idle: number | undefined;
-  function release() {
-    clearTimeout(idle);
-    if (!foreground.delete(ctx) || foreground.size) return;
-    const waiting = [...deferred];
-    deferred.clear();
-    for (const resume of waiting) queueMicrotask(resume);
-  }
   function cancel() {
     finishRead(ctx, 'cancelled');
   }
   meter.start(ctx);
-  if (priority.has(action)) foreground.add(ctx);
   ends.set(ctx, (result) => {
     ctx.signal.removeEventListener('abort', cancel);
     record.end(result, result === 'cancelled' ? cancellationOf(ctx.signal as AbortSignal) : undefined);
     meter.finish(ctx);
-    release();
   });
   ctx.onReadTrace = record.trace;
   ctx.onReadProgress = (event) => {
@@ -210,14 +176,6 @@ export function observeCall(ctx: CallContext, action: string, signal: AbortSigna
     )
       return;
     sequence = event.sequence;
-    // 试听会话可能在等播放许可或保留着已缓冲的流。仅在它实际读取时阻止后台任务起跑。
-    if (action === 'preview') {
-      if (event.phase === 'reading' || event.phase === 'waiting' || event.phase === 'retrying') {
-        foreground.add(ctx);
-        clearTimeout(idle);
-        idle = window.setTimeout(release, 1200);
-      } else release();
-    }
     meter.accept(event, event.received_bytes - bytes);
     bytes = event.received_bytes;
   };

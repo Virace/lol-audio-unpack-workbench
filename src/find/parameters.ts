@@ -3,16 +3,21 @@ import { t } from '../shared/i18n';
 import { $, toast } from '../shared/common';
 import { operations } from '../shared/operations';
 import { has } from '../shared/runtime';
-import { cancelDeferred, cancelRead, deferWhileReading } from '../shared/read-progress';
+import { cancelRead } from '../shared/read-progress';
 import { mode } from '../shared/navigation';
-import { previewLoading, subscribePreview } from '../player/preview-activity';
+import { loadingTrack, subscribePreview } from '../player/preview-activity';
 import { settings } from '../settings/preferences';
 import type { AudioInfo, Track } from '../shared/track-types';
 import type { Probe } from '../../contract/v1/operations';
 
 type Failure = Extract<Probe, { error: string }>;
 type Reading = { pending: true; signal?: AbortSignal };
+type Ready = Track & { stamp: string };
+type Job = { tracks: Ready[]; controller?: AbortController };
 type Notice = { issues: Failure[]; available: number; retrying: number };
+
+// 探测要打开完整原件。只让一条大音频占用额外内存，其他名额仍可用于短音效。
+const large = (track: Track) => (track.bytes ?? Infinity) > 4 * 1024 ** 2;
 
 // 同一音频可在多个事件和详情同时出现，按轨道对象订阅，避免逐行改写 React 节点。
 const subscribers = new WeakMap<Track, Set<() => void>>();
@@ -47,14 +52,11 @@ export function watchParameters(signal: AbortSignal) {
   let notice: Notice | undefined;
   let issues: Failure[] | undefined;
   let selected: Track | null = null;
-  let timer: number | undefined,
-    loading = false;
+  let timer: number | undefined;
+  const active = new Set<Job>();
   const probe = has('parameters');
   const background = !has('setup') && probe && !has('autoSave');
-  // 从点击到首批数据到达都给试听让路。进入 blocked 等待用户授权后恢复探测。
-  const waitForPreview = () => background && previewLoading();
   const dialog = background ? document.querySelector<HTMLDialogElement>('#dialog') : null;
-  let request: { controller: AbortController; tracks: Track[] } | undefined;
   const canSave = (t: Track) => has('autoSave') && settings.save_visible && !t.scope.library && mode === 'find';
   const needsSave = (t: Track) => canSave(t) && !t.saveAttempted;
   if (probe) {
@@ -120,10 +122,12 @@ export function watchParameters(signal: AbortSignal) {
   function schedule() {
     clearTimeout(timer);
     if (!probe || signal.aborted) return;
-    if (request || requested.size) {
+    if (active.size || requested.size) {
       const targets = wanted();
-      if (request && (hidden() || !request.tracks.some((track) => targets.has(track))))
-        cancelRead(request.controller, dialog?.open ? 'dialog' : 'out-of-view');
+      for (const { controller, tracks } of active) {
+        if (controller && (hidden() || !tracks.some((track) => targets.has(track))))
+          cancelRead(controller, dialog?.open ? 'dialog' : 'out-of-view');
+      }
       for (const track of requested) {
         if (reading.get(track) === queued && (hidden() || !targets.has(track))) {
           requested.delete(track);
@@ -132,29 +136,54 @@ export function watchParameters(signal: AbortSignal) {
       }
     }
     report();
-    if (!loading && online && !hidden() && !waitForPreview())
-      timer = window.setTimeout(load, requested.size ? 0 : background ? 160 : 100);
+    if (online && !hidden()) timer = window.setTimeout(load, requested.size ? 0 : background ? 160 : 100);
   }
 
-  async function load() {
-    // 手动重试优先，只读失败的位置。先前的保存即使尚未收到回执也不能再次提交。
-    const retrying = requested.size > 0;
-    const queue = [...(retrying ? requested : wanted())].filter(
-      (t): t is Track & { stamp: string } => !!t.stamp && !t.issue && (retrying || !t.info || needsSave(t)),
-    );
-    if (!online || !queue.length || signal.aborted || hidden()) return;
-    if (waitForPreview() || (background && !retrying && deferWhileReading(schedule))) return;
-    loading = true;
-    // 普通和经典可以同屏，各自的来源凭据与声明范围不能混用。
+  function load() {
+    timer = undefined;
+    if (!online || signal.aborted || hidden()) return;
+    const queue = [...new Set([...requested, ...wanted()])].filter((t): t is Ready => {
+      if (!t.stamp || t.issue) return false;
+      if (requested.has(t)) return reading.get(t) === queued;
+      return !reading.has(t) && (!t.info || needsSave(t));
+    });
+    if (!queue.length) return;
+    if (background) {
+      // 按位置独立回填，避免一个区间重试拖住整屏。试听自己会返回参数，起播时减少新派发。
+      const playing = loadingTrack();
+      let hasLarge = [...active].some(({ tracks }) => large(tracks[0]));
+      for (const track of queue) {
+        if (active.size >= (playing ? 2 : 6)) break;
+        if (track.key === playing || (hasLarge && large(track))) continue;
+        hasLarge ||= large(track);
+        void run([track], false, true);
+      }
+      return;
+    }
+    if (active.size) return;
+    // 本机仍按同一来源和入库意图分批。重试只读参数，不能重复提交入库。
     const { scope, stamp } = queue[0];
-    // 断连后补读参数时，已尝试保存的条目和首次保存的条目分开发送。
+    const retrying = requested.has(queue[0]);
     const save = !retrying && needsSave(queue[0]);
     const batch = queue
-      .filter((t) => t.scope === scope && t.stamp === stamp && (retrying || needsSave(t) === save))
+      .filter(
+        (t) =>
+          t.scope === scope &&
+          t.stamp === stamp &&
+          requested.has(t) === retrying &&
+          (retrying || needsSave(t) === save),
+      )
       .slice(0, 16);
+    void run(batch, save, retrying);
+  }
+
+  async function run(batch: Ready[], save: boolean, cancellable: boolean) {
+    const { scope, stamp } = batch[0];
     const items = batch.map(({ id, source }) => ({ id, source }));
-    if (background || retrying) request = { controller: new AbortController(), tracks: batch };
-    const read = AbortSignal.any(request ? [signal, request.controller.signal] : [signal]);
+    const controller = cancellable ? new AbortController() : undefined;
+    const job = { controller, tracks: batch };
+    active.add(job);
+    const read = AbortSignal.any(controller ? [signal, controller.signal] : [signal]);
     const status: Reading = { pending: true, signal: read };
     try {
       for (const track of batch) {
@@ -198,9 +227,9 @@ export function watchParameters(signal: AbortSignal) {
         requested.delete(track);
         pending(track);
       }
-      loading = false;
-      request = undefined;
-      schedule();
+      active.delete(job);
+      report();
+      if (!signal.aborted && timer === undefined) timer = window.setTimeout(load, 0);
     }
   }
 
@@ -222,8 +251,8 @@ export function watchParameters(signal: AbortSignal) {
     : null;
   function reset() {
     clearTimeout(timer);
-    cancelDeferred(schedule);
-    if (request && !signal.aborted) cancelRead(request.controller, 'selection');
+    timer = undefined;
+    for (const { controller } of active) if (controller && !signal.aborted) cancelRead(controller, 'selection');
     observer?.disconnect();
     visible.clear();
     selected = null;
@@ -252,7 +281,7 @@ export function watchParameters(signal: AbortSignal) {
     unobserve(row: HTMLElement) {
       observer?.unobserve(row);
       observed.delete(row);
-      if (visible.delete(row) && (request || failed.size)) schedule();
+      if (visible.delete(row) && (active.size || failed.size)) schedule();
     },
     select(track: Track | null) {
       selected = track;
