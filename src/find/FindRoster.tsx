@@ -11,6 +11,7 @@ import { capabilities, has } from '../shared/runtime';
 import { Locked } from '../shared/Locked';
 import { GameNameToggle } from '../shared/GameNameToggle';
 import type { Source } from '../shared/game-source';
+import { classicLimit, needsCheck, type ClassicWarning } from '../shared/classic-champions';
 import { PortraitStatus } from '../source/Preparation';
 import { gameLocales, nameFallback, nameLanguage, useGameNames } from '../shared/game-names';
 import type { TrackScope } from '../shared/track-types';
@@ -32,6 +33,7 @@ type Props = {
   entries: CatalogEntry[];
   entry?: CatalogEntry;
   browsing?: Section;
+  classicNotice?: ClassicWarning;
   onBrowse(category: Section): void;
   recent: CatalogEntry[];
   showRecent: boolean;
@@ -194,6 +196,7 @@ function Roster({
   entries,
   entry,
   browsing,
+  classicNotice,
   onBrowse,
   recent,
   showRecent,
@@ -253,6 +256,7 @@ function Roster({
   const categories = (Object.keys(sections) as Section[]).flatMap((key): [Section, string][] => {
     const label = sections[key];
     const count = entries.filter((item) => section(item) === key).length;
+    if (key === 'classic' && needsCheck(source)) return [[key, t(label[0], label[1]) + '\n…']];
     if (!count && lockedCategory(key)) return [[key, t(label[0], label[1])]];
     if (!count) return [];
     const amount = key === 'item' ? equipment?.items.length : count;
@@ -269,6 +273,7 @@ function Roster({
       onChoose={onChoose}
     />
   );
+  const notice = category === 'classic' ? classicNotice : category === 'champion' && classicLimit(source);
   const results = groups.size ? (
     [...groups].map(([key, members]) => (
       <section key={key} className="letter-group">
@@ -280,7 +285,7 @@ function Roster({
     ))
   ) : pool.length ? (
     pool.map(item)
-  ) : (
+  ) : notice && category === 'classic' ? null : (
     <p className="empty">{t('当前分类没有匹配对象', 'No matches in this category.')}</p>
   );
   const locate = () => {
@@ -336,6 +341,11 @@ function Roster({
           <small className="names-note">
             {missing ||
               t('部分名称缺少译名，已保留原名。', 'Some names lack translations. Original names are shown.')}
+          </small>
+        )}
+        {notice && (
+          <small role="status" className="names-note">
+            {notice()}
           </small>
         )}
         {!has('setup') && !has('locate') && !items && /^\d+$/.test(q) && (

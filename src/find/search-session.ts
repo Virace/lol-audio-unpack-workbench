@@ -13,6 +13,7 @@ import type { Row } from '../shared/track-types';
 export type Review = { selected?: Row; offset: number; changed?: boolean };
 type Parameters = ReturnType<typeof watchParameters>;
 export type Search = SourceModel & {
+  discovery?: Promise<void>;
   parameters: Parameters;
   requested?: Choice;
   checking?: boolean;
