@@ -352,3 +352,14 @@ body[data-theme='hextech'] .project-body h2 {
   .topbar #source { padding-inline: 5px; }
   .topbar #source .ui-icon { display: none; }
 }
+.topbar #source.phone-source {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.topbar #source.phone-source .ui-icon { display: block; }
+@media (max-width: 420px) {
+  .topbar .tb-group:has(#mobile-mode[hidden]) .identity { width: auto; }
+  .topbar .tb-group:has(#mobile-mode[hidden]) .short-name { display: block; }
+}

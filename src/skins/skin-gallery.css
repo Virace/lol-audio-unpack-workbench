@@ -9,7 +9,7 @@
   border-radius: 8px;
   border-color: var(--picker-edge);
 }
-#dialog:has(.skin-gallery):has(.skin-feedback) { --review-height: 36px; }
+#dialog:has(.skin-gallery:not([data-find])):has(.skin-feedback) { --review-height: 36px; }
 #dialog:has(.skin-gallery[data-preview='tile']) { --strip-height: 186px; }
 #dialog:has(.skin-gallery[data-preview='full']) {
   --slide-height: clamp(310px, 56dvh, 424px);
@@ -39,7 +39,8 @@
 #dialog .skin-toolbar #skin-search { flex: 1 1 165px; min-width: 0; }
 .skin-toolbar label { gap: 6px; font-size: 12px; cursor: pointer; color: var(--text-2); }
 .skin-toolbar label:has(:checked) { color: var(--primary); }
-.skin-toolbar label:has(:disabled) { cursor: default; opacity: .68; }
+.skin-toolbar label:has(:disabled:not([hidden])) { cursor: default; opacity: .68; }
+.skin-independent:has(.skin-checking) { cursor: progress; }
 .skin-feedback {
   display: flex;
   align-items: center;
@@ -155,10 +156,8 @@ body:not([data-theme='hextech']) #skin-list.skin-gallery {
   pointer-events: auto;
 }
 .skin-picture-retry:hover { background: #142c40; }
-.skin-card .skin-picture-info:has(.read-feedback) .skin-loading-label { display: none; }
-.skin-card .read-feedback { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skin-picture-info .skin-checking { color: inherit; }
 .skin-slide .skin-picture-info { inset: 40% 10px auto 60%; }
-.skin-slide .read-feedback { display: block; }
 .skin-copy { width: 56%; text-shadow: 0 1px 6px #020813; }
 .skin-kicker {
   display: flex;
@@ -324,9 +323,93 @@ body:not([data-theme='hextech']) #skin-list.skin-gallery {
   .skin-slide { padding-top: 42px; padding-bottom: 55px; }
   .skin-slide .skin-copy { width: 88%; }
   .skin-slide .skin-picture-info { inset: 8px 105px auto 10px; text-align: left; }
-  .skin-slide .read-feedback { display: none; }
 }
 @media (max-width: 610px) {
-  /* 窄屏的筛选和底部操作需要换行。 */
-  #dialog:has(.skin-gallery) { --tools-height: 252px; }
+  #dialog:has(.skin-gallery:not([data-find])) { --tools-height: 252px; }
+}
+
+/* 查找的模式入口与提交共用同一栏，草稿和错误只在中间区域滚动。 */
+#dialog:has(#skin-list[data-find]) :is(.modal-hd, .modal-ft) { flex: none; }
+#dialog:has(#skin-list[data-find]) .modal-body { overflow-x: hidden; min-height: 0; }
+#dialog .skin-toolbar[data-find] #skin-search { flex: 1 1 112px; }
+.skin-toolbar[data-find] { gap: 8px; }
+.skin-toolbar[data-find] > .line { gap: 8px; }
+.skin-independent { white-space: nowrap; }
+.skin-checking { display: inline-flex; color: var(--primary); }
+.skin-find-actions, .skin-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+.skin-empty { justify-content: center; flex-wrap: wrap; padding: 12px; }
+.skin-find-actions .btn { min-height: 38px; }
+.skin-find-actions .muted { font-size: 12px; }
+#dialog:has(#skin-list[data-find]) #hidden-skins { flex: none; }
+#dialog:has(#skin-list[data-find]) #hidden-skins summary { margin-bottom: 0; }
+#hidden-skins[open] > .line { margin-top: 6px; }
+.skin-mark {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  color: var(--skin-ink);
+  border: 1px solid var(--skin-accent);
+  background: #061523cc;
+  border-radius: 4px;
+}
+.skin-thumb[aria-pressed=true] .skin-mark { background: var(--skin-accent); }
+.skin-thumb[data-view]:not([aria-pressed=true])::after { border: 2px solid #80dce7; }
+.skin-thumb[aria-current=true]::after { border: 2px solid var(--skin-accent); }
+.skin-slide .skin-toggle {
+  background: #031321ca;
+  color: var(--skin-accent);
+  border: 1px solid var(--skin-accent);
+}
+.skin-card[data-unavailable], .skin-slide[data-unavailable] .skin-picture { filter: grayscale(1); }
+.skin-card[data-unavailable] .skin-picture { opacity: .5; }
+.skin-thumb[aria-disabled=true] { cursor: default; }
+.skin-row[data-unavailable] .skin-opt { color: var(--text-3); }
+.skin-slide[data-unavailable] .skin-heading { color: #c5cbd1; }
+.skin-slide .skin-use:disabled { opacity: .78; background: #374454; color: #eee; }
+.skin-strip-slot > .skin-card { position: absolute; inset: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .skin-mark, .skin-find-actions .btn, .skin-independent input { animation: skin-arrive .16s ease-out; }
+  .skin-checking { animation: skin-checking 1s linear infinite; }
+}
+@keyframes skin-checking { to { transform: rotate(360deg); } }
+@media (max-width: 679px) {
+  #dialog:has(.skin-gallery[data-find]) {
+    --tools-height: 182px;
+    --strip-height: min(220px, 54vw);
+  }
+  #dialog:has(.skin-gallery[data-find][data-preview='full']) { --strip-height: 0px; }
+  #dialog:has(.skin-gallery[data-find]) :is(.modal-hd, .modal-ft) { padding: 8px 11px; }
+  #dialog .modal-body:has(.skin-gallery[data-find]) { padding: 10px; gap: 10px; }
+  #dialog .skin-toolbar[data-find] #skin-search { font-size: 16px; height: 38px; }
+  #dialog .skin-toolbar[data-find] #skin-search::placeholder { font-size: 12px; }
+  .skin-find-actions .btn { padding-inline: 8px; font-size: 12px; }
+  #skin-list[data-find] .skin-pages button { width: 36px; height: 36px; }
+  #skin-list[data-find] .skin-pages { right: 7px; bottom: 7px; gap: 5px; }
+  #skin-list[data-find] .skin-slide:not(.skin-full) {
+    padding: 12px 10px 26px;
+    gap: 10px;
+    min-height: clamp(160px, 26dvh, 192px);
+  }
+  #skin-list[data-find] .skin-slide:not(.skin-full):has(.skin-expand) { padding-bottom: 52px; }
+  #skin-list[data-find] .skin-slide .skin-copy { width: 68%; }
+  #skin-list[data-find] .skin-slide img:not(.skin-cutout) { width: 100%; object-position: 42% 35%; }
+  #skin-list[data-find] .skin-slide::before { background: linear-gradient(90deg,#05111fe8,transparent 83%),linear-gradient(0deg,#05111f88,transparent 42%); }
+  #skin-list[data-find] .skin-slide .skin-use { min-height: 36px; padding-inline: 9px; }
+  #skin-list[data-find] .skin-slide .skin-picture-info { inset: 8px 6px auto 69%; text-align: center; }
+  #skin-list[data-find] .skin-heading { margin: 5px 0; }
+  #skin-list[data-find] .skin-kicker { font-size: 11px; }
+  #skin-list[data-find] .skin-row { flex-wrap: wrap; }
+  #skin-list[data-find]:has(.skin-fold) .skin-row .skin-opt { margin-right: 0; }
+  #skin-list[data-find] .skin-row .skin-labels { flex-shrink: 1; }
 }

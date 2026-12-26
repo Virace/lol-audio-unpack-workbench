@@ -20,7 +20,7 @@ type Props = {
   music: boolean;
   multiple: boolean;
   toggle: (ids: number[], checked: boolean) => void;
-  commit: (ids: Set<number>) => void;
+  activate: (row: SkinRow) => void;
   fold: (id: number, open: boolean) => void;
 };
 
@@ -103,23 +103,32 @@ export function SkinGallery({
   music,
   multiple,
   toggle,
-  commit,
+  activate,
   fold,
 }: Props) {
   const load = useMemo(() => skinPictures(scope, signal), [scope, signal]);
+  const keys = useMemo(() => rows.map(identity), [rows]);
   const [current, setCurrent] = useState(() =>
     identity(rows.find((row) => row.items.some((s) => initial.has(s.id))) ?? rows[0]),
   );
   // 筛选或展开会改变下标。翻页只更新预览，勾选仍以完整皮肤 ID 为准。
-  const index = Math.max(
-    0,
-    rows.findIndex((row) => identity(row) === current),
-  );
+  const found = rows.findIndex((row) => identity(row) === current);
+  const previousIndex = useRef(0);
+  const index = found < 0 ? Math.min(previousIndex.current, rows.length - 1) : found;
+  useEffect(() => {
+    previousIndex.current = index;
+    if (found < 0) setCurrent(identity(rows[index]));
+  }, [rows, index, found]);
   const row = rows[index];
   const skin = row.items[0];
   const { info, note } = describeRow(row);
   const slide = useRef<HTMLDivElement>(null);
-  const gesture = useRef<number | null>(null);
+  const gesture = useRef<{ x: number; y: number } | null>(null);
+  const checked = (item: SkinRow) => item.items.every((s) => picks.has(s.id));
+  const applied = (item: SkinRow) =>
+    initial.size === item.items.length && item.items.every((s) => initial.has(s.id));
+  const selected = checked(row);
+  const currentOnly = !multiple && applied(row);
   const select = (at: number) => setCurrent(identity(rows[at]));
   function step(delta: number) {
     select((index + delta + rows.length) % rows.length);
@@ -155,27 +164,36 @@ export function SkinGallery({
     return <Badges row={item} art />;
   }
 
-  function renderCard(at: number) {
+  function renderCard(at: number, nearby: boolean) {
     const card = rows[at];
     const variant = card.items[0];
     const details = describeRow(card);
+    const blocked = card.unavailable && !(multiple && checked(card));
     return (
-      <div className="skin-card" key={identity(card)}>
-        <SkinPicture load={load} variant={variant} art={preview === 'tile' ? 'tile' : 'loading'} />
+      <div className="skin-card" key={identity(card)} data-unavailable={card.unavailable || undefined}>
+        {nearby && <SkinPicture load={load} variant={variant} art={preview === 'tile' ? 'tile' : 'loading'} />}
         <button
           className="skin-thumb"
-          aria-pressed={at === index}
+          aria-pressed={batch ? at === index : multiple ? checked(card) : undefined}
+          aria-current={!batch && !multiple && applied(card) ? 'true' : undefined}
+          data-view={at === index || undefined}
+          aria-disabled={blocked || undefined}
           data-skin={at}
           title={[caption(card), details.note, details.info].filter(Boolean).join(' · ')}
-          onClick={() => select(at)}
+          onClick={() => {
+            if (blocked) return;
+            if (batch || multiple) select(at);
+            if (!batch) activate(card);
+          }}
         >
           <span className="skin-number">#{variant.skin}</span>
+          {!batch && multiple && <span className="skin-mark">{checked(card) && <Icon name="check" />}</span>}
           <span className="skin-caption">
             <strong>{caption(card)}</strong>
             <span className="skin-tags">{badges(card)}</span>
           </span>
         </button>
-        {multiple && <Check row={card} picks={picks} toggle={toggle} />}
+        {batch && multiple && <Check row={card} picks={picks} toggle={toggle} />}
       </div>
     );
   }
@@ -185,18 +203,21 @@ export function SkinGallery({
       <div
         className={'skin-slide' + (preview === 'full' ? ' skin-full' : '')}
         ref={slide}
+        data-unavailable={row.unavailable || undefined}
         role="group"
         aria-label={t('皮肤原画', 'Skin artwork')}
         onTouchStart={(event) => {
           gesture.current =
             event.touches.length === 1 && !(event.target as Element).closest('button, label')
-              ? event.touches[0].clientX
+              ? { x: event.touches[0].clientX, y: event.touches[0].clientY }
               : null;
         }}
+        onTouchCancel={() => (gesture.current = null)}
         onTouchEnd={(event) => {
           if (gesture.current == null) return;
-          const dx = event.changedTouches[0].clientX - gesture.current;
-          if (Math.abs(dx) > 48) step(dx < 0 ? 1 : -1);
+          const dx = event.changedTouches[0].clientX - gesture.current.x;
+          const dy = event.changedTouches[0].clientY - gesture.current.y;
+          if (Math.abs(dx) > 35 && Math.abs(dx) > 1.25 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
           gesture.current = null;
         }}
       >
@@ -221,12 +242,27 @@ export function SkinGallery({
         </div>
         <div className="skin-actions">
           <button
-            className="btn skin-use"
+            className={'btn skin-use' + (!batch && multiple ? ' skin-toggle' : '')}
+            disabled={!batch && (currentOnly || (row.unavailable && !(multiple && selected)))}
             title={info}
-            onClick={() => commit(new Set(row.items.map((s) => s.id)))}
+            onClick={() => activate(row)}
           >
-            <Icon name={batch ? 'check' : 'volume'} />
-            {batch ? t('只选此款', 'Only this skin') : t('查看声音', 'Browse audio')}
+            {batch ? (
+              <>
+                <Icon name="check" />
+                {t('只选此款', 'Only this skin')}
+              </>
+            ) : multiple ? (
+              selected ? (
+                t('取消勾选', 'Deselect')
+              ) : (
+                t('勾选此款', 'Select skin')
+              )
+            ) : currentOnly ? (
+              t('当前皮肤', 'Current skin')
+            ) : (
+              t('切换到此款', 'Switch skin')
+            )}
           </button>
           {row.fold && (
             <button
@@ -239,7 +275,7 @@ export function SkinGallery({
             </button>
           )}
         </div>
-        {multiple && <Check row={row} picks={picks} toggle={toggle} large />}
+        {batch && multiple && <Check row={row} picks={picks} toggle={toggle} large />}
         {rows.length > 1 && (
           <div className="skin-pages">
             <span>
@@ -251,7 +287,7 @@ export function SkinGallery({
       </div>
       {preview !== 'full' && (
         <SkinStrip
-          count={rows.length}
+          keys={keys}
           active={index}
           square={preview === 'tile'}
           onActive={select}

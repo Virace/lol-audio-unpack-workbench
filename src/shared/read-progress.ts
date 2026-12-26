@@ -14,7 +14,6 @@ export function cancelRead(controller: AbortController, cause: CancelCause) {
 
 type Snapshot = Pick<ReadProgress, 'role' | 'phase' | 'attempt' | 'max_attempts' | 'completed' | 'total'> & {
   bytes: number;
-  speed?: number;
 };
 const count = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 0;
 const phases = ['waiting', 'reading', 'processing', 'retrying', 'cached'];
@@ -34,6 +33,8 @@ class ReadMeter {
   private dirty = false;
   private timer?: number;
   private samples: { at: number; bytes: number }[] = [];
+  private lastTransfer?: string;
+  private speed?: number;
   private executions = new Map<string, number>();
   private bytes = 0;
   private current?: ReadProgress;
@@ -44,6 +45,12 @@ class ReadMeter {
     return () => this.listeners.delete(fn);
   };
   read = () => this.snapshot;
+  // 网速按操作采样，独立于单个请求的开始和结束。
+  rate = () => this.speed;
+  // 多个串行请求属于同一次检索。请求之间没有传输状态，已接收的总量仍有效。
+  get received() {
+    return this.bytes;
+  }
   start(ctx: CallContext) {
     this.pending.add(ctx);
   }
@@ -64,11 +71,17 @@ class ReadMeter {
       if (this.executions.size > 4096) this.executions.delete(this.executions.keys().next().value!);
     }
     this.current = event;
+    // 等候中的并发请求不代表仍在下载。最后提供字节的请求重试后，重新积累样本。
+    if (event.phase === 'retrying' && event.request_id === this.lastTransfer) {
+      this.samples.length = 0;
+      this.speed = undefined;
+    }
     if (event.storage === 'memory' && !volatile) {
       volatile = true;
       for (const listener of storageListeners) listener();
     }
     if (delta > 0 && event.phase !== 'cached') {
+      this.lastTransfer = event.request_id;
       this.bytes += delta;
       const at = performance.now();
       const last = this.samples.at(-1);
@@ -88,11 +101,19 @@ class ReadMeter {
     const now = performance.now();
     const first = this.samples[0];
     const last = this.samples.at(-1);
-    const recent = event?.phase === 'reading' && last && now - last.at < 900;
-    const speed =
-      recent && now - first.at >= 250 && last.bytes > first.bytes
-        ? ((last.bytes - first.bytes) * 1000) / (now - first.at)
-        : undefined;
+    // 同一批次里，最后回报的请求可能正在解码，其他请求仍在传输。按整批实际新增字节采样，
+    // 短暂的处理间隙沿用最近读数，停止接收、重试或操作结束时清空。
+    const recent = last && now - last.at < 1250;
+    if (!recent) {
+      this.speed = undefined;
+      this.samples.length = 0;
+    } else if (
+      event &&
+      (event.phase === 'reading' || (this.pending.size > 1 && now - last.at < 320)) &&
+      now - first.at >= 250 &&
+      last.bytes > first.bytes
+    )
+      this.speed = ((last.bytes - first.bytes) * 1000) / (now - first.at);
     this.snapshot = event && {
       phase: event.phase,
       role: event.role === 'GAME' || event.role === 'LCU' ? event.role : undefined,
@@ -101,10 +122,9 @@ class ReadMeter {
       completed: count(event.completed) ? event.completed : undefined,
       total: count(event.total) ? event.total : undefined,
       bytes: this.bytes,
-      speed,
     };
     for (const listener of this.listeners) listener();
-    if (event)
+    if (event || this.speed != null)
       this.timer = window.setTimeout(() => {
         this.timer = undefined;
         if (this.dirty || recent) this.refresh();

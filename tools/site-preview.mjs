@@ -22,7 +22,6 @@ function snapshot(root) {
   const read = (path) => readFileSync(join(root, path));
   const manifest = read('versions.json');
   const version = JSON.parse(manifest);
-  const { gameVersions } = version;
   const assets = checkSite(version, read);
   const index = read('index.html');
   const headers = read('_headers');
@@ -54,7 +53,6 @@ function snapshot(root) {
   }
   add('/index.html', index);
   add('/versions.json', manifest);
-  if (gameVersions) add(gameVersions.path, read(gameVersions.path.slice(1)));
   for (const [path, data] of assets) add('/' + path, data);
   return { paths, version, index };
 }

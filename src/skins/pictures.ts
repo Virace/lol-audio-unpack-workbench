@@ -94,7 +94,7 @@ function start(scope: CoverQuery, key: string) {
   return picture;
 }
 
-async function acquire(scope: CoverQuery, signal: AbortSignal, report: Report) {
+async function acquire(scope: CoverQuery, signal: AbortSignal, report?: Report) {
   signal.throwIfAborted();
   const key = pictureKey(scope);
   const picture = pictures.get(key) ?? start(scope, key);
@@ -107,13 +107,13 @@ async function acquire(scope: CoverQuery, signal: AbortSignal, report: Report) {
     else remove(key, picture, cancellationOf(signal) ?? 'dialog');
   };
   signal.addEventListener('abort', release, { once: true });
-  if (!picture.done) report(picture.controller.signal);
+  if (!picture.done) report?.(picture.controller.signal);
   const decoded = await picture.result;
   signal.throwIfAborted();
   return decoded;
 }
 
-export async function loadPicture(scope: CoverQuery, signal: AbortSignal, report: Report) {
+export async function loadPicture(scope: CoverQuery, signal: AbortSignal, report?: Report) {
   let art = scope.skin_art;
   let image = await acquire(scope, signal, report);
   // 明确无图时才尝试同一款的备用规格。请求失败和损坏保留原始原因，交由用户重试。

@@ -7,7 +7,7 @@ export type RecordSize = {
   r: number;
 };
 export type Texture = { name: string; width: number; height: number; cssWidth?: number; cssHeight?: number };
-export type RecordJob = { size: RecordSize; surfaces?: Map<string, OffscreenCanvas> };
+export type RecordLayer = Texture & { bitmap: ImageBitmap };
 type Surface = (texture: Texture) => CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 const tau = 2 * Math.PI;

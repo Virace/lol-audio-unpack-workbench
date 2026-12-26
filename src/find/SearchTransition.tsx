@@ -3,8 +3,8 @@ import { $ } from '../shared/common';
 import { localeName } from '../shared/game-locales';
 import { t, useLanguage } from '../shared/i18n';
 import { Icon } from '../shared/Icon';
-import { OrbitProgress } from '../shared/OrbitProgress';
-import { ReadFeedback } from '../shared/ReadFeedback';
+import { Elapsed, OrbitFrame } from '../shared/OrbitProgress';
+import { ProgressText, ReadFeedback, useDisplayStage } from '../shared/ReadFeedback';
 import { rosterName } from '../shared/roster';
 import { nameOf } from '../skins/skin-model';
 import type { ReadStage, Source, SourceModel } from './find-source';
@@ -21,29 +21,39 @@ const stages = {
 type Props = { current: SourceModel; source: Source; start: number; stage: ReadStage };
 function SearchProgress({ current, source, start, stage }: Props) {
   const lang = useLanguage();
+  const visibleStage = useDisplayStage(stage);
   const { classic, scope, signal, numbers, skins } = current;
   const entry = classic && scope.champion === classic.id ? classic : current.entry;
   const skin = numbers.length === 1 && skins.find((s) => s.skin === numbers[0]);
+  const name = skin && skin.skin ? nameOf(skin) : rosterName(entry, lang);
+  const origin = (source.manifest ? 'Riot CDN' : t('游戏目录', 'Game folder')) + ' · ' + localeName(source.locale);
   return (
-    <OrbitProgress
-      start={start}
-      title={
-        <>
-          <b>{skin && skin.skin ? nameOf(skin) : rosterName(entry, lang)}</b> {stages[stage]()}
-        </>
-      }
-      detail={
-        <>
+    <OrbitFrame>
+      <div className="progress-message search-progress">
+        <div className="progress-title" role="status" aria-atomic="true">
+          <b title={name}>{name}</b>
+          <span className="search-step">
+            <ProgressText phase={visibleStage} slide>
+              {stages[visibleStage]()}
+            </ProgressText>
+          </span>
+        </div>
+        <div className="progress-detail">
           <Icon name={source.manifest ? 'cdn' : 'folder'} size={15} />
-          {source.manifest ? 'Riot CDN' : t('游戏目录', 'Game folder')} · {localeName(source.locale)}
-          <ReadFeedback signal={signal} compact />
-        </>
-      }
-    />
+          <span className="search-origin" title={origin}>
+            {origin}
+          </span>
+          <Elapsed key={start} start={start} />
+        </div>
+        <div className="progress-transfer">
+          <ReadFeedback signal={signal} grouped />
+        </div>
+      </div>
+    </OrbitFrame>
   );
 }
 
-export function startTransition(current: SourceModel, source: Source, initial: boolean) {
+export function startTransition(current: SourceModel, source: Source) {
   const { signal } = current;
   const find = $('find');
   const results = $('results');
@@ -53,15 +63,14 @@ export function startTransition(current: SourceModel, source: Source, initial: b
   const locked = [$('selection-bar'), results];
   for (const element of locked) element.inert = true;
   results.setAttribute('aria-busy', 'true');
-  find.classList.toggle('loading-source', initial);
+  find.classList.add('loading-source');
 
   let stage: ReadStage = 'media';
   let shown = false;
   let closed = false;
-  const render = () => root.render(<SearchProgress {...{ current, source, start, stage }} />);
+  const render = () => root.render(<SearchProgress key={start} {...{ current, source, start, stage }} />);
   const timer = window.setTimeout(() => {
     shown = true;
-    find.classList.add('source-wait');
     render();
   }, 230);
   function onStage(next: ReadStage) {
@@ -76,18 +85,11 @@ export function startTransition(current: SourceModel, source: Source, initial: b
     signal.removeEventListener('abort', finish);
     clearTimeout(timer);
     if (shown) root.render(null);
-    find.classList.remove('loading-source', 'source-wait');
+    find.classList.remove('loading-source');
     results.removeAttribute('aria-busy');
     for (const element of locked) element.inert = false;
     if (signal.aborted) return;
     if (opener && document.activeElement === document.body) opener.focus({ preventScroll: true });
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    for (const id of ['hero', 'results', 'details']) {
-      document.getElementById(id)?.animate([{ opacity: shown || initial ? 0.42 : 0.78 }, { opacity: 1 }], {
-        duration: 165,
-        easing: 'ease-out',
-      });
-    }
   }
   signal.addEventListener('abort', finish, { once: true });
   return { onStage, finish };

@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { t, useLanguage } from '../shared/i18n';
 import { Icon } from '../shared/Icon';
-import { capabilities, has } from '../shared/runtime';
+import { capabilities } from '../shared/runtime';
 import { manifestKey } from '../shared/manifests';
-import { Locked } from '../shared/Locked';
-import { phone } from './directory';
+import { phone } from '../shared/phone';
 import { opened, type SourceProps } from './manifest-session';
 import { ManifestHistory, useManifestHistory } from './ManifestHistory';
 import { CurrentSource } from './CurrentSource';
@@ -12,20 +11,6 @@ import { CurrentSource } from './CurrentSource';
 import ManifestForm from './ManifestForm';
 
 export { ManifestForm };
-
-export function PhoneFolder() {
-  return (
-    <Locked
-      icon="folder"
-      className="entry-option"
-      label={t('游戏目录', 'Game folder')}
-      hint={t(
-        '手机版不支持读取游戏目录。请在电脑上打开工作台。',
-        'Game folders are unavailable on mobile. Open the workbench on a computer.',
-      )}
-    />
-  );
-}
 
 export function ManifestSources({
   source,
@@ -76,8 +61,7 @@ export function ManifestSources({
       )}
       <ManifestHistory ids={ids.filter((id) => id !== current)} forget={forget} choose={select} />
       <div className="manifest-footer">
-        {phone && !has('setup') && <PhoneFolder />}
-        {back && (
+        {back && !phone && (
           <button className="entry-option" onClick={back}>
             <Icon name="folder" />
             {t('游戏目录', 'Game folder')}

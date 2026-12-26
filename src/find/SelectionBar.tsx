@@ -5,6 +5,7 @@ import { formatNumber, t, useLanguage } from '../shared/i18n';
 import { capabilities, has } from '../shared/runtime';
 import { Locked } from '../shared/Locked';
 import { useMobileFind } from './MobileFind';
+import { SoundIndexSlot } from './SoundIndex';
 import { webSelectionLimit } from './sound-selection';
 import { ParameterNotice } from './AudioInfo';
 import type { watchParameters } from './parameters';
@@ -218,6 +219,7 @@ function SelectionBar({
         >
           <Icon name="refresh" />
         </button>
+        <SoundIndexSlot />
       </div>
     </>
   );

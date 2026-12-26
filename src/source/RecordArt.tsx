@@ -49,18 +49,13 @@ function RecordLayer({
 }: Appearance & { paused: boolean; toggle: () => void }) {
   useLanguage();
   const stage = useRef<HTMLDivElement>(null);
-  const [local, setLocal] = useState(
-    () =>
-      typeof Worker === 'undefined' ||
-      typeof OffscreenCanvas === 'undefined' ||
-      !HTMLCanvasElement.prototype.transferControlToOffscreen,
-  );
+  const [ready, setReady] = useState<boolean>();
   const present = useIsPresent();
   const reduced = useReducedMotion();
   const action = paused ? t('播放唱片动画', 'Play record animation') : t('暂停唱片动画', 'Pause record animation');
   useLayoutEffect(() => {
     const container = stage.current!;
-    const renderer = recordRenderer(container, theme, local ? undefined : () => setLocal(true));
+    const renderer = recordRenderer(container, theme, setReady);
     let frame = 0;
     const repaint = () => {
       cancelAnimationFrame(frame);
@@ -79,15 +74,24 @@ function RecordLayer({
 
     // 浏览器回收画布或恢复页面后，已绘制的纹理可能清空，不能依赖下一次切换来补画。
     const lifetime = new AbortController();
+    const options = { signal: lifetime.signal };
     for (const canvas of container.querySelectorAll('canvas')) {
-      canvas.addEventListener('contextrestored', repaint, { signal: lifetime.signal });
+      canvas.addEventListener('contextlost', () => setReady(false), options);
+      canvas.addEventListener('contextrestored', repaint, options);
     }
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.visibilityState === 'visible') repaint();
+      },
+      options,
+    );
     window.addEventListener(
       'pageshow',
       (e) => {
         if (e.persisted) repaint();
       },
-      { signal: lifetime.signal },
+      options,
     );
     return () => {
       lifetime.abort();
@@ -95,12 +99,12 @@ function RecordLayer({
       size.disconnect();
       renderer.close();
     };
-  }, [theme, local]);
+  }, [theme]);
   return (
     <motion.div
-      key={local ? 'main' : 'worker'}
       className="stage"
       ref={stage}
+      data-ready={ready ?? 'pending'}
       data-source={source}
       data-paused={paused}
       data-done={done}
@@ -110,29 +114,34 @@ function RecordLayer({
       exit={{ opacity: 0 }}
       transition={{ duration: reduced ? 0 : 0.26, ease: 'easeOut' }}
     >
-      <canvas className="sky" aria-hidden="true" />
-      <div className="dial" aria-hidden="true">
-        <div className="pulse">
-          <canvas className="spectrum" />
+      {ready === false && (
+        <img className="record-still" src={'./orbit-' + theme + '.svg'} alt="" draggable={false} />
+      )}
+      <div className="record-motion" aria-hidden="true">
+        <canvas className="sky" />
+        <div className="dial">
+          <div className="pulse">
+            <canvas className="spectrum" />
+          </div>
+          <Track />
+          <canvas className="record" />
+          <div className="meter">
+            {[17, 39, 25, 67, 45, 31, 15].map((height, i) => (
+              <i
+                key={i}
+                style={
+                  {
+                    height: height / 4 + '%',
+                    '--rate': 1.24 + i * 0.081 + 's',
+                    '--phase': -i * 0.29 + 's',
+                  } as CSSProperties
+                }
+              />
+            ))}
+          </div>
+          <canvas className="glints" />
+          <Track front />
         </div>
-        <Track />
-        <canvas className="record" />
-        <div className="meter">
-          {[17, 39, 25, 67, 45, 31, 15].map((height, i) => (
-            <i
-              key={i}
-              style={
-                {
-                  height: height / 4 + '%',
-                  '--rate': 1.24 + i * 0.081 + 's',
-                  '--phase': -i * 0.29 + 's',
-                } as CSSProperties
-              }
-            />
-          ))}
-        </div>
-        <canvas className="glints" />
-        <Track front />
       </div>
       {present && openLibrary && (
         <button
@@ -149,7 +158,7 @@ function RecordLayer({
           </span>
         </button>
       )}
-      {present && (
+      {ready && present && (
         <button className="pause-art" type="button" aria-label={action} title={action} onClick={toggle}>
           {openLibrary && <Icon name={paused ? 'play' : 'pause'} size={14} />}
         </button>

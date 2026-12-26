@@ -3,7 +3,7 @@ import { t, useLanguage } from '../shared/i18n';
 import { localeName } from '../shared/game-locales';
 import { displayVersion } from '../shared/manifests';
 import { OrbitProgress } from '../shared/OrbitProgress';
-import { CacheNotice, ReadFeedback } from '../shared/ReadFeedback';
+import { CacheNotice, ReadFeedback, ReadRate, useDisplayStage } from '../shared/ReadFeedback';
 import { cancelRead } from '../shared/read-progress';
 import { portraitBatch, type PortraitBatch } from '../shared/portrait-batch';
 import { has, lifetime } from '../shared/runtime';
@@ -18,7 +18,15 @@ const stageLabel = {
   commit: () => t('正在进入工作台', 'Opening workbench'),
 };
 
-function BatchMeter({ batch, enter }: { batch: PortraitBatch; enter?: () => void }) {
+function BatchMeter({
+  batch,
+  enter,
+  preparing = false,
+}: {
+  batch: PortraitBatch;
+  enter?: () => void;
+  preparing?: boolean;
+}) {
   useLanguage();
   const state = useSyncExternalStore(batch.subscribe, batch.state);
   const { total, failed, missing, completed, running, front, paused } = state;
@@ -28,24 +36,29 @@ function BatchMeter({ batch, enter }: { batch: PortraitBatch; enter?: () => void
     const timer = window.setTimeout(() => setSlow(true), 2500);
     return () => clearTimeout(timer);
   }, [enter, slow]);
-  if (completed === total && !enter) return null;
+  if (completed === total && !preparing) return null;
   const progress = t(`头像 ${completed} / ${total}`, `Portraits ${completed} / ${total}`);
   const error = failed ? t(`${failed} 张加载失败`, `${failed} failed`) : '';
   const note = missing ? t(`${missing} 张暂无图片`, `${missing} unavailable`) : '';
   const pending = paused || (!running && completed < total);
   const caption = [progress, error, note].filter(Boolean).join(' · ');
   return (
-    <div className={enter ? 'portrait-progress' : 'portrait-status'}>
-      <div className="line wrap">
+    <div className={preparing ? 'portrait-progress' : 'portrait-status'}>
+      <div className="portrait-count">
         <span role="status" title={caption}>
-          {[progress, error, enter && note].filter(Boolean).join(' · ')}
+          {progress}
         </span>
-        {!enter && running && !paused && (
+        {running && <ReadRate signal={batch.group.signal} />}
+      </div>
+      <progress aria-label={progress} value={completed} max={total} />
+      <div className="portrait-actions">
+        <span title={caption}>{[error, note].filter(Boolean).join(' · ')}</span>
+        {!preparing && running && !paused && (
           <button type="button" className="btn btn-xs btn-ghost" onClick={batch.pause}>
             {t('暂停', 'Pause')}
           </button>
         )}
-        {pending && !running && (
+        {pending && !running && (!preparing || enter) && (
           <button type="button" className="btn btn-xs btn-sec" onClick={batch.retry}>
             {paused
               ? failed
@@ -55,8 +68,6 @@ function BatchMeter({ batch, enter }: { batch: PortraitBatch; enter?: () => void
           </button>
         )}
       </div>
-      <progress aria-label={progress} value={completed} max={total} />
-      {!enter && running && <ReadFeedback signal={batch.group.signal} compact />}
       {enter && (front || pending || slow) && completed < total && (
         <button type="button" className="btn btn-primary" onClick={enter}>
           {pending
@@ -85,6 +96,7 @@ export function Preparing({ state }: { state: View }) {
   useLanguage();
   const main = useRef<HTMLDivElement>(null);
   const { stage, signal, manifest, start, canCancel, source, batch, enter } = state;
+  const visibleStage = useDisplayStage(stage);
   const locale = source?.locale || state.locale;
   const name = manifest
     ? 'Riot CDN · ' + displayVersion(manifest)
@@ -92,6 +104,7 @@ export function Preparing({ state }: { state: View }) {
       ? 'Riot CDN'
       : source?.label || t('游戏目录', 'Game folder');
   const unavailable = !has('portraits') || (manifest && !manifest.lcu && !source?.metadata_locale);
+  const origin = locale ? name + ' · ' + localeName(locale) : name;
   useLayoutEffect(() => {
     main.current?.focus({ preventScroll: true });
     main.current?.scrollIntoView({ block: 'nearest' });
@@ -120,11 +133,10 @@ export function Preparing({ state }: { state: View }) {
     >
       <OrbitProgress
         start={start}
-        title={stageLabel[stage]()}
+        title={stageLabel[visibleStage]()}
         detail={
-          <span>
-            {name}
-            {locale && ' · ' + localeName(locale)}
+          <span className="source-name" title={origin}>
+            {origin}
           </span>
         }
         hint={
@@ -133,16 +145,13 @@ export function Preparing({ state }: { state: View }) {
             : undefined
         }
       />
-      <div className="source-read-status">
-        <ReadFeedback signal={stage === 'portraits' && batch ? batch.group.signal : signal} />
+      <div className="source-read-status" data-portraits={has('portraits') || undefined}>
+        {batch ? <BatchMeter batch={batch} enter={enter} preparing /> : <ReadFeedback signal={signal} grouped />}
         <CacheNotice />
       </div>
-      {batch && <BatchMeter batch={batch} enter={enter} />}
-      {canCancel && (
-        <button type="button" className="link" onClick={state.cancel}>
-          {t('取消，选择其他来源', 'Cancel and choose another source')}
-        </button>
-      )}
+      <button type="button" className="link" onClick={state.cancel} disabled={!canCancel}>
+        {t('取消，选择其他来源', 'Cancel and choose another source')}
+      </button>
     </div>
   );
 }

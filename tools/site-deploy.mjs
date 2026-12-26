@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkSite } from './site-state.mjs';
 import { siteReader } from './site-http.mjs';
-import { versionTablePath } from '../src/shared/manifests.ts';
 
 const [task] = process.argv.slice(2);
 const origin = 'https://lauw.oogoo.top/';
@@ -12,10 +11,6 @@ const { get, current, check, prepare } = siteReader(origin);
 function candidate() {
   const read = (file) => readFileSync('site-dist/' + file);
   const version = JSON.parse(read('versions.json'));
-  assert(
-    version.gameVersions === undefined && !existsSync('site-dist' + versionTablePath),
-    '部署目录包含本地预览表',
-  );
   checkSite(version, read);
   return version;
 }

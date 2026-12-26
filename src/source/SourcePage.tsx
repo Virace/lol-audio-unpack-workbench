@@ -9,7 +9,6 @@ import { appearance } from '../shell/Studio';
 import { Brand, ProjectLinks } from '../shell/Project';
 import './record.css';
 import { RecordArt } from './RecordArt';
-import { PhoneFolder } from './ManifestSources';
 
 type Theme = 'hextech' | 'light' | 'dark';
 type View = 'home' | 'folder' | 'cdn';
@@ -182,7 +181,6 @@ export default function SourcePage({ view, mobile, change, over, children, nativ
               {view === 'cdn' ? 'Riot CDN' : t('游戏目录', 'Game folder')}
             </h1>
             {children}
-            {mobile && <PhoneFolder />}
           </div>
         )}
       </main>

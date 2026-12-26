@@ -13,6 +13,32 @@
   .stage[data-source='cdn'] {
     --tilt: -21deg;
   }
+  .record-still {
+    position: absolute;
+    left: var(--cx);
+    top: var(--cy);
+    translate: -50% -50%;
+    width: calc(2.5 * var(--radius));
+    height: auto;
+  }
+  .inside:not(.handheld) .record-still {
+    display: none;
+  }
+  .record-motion {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .stage:not([data-ready='true']) .dial * {
+    animation-play-state: paused;
+  }
+  /* 就绪才叠化。画布失效时立即撤下整个动态层，包括 CSS 音柱和光点。 */
+  .stage[data-ready='true'] .record-motion {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 0.18s ease-out;
+  }
   .stage .sky {
     width: 100%;
     height: 100%;

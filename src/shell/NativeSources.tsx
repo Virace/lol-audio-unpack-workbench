@@ -3,7 +3,7 @@ import { NativeManifest, setupVersionWarning, type Boot } from '../settings/setu
 import { errorWithId, type ErrorRecord } from '../shared/http';
 import { t, useLanguage } from '../shared/i18n';
 import { has } from '../shared/runtime';
-import { phone } from '../source/directory';
+import { phone } from '../shared/phone';
 import type { SourceProps } from '../source/manifest-session';
 import SourcePage from '../source/SourcePage';
 import './native-source.css';

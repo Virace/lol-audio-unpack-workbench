@@ -24,7 +24,7 @@ import {
 import { renderSelectionBar } from './SelectionBar';
 import { filterResults, type Selection } from './filter-results';
 import { searchCatalog, scopeFor, readSource, clearSources } from './find-source';
-import { renderEmptyRoster, renderResults, reveal } from './Results';
+import { renderEmptyRoster, renderPendingResults, renderResults, reveal } from './Results';
 import { $ } from '../shared/common';
 import { available, choice, selectionGroups, syncFamilyChoices } from './sound-selection';
 import { flattenGroups, retainFocus, trackTitle } from './find-rows';
@@ -269,11 +269,11 @@ async function enter(
   const immutable = !!catalog.source.manifest;
   activateSkinSession(current, !immutable && reloading && provided?.directory.stamp !== model?.stamp, immutable);
   model = current;
-  const transition = startTransition(current, catalog.source, initial);
+  const transition = startTransition(current, catalog.source);
   if (entry.events) showHints = !!entry.hint;
   roster();
   document.querySelector<HTMLElement>('#find .mid-hero-hd')!.hidden = false;
-  renderEmptyRoster();
+  renderPendingResults();
   renderSelection();
   let described = false;
   function showTarget() {
@@ -426,7 +426,7 @@ function drawResults() {
       selected,
       chosen: new Set(chosen.keys()),
       playing: audio?.playing && !favoriteFocus ? audio.key : undefined,
-      multi: !model.review && model.numbers.length > 1,
+      multi: !model.review && (!!model.mixed || model.numbers.length > 1),
       hideBase: !model.review && !!model.hasBase,
       dense: ctx.settings.dense,
       parameters: model.parameters,

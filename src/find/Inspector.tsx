@@ -14,6 +14,7 @@ import { ReadFeedback } from '../shared/ReadFeedback';
 import { capabilities, has, listingSignal } from '../shared/runtime';
 import type { Owner } from '../../contract/v1/operations';
 import { describeEvent, size } from './catalog';
+import { skinLabels } from './skin-use';
 import { versionLabel } from '../settings/preferences';
 import { TrackSpecs } from './AudioInfo';
 import { ExportButton } from '../tasks/ExportButton';
@@ -72,6 +73,12 @@ function Details({ row, mixed }: { row: Row; mixed: boolean }) {
   const category = e?.category || t.category;
   const context = trackContext(t);
   const version = versionLabel(context);
+  const usage = t.skinUse
+    ? skinLabels(t.skinUse).detail
+    : (t.scope.skin_ids?.length ?? 0) > 1 || mixed
+      ? t.skins?.join(tr('、', ', '))
+      : undefined;
+  const eventUsage = e?.skinUse && skinLabels(e.skinUse).detail;
   return (
     <div className="info-card">
       {event && (
@@ -112,10 +119,19 @@ function Details({ row, mixed }: { row: Row; mixed: boolean }) {
         <div className="kv-k">{tr('音频参数', 'Audio details')}</div>
         <TrackSpecs track={t} />
       </div>
-      {!!t.skins?.length && ((t.scope.skin_ids?.length ?? 0) > 1 || mixed) && (
-        <Field label={tr('本次选择中的声明皮肤', 'Selected skins using this sound')}>
-          {t.skins.join(tr('、', ', '))}
+      {usage && (
+        <Field
+          label={
+            usage === eventUsage
+              ? tr('声明此声音和事件的皮肤', 'Skins declaring this sound and event')
+              : tr('本次选择中的声明皮肤', 'Selected skins using this sound')
+          }
+        >
+          {usage}
         </Field>
+      )}
+      {eventUsage && eventUsage !== usage && (
+        <Field label={tr('声明此事件的皮肤', 'Skins declaring this event')}>{eventUsage}</Field>
       )}
       <Field label={tr('取自', 'Source')}>{version}</Field>
       {!!t.saved_at && (

@@ -25,13 +25,13 @@ Standalone frontend workbench for [LoL Audio Unpack](https://github.com/Virace/l
 | Game sources | Local read-only folder (desktop browsers) / Riot CDN | Local read-only folder / Riot CDN / existing library |
 | Search, skin artwork & waveform preview | Supported (mobile uses Riot CDN) | Supported |
 | Cross-list multi-select & export | Up to **500** distinct positions per ZIP (with progress & partial delivery) | Direct downloads & local disk writes |
-| Favorites & offline library | Info page only (offline app required) | Save originals & play offline |
-| Batch export by champion / map | Info page only (offline app required) | Background jobs, history & retries |
+| Favorites & offline library | Info only on desktop browsers, hidden on phones | Save originals & play offline |
+| Batch export by champion / map | Info only on desktop browsers, hidden on phones | Background jobs, history & retries |
 | Preferences & source recall | Stored in browser site storage | Persisted in local app config |
 
 ## Compatibility
 
-**Web 1.2.0** requires **API 1.3** or a later `1.x` minor release and resource format `1`.
+**Web 1.3.0** requires **API 1.3** or a later `1.x` minor release and resource format `1`.
 
 - Older LAU builds continue using their bundled UI; the static workbench archive cannot read game files without a compatible backend.
 - Optional features (paired Riot CDN manifests, skin art, localized game names, download progress, partial ZIP delivery, etc.) are negotiated independently during the startup handshake. See [contract/v1/README.md](contract/v1/README.md#english-quick-start).
@@ -52,7 +52,7 @@ aube run build
 
 ### Next Steps
 
-- **Preview the Website Locally**: Run `aube run site <workbench-manifest> <web-backend-manifest> --serve` to assemble and serve a real WASM backend locally (add `--backend-only` to match production candidate behavior). See [Handoff in English](RELEASING.md#handoff-in-english).
+- Run `aube run site <workbench-manifest> <web-backend-manifest> --serve` to preview the site with the versions supplied by the WASM backend. See [Handoff in English](RELEASING.md#handoff-in-english).
 - **Package for Local LAU**: Run `aube run package` and pass the generated manifest and static ZIP under `release/` to `tools/workbench.py install` in your LAU checkout. See [RELEASING.md](RELEASING.md#handoff-in-english).
 - **Integrate a Custom Backend**: Extract `-contract.zip`, import `mountWorkbench` from `dist/workbench.js` in a same-origin host, and start with the [one-file example](contract/v1/examples/basic.js) and [integration guide](contract/v1/README.md#english-quick-start).
 

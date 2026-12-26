@@ -3,6 +3,7 @@ import { Icon, type IconName } from '../shared/Icon';
 import { DialogFooter, showDialog } from '../shared/dialog';
 import { t, useLanguage } from '../shared/i18n';
 import { description, has, webVersion } from '../shared/runtime';
+import { phone } from '../shared/phone';
 import './project.css';
 
 const host = 'https://github.com/Virace/';
@@ -76,7 +77,7 @@ export function ProjectLinks({ full = false }: { full?: boolean }) {
           </>
         )}
       </External>
-      {!has('setup') && (
+      {!phone && !has('setup') && (
         <External
           style="get-app"
           url={downloads}
@@ -229,7 +230,7 @@ function About() {
             'Find, play and export League of Legends voice lines, effects and music by champion, skin or map.',
           )}
         </p>
-        {!has('setup') && (
+        {!phone && !has('setup') && (
           <p className="why-offline">
             {t(
               '离线版处理音频更快，支持收藏原件、离线试听和按英雄或地图批量导出。',
@@ -254,7 +255,7 @@ function About() {
           </External>
         </div>
         <ProjectLinks full />
-        {!has('setup') && (
+        {!phone && !has('setup') && (
           <small className="package-note">
             {t(
               '请在发行页选择适合你系统的 V4 full 完整包。',

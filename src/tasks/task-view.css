@@ -5,7 +5,8 @@
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px;
   font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums;
 }
-#batch-live, #record-progress, #batch-finished { margin: 0 12px 6px; }
+#batch-live, #record-progress, #batch-finished { margin: 12px; }
+:is(#batch-live, #record-progress, #batch-finished):not([hidden]) ~ .right-scroll { padding-top: 0; }
 #batch-finished { color: var(--text-2); font-size: 12px; background: var(--surface); border-radius: 6px; padding: 9px 12px; }
 #batch-finished button { margin-left: 8px; color: var(--primary); }
 .live-task .run-main, .run-now { display: flex; align-items: center; gap: 7px; }
@@ -25,34 +26,62 @@ dialog.confirm-action { width: min(396px, 94vw); }
 .confirm-action .modal-body { line-height: 1.7; font-size: 13px; overflow-wrap: anywhere; }
 .confirm-action .modal-ft { flex-wrap: wrap; }
 .copy-hint { color: var(--warn); font-size: 12px; line-height: 1.6; }
-/* 浮层脱离三栏，缩小时只留任务名、总进度和进度条。 */
-#global-task {
+/* 上方空白能随可用高度收缩，展开、换行和缩窗时都给进度卡留出空间。 */
+.task-anchor {
   position: fixed;
   z-index: 20;
-  inset: 98px 12px auto auto;
+  inset: 0 12px max(10px, env(safe-area-inset-bottom)) auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.task-anchor::before {
+  content: '';
+  flex: 0 1 var(--task-top, 98px);
+  min-height: min(56px, 10dvh);
+}
+/* 收起时只让进度条附近接收指针，文字下方仍可点击、滚动。 */
+#global-task {
   width: fit-content;
-  max-width: calc(100vw - 46px);
-  min-width: 157px;
+  max-width: calc(100vw - 24px);
+  min-width: min(157px, calc(100vw - 24px));
   padding: 7px 11px;
-  gap: 5px;
-  opacity: .78;
+  gap: 6px;
+  opacity: .58;
   background: color-mix(in srgb, var(--surface) 90%, transparent);
-  backdrop-filter: blur(8px);
   box-shadow: 0 3px 14px rgb(0 0 0 / .14);
-  transition: var(--control-transition), padding var(--control-motion);
+  transition: var(--control-transition);
 }
-#global-task .run-main { justify-content: space-between; }
-#global-task .run-count { margin-right: 0; }
+#global-task .run-main { justify-content: space-between; flex-wrap: nowrap; min-height: 20px; }
+#global-task .run-main strong, #global-task [data-stop] { flex: none; }
+#global-task .run-count { margin-right: 0; overflow: hidden; text-overflow: ellipsis; }
+#global-task progress, .task-handle { grid-area: 2 / 1; }
 #global-task progress { height: 4px; }
-#global-task:not(:hover):not(:focus-within) :is([data-stop], .run-now) { display: none; }
-#global-task:is(:hover,:focus-within) {
-  width: min(283px, calc(100vw - 46px));
+/* 在窗口底部也为详情留出空间，悬停展开时进度条不会跳出鼠标下方。 */
+#global-task[data-expanded='false'] { margin-bottom: 24px; }
+#global-task[data-expanded='false'] :is([data-stop], .run-now, .run-details) { display: none; }
+#global-task[data-expanded='true'] {
+  width: 283px;
   opacity: 1;
-  padding: 10px 12px;
   background: var(--surface);
+  pointer-events: auto;
 }
+#global-task:lang(en)[data-expanded='true'] { width: 304px; }
+#global-task[data-expanded='true'] .run-main { gap: 4px; }
+#global-task .run-now { min-height: 18px; }
 #global-task .run-details { z-index: 0; }
 #global-task .run-details:focus-visible { outline: 2px solid var(--primary); }
+.task-handle {
+  z-index: 1;
+  margin: -6px 0;
+  border-radius: 4px;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+.task-handle:active { cursor: grabbing; }
 @media (max-width: 679px) {
-  #global-task { top: 56px; right: 10px; }
+  .task-anchor { --task-top: 56px; right: 10px; }
 }

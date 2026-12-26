@@ -123,7 +123,7 @@ body[data-theme='hextech'] #cover { --cover-shade: #03101e; }
   min-height: 26px;
 }
 .cover-feedback .read-feedback {
-  display: block;
+  display: grid;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -441,7 +441,7 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
   .sound-row .quick-favorite { grid-column: 3; }
   .sound-row b { grid-area: 1 / 4; min-width: 0; max-width: none; }
   .sound-row .media-number { grid-area: 2 / 4 / 3 / -1; text-align: left; }
-  .sound-row [data-duration] { grid-area: 1 / 5; width: auto; white-space: nowrap; }
+  .sound-row [data-duration] { grid-area: 1 / 5; white-space: nowrap; }
   .sound-row .row-source { grid-area: 3 / 4 / 4 / -1; }
   .sound-row [data-action='remove-choice'] { grid-area: 3 / 1 / 4 / 4; }
   .sound-row .error { grid-column: 1 / -1; max-width: none; }

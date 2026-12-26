@@ -37,13 +37,16 @@ function check(repo, bytes) {
   return m;
 }
 
+function supportedFrontend(a) {
+  return a.api.major === compatibility.api.major && a.resource_format === compatibility.resource_format;
+}
+
 export function compatible(a, b) {
   return (
-    a.api.major === 1 &&
+    supportedFrontend(a) &&
     a.api.major === b.api.major &&
     b.api.minor >= compatibility.api.min_minor &&
     a.api.min_minor <= b.api.minor &&
-    a.resource_format === 1 &&
     b.resources.format === a.resource_format &&
     semver.gte(a.web, b.min_workbench)
   );
@@ -118,7 +121,7 @@ export function select(webTag, backendTag, preview) {
   const backends = published(wasm, backendTag, preview);
   for (const load of frontends) {
     const frontend = load();
-    if (frontend.manifest.api.major !== 1 || frontend.manifest.resource_format !== 1) continue;
+    if (!supportedFrontend(frontend.manifest)) continue;
     for (const backend of backends) {
       const candidate = backend();
       if (compatible(frontend.manifest, candidate.manifest)) return [frontend, candidate];

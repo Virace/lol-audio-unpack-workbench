@@ -14,6 +14,7 @@ export function localBackend(): Backend<Blob> {
   return {
     describe: (context) => post('describe', {}, context),
     resources: (input, context) => post('resources', input, context),
+    manifestVersions: (context) => post('manifest-versions', {}, context),
     inspectManifest(input, ctx) {
       if ('manifest_id' in input) return post('inspect-manifest', input, ctx);
       const form = new FormData();

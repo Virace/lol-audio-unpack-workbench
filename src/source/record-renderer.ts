@@ -1,64 +1,109 @@
-import type { RecordJob, RecordSize, Texture } from './record-paint';
+import type { RecordLayer, RecordSize, Texture } from './record-paint';
 
-export function recordRenderer(stage: HTMLDivElement, theme: RecordSize['theme'], recover?: () => void) {
+// 从页面最终使用的画布抽样。盘面应有不透明的中心和透明角，环、频谱和高光都穿过中轴。
+function visiblePixels(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d')!;
+  const { width, height, className } = canvas;
+  const x = width >> 1;
+  if (className === 'sky' || className === 'record') {
+    const [r, g, b, a] = ctx.getImageData(x, height >> 1, 1, 1).data;
+    if (!a || (r === 255 && g === 255 && b === 255)) return false;
+    return className === 'sky' || (a === 255 && !ctx.getImageData(0, 0, 1, 1).data[3]);
+  }
+  const column = ctx.getImageData(x, 0, 1, height).data;
+  if (column[(height >> 1) * 4 + 3]) return false;
+  for (let i = 3; i < column.length; i += 4) if (column[i]) return true;
+  return false;
+}
+
+export function recordRenderer(stage: HTMLDivElement, theme: RecordSize['theme'], ready: (ok: boolean) => void) {
   const layers = new Map(Array.from(stage.querySelectorAll('canvas'), (canvas) => [canvas.className, canvas]));
   const sky = layers.get('sky')!;
   let pending: RecordSize | undefined;
   let worker: Worker | undefined;
-  let painting = false;
+  let timeout: number | undefined;
+  let local = typeof Worker === 'undefined' || !globalThis.OffscreenCanvas?.prototype.transferToImageBitmap;
 
-  function layout({ name, cssWidth, cssHeight }: Texture) {
+  function surface({ name, width, height, cssWidth, cssHeight }: Texture) {
     const canvas = layers.get(name)!;
+    canvas.width = width;
+    canvas.height = height;
     if (cssWidth && cssHeight) {
       canvas.style.width = cssWidth + '%';
       canvas.style.height = cssHeight + '%';
     }
-    return canvas;
+    return canvas.getContext('2d', { willReadFrequently: true })!;
+  }
+
+  const complete = () => [...layers.values()].every(visiblePixels);
+
+  async function paintLocal(size: RecordSize) {
+    // 主线程绘图分块也可能因网络中断迟迟不到。等待期间不把静态图当作首帧。
+    const fallback = window.setTimeout(() => {
+      if (pending === size) ready(false);
+    }, 3000);
+    try {
+      const { paintRecord } = await import('./record-paint');
+      if (pending !== size) return;
+      paintRecord(size, surface);
+      ready(complete());
+    } catch {
+      // 绘图模块、上下文或渐变不可用时，继续显示同主题静态图。
+      if (pending === size) ready(false);
+    } finally {
+      clearTimeout(fallback);
+    }
+  }
+
+  function recover() {
+    if (!pending || local) return;
+    clearTimeout(timeout);
+    worker?.terminate();
+    worker = undefined;
+    local = true;
+    void paintLocal(pending);
   }
 
   function render(size: RecordSize) {
-    if (!recover) {
-      void import('./record-paint').then(({ paintRecord }) => {
-        if (pending !== size) return;
-        paintRecord(size, (texture) => {
-          const canvas = layout(texture);
-          canvas.width = texture.width;
-          canvas.height = texture.height;
-          return canvas.getContext('2d', { willReadFrequently: true })!;
-        });
-        stage.style.visibility = '';
-      });
+    if (local) {
+      void paintLocal(size);
       return;
     }
-    if (painting) return;
+    if (timeout !== undefined) return;
     try {
-      painting = true;
-      const job: RecordJob = { size };
       if (!worker) {
         worker = new Worker(new URL('./record-worker.ts', import.meta.url), { type: 'module' });
-        // 画布移交后不能在原节点再创建上下文。线程不可用时由组件换回一组本地画布。
         worker.onerror = (event) => {
           event.preventDefault();
-          if (pending) recover();
+          recover();
         };
-        job.surfaces = new Map();
-        for (const [name, canvas] of layers) job.surfaces.set(name, canvas.transferControlToOffscreen());
+        worker.onmessageerror = recover;
       }
-      worker.onmessage = ({ data }: MessageEvent<Texture[] | null>) => {
-        painting = false;
-        if (!pending) return;
-        // 线程直接画到对应图层。连续缩放时只补画最后一次尺寸，恢复上下文也重新生成纹理。
-        if (!data || pending !== size) return render(pending);
-        for (const item of data) layout(item);
-        stage.style.visibility = '';
+      worker.onmessage = ({ data }: MessageEvent<RecordLayer[]>) => {
+        clearTimeout(timeout);
+        timeout = undefined;
+        if (!Array.isArray(data)) return recover();
+        try {
+          if (!pending || local) return;
+          if (pending !== size) return render(pending);
+          if (data.length !== layers.size) return recover();
+          for (const layer of data) surface(layer).drawImage(layer.bitmap, 0, 0);
+          if (complete()) ready(true);
+          else recover();
+        } catch {
+          recover();
+        } finally {
+          // 连续缩放时只补画最后一次尺寸，过期的整帧也要释放。
+          for (const layer of data) layer.bitmap?.close();
+        }
       };
-      worker.postMessage(job, job.surfaces ? [...job.surfaces.values()] : []);
+      timeout = window.setTimeout(recover, 3000);
+      worker.postMessage(size);
     } catch {
       recover();
     }
   }
 
-  stage.style.visibility = 'hidden';
   return {
     paint() {
       const w = sky.clientWidth,
@@ -74,8 +119,9 @@ export function recordRenderer(stage: HTMLDivElement, theme: RecordSize['theme']
     },
     close() {
       pending = undefined;
+      clearTimeout(timeout);
       worker?.terminate();
-      if (!recover) for (const canvas of layers.values()) canvas.width = 0;
+      for (const canvas of layers.values()) canvas.width = 0;
     },
   };
 }

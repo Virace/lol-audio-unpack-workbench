@@ -1,11 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Button } from 'react-aria-components';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useReducedMotion } from 'motion/react';
 import { Icon } from '../shared/Icon';
 import { t as tr, useLanguage } from '../shared/i18n';
-import { label } from '../shared/labels';
+import { IndexMarks, SoundIndex, type SoundAnchor } from './SoundIndex';
 import { SoundRow, type SoundView } from './SoundRow';
 import { GroupHeading } from './GroupHeading';
 import { groupKind, type SoundKind } from './SoundType';
@@ -25,11 +24,10 @@ type Props = SoundView & {
   onReveal: () => void;
 };
 type Entry = { head: Group; index: number; kind?: SoundKind } | { row: Row; offset: number; showType: boolean };
-type Anchor = { group: string; tag: string; at: number; count: number };
 
 function structure(groups: Group[], rows: Row[]) {
   const entries: Entry[] = [],
-    anchors: Anchor[] = [],
+    anchors: SoundAnchor[] = [],
     positions: number[] = [];
   for (const [index, head] of groups.entries()) {
     const kind = head.section || head.heading ? groupKind(head.list) : undefined;
@@ -74,10 +72,8 @@ function Results(view: Props) {
   const { entries, anchors, positions } = useMemo(() => structure(view.list, view.rows), [view.list, view.rows]);
   const scroll = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState<{ row: Row; highlight: SoundHighlight }>();
-  const [open, show] = useState(false),
-    [pinned, pin] = useState(false);
-  const panel = useRef<HTMLDivElement>(null);
-  const timer = useRef<number | undefined>(undefined);
+  const [pinned, pin] = useState(false);
+  const mobile = useMobileFind();
   const reduce = useReducedMotion();
   const density = useRef(view.dense);
   const virtual = useVirtualizer({
@@ -127,32 +123,22 @@ function Results(view: Props) {
       for (const animation of animations) animation.cancel();
     };
   }, [view.dense, virtual, entries, reduce]);
-  useEffect(() => {
-    const close = (e: PointerEvent) => {
-      if (!panel.current?.contains(e.target as Node)) show(false);
-    };
-    document.addEventListener('pointerdown', close);
-    return () => {
-      clearTimeout(timer.current);
-      document.removeEventListener('pointerdown', close);
-    };
-  }, []);
-  const active = anchors.findLast((a) => a.at <= (virtual.range?.startIndex ?? 0));
   const hasDirectory = anchors.length > 1;
-  const dock = pinned && hasDirectory;
-  useEffect(() => {
-    if (!hasDirectory) {
-      clearTimeout(timer.current);
-      show(false);
-    }
-  }, [hasDirectory]);
-  const close = () => {
-    show(false);
-    pin(false);
-  };
+  const dock = pinned && !mobile;
+  const end = virtual.getTotalSize() - (virtual.scrollRect?.height ?? 0);
+  const active =
+    end > 0 && (virtual.scrollOffset ?? 0) >= end - 1
+      ? anchors.length - 1
+      : anchors.findLastIndex((a) => a.at <= (virtual.range?.startIndex ?? 0));
   return (
     <div className="result-layout">
-      <div ref={scroll} className="sound-scroll" role="region" aria-label={tr('声音列表', 'Sound list')}>
+      <div
+        ref={scroll}
+        className="sound-scroll"
+        role="region"
+        aria-label={tr('声音列表', 'Sound list')}
+        tabIndex={-1}
+      >
         <div className="virtual-space" style={{ height: virtual.getTotalSize() }}>
           {virtual.getVirtualItems().map((v) => {
             const entry = entries[v.index];
@@ -178,88 +164,21 @@ function Results(view: Props) {
             );
           })}
         </div>
+        {hasDirectory && !dock && <IndexMarks scroll={scroll} count={anchors.length} active={active} />}
       </div>
-      <AnimatePresence>
-        {hasDirectory && (
-          <motion.div
-            key="directory"
-            className={dock ? 'toc dock' : 'toc'}
-            initial={reduce ? false : { opacity: 0, width: 0 }}
-            animate={{ opacity: 1, width: dock ? 145 : 23 }}
-            exit={{ opacity: 0, width: 0, pointerEvents: 'none' }}
-            transition={{ duration: reduce ? 0 : 0.17, ease: 'easeOut' }}
-            ref={panel}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') close();
-            }}
-            onMouseEnter={() => {
-              clearTimeout(timer.current);
-              timer.current = window.setTimeout(() => show(true), 190);
-            }}
-            onMouseLeave={() => {
-              clearTimeout(timer.current);
-              timer.current = window.setTimeout(() => show(false), 220);
-            }}
-          >
-            {!dock && (
-              <Button
-                className="toc-toggle"
-                aria-label={tr('声音目录', 'Sound index')}
-                aria-expanded={open}
-                onPress={() => show(true)}
-              >
-                <Icon name="tree" />
-                {anchors.map((a) => (
-                  <span key={a.at} className={a === active ? 'here' : ''} />
-                ))}
-              </Button>
-            )}
-            <AnimatePresence>
-              {(open || dock) && (
-                <motion.div
-                  className="toc-body"
-                  initial={reduce ? false : { opacity: 0, x: 6 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: reduce ? 0 : 0.14 }}
-                >
-                  <div className="toc-title">
-                    <b>{tr('声音目录', 'Index')}</b>
-                    <Button
-                      aria-label={dock ? tr('取消固定', 'Unpin index') : tr('固定目录', 'Pin index')}
-                      onPress={() => {
-                        show(true);
-                        pin(!pinned);
-                      }}
-                    >
-                      <Icon name={dock ? 'unpin' : 'pin'} />
-                    </Button>
-                    <Button aria-label={tr('关闭目录', 'Close index')} onPress={close}>
-                      <Icon name="close" />
-                    </Button>
-                  </div>
-                  {anchors.map((a, i) => (
-                    <div key={a.at}>
-                      {a.group !== anchors[i - 1]?.group && <strong>{label(a.group)}</strong>}
-                      <Button
-                        className={a === active ? 'here' : ''}
-                        onPress={() => {
-                          virtual.scrollToIndex(a.at, { align: 'start' });
-                          revealChange(scroll.current);
-                          show(false);
-                        }}
-                      >
-                        {label(a.tag)}
-                        <small>{a.count}</small>
-                      </Button>
-                    </div>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {hasDirectory && (
+        <SoundIndex
+          anchors={anchors}
+          active={active}
+          dock={dock}
+          pin={mobile ? undefined : pin}
+          jump={(at) => {
+            virtual.scrollToIndex(at, { align: 'start' });
+            revealChange(scroll.current);
+            if (!dock) scroll.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -311,6 +230,10 @@ function ChooseEntry({ entries }: { entries: CatalogEntry[] }) {
 
 export function renderEmptyRoster(entries?: CatalogEntry[]) {
   root.render(entries ? <ChooseEntry entries={entries} /> : null);
+}
+
+export function renderPendingResults() {
+  root.render(<div className="results-skeleton" aria-hidden="true" />);
 }
 
 export function renderResults(view: Props, empty: Empty) {

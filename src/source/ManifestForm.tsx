@@ -1,7 +1,15 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { displayVersion, gameVersion, manifestKey, manifestRows } from '../shared/manifests';
-import { draftFromKey, inspectDraft, type ManifestDraft } from './manifest-input';
-import { capabilities, context, has } from '../shared/runtime';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  displayVersion,
+  gameVersion,
+  identity,
+  manifestKey,
+  manifestRows,
+  versionRows,
+  type ManifestRow,
+} from '../shared/manifests';
+import { manifestDraft, inspectDraft, type ManifestDraft } from './manifest-input';
+import { backend, capabilities, context, has } from '../shared/runtime';
 import { expired, opened, sameVersion, ManifestIds, type EntryProps } from './manifest-session';
 import { cancelRead, readCall } from '../shared/read-progress';
 import { CacheNotice, ReadFeedback } from '../shared/ReadFeedback';
@@ -15,11 +23,33 @@ import { t, useLanguage } from '../shared/i18n';
 import { permissionError } from '../shared/permission';
 import { useTaskBlocked } from '../tasks/ExportButton';
 import { ManifestPicker, MissingLcu } from './ManifestPicker';
-import type { VersionRow } from './version-table';
 import { AudioLocales } from './AudioLocales';
 import { ManifestHistory, rememberManifest, useManifestHistory } from './ManifestHistory';
 import { Preparing, usePreparation } from './Preparation';
 import { startupSource } from './recent-source';
+
+function useManifestRows(load: boolean, managed?: boolean) {
+  const cdn = capabilities.riotCdn;
+  const [rows, setRows] = useState(() => (load ? undefined : cdn ? manifestRows(cdn) : []));
+  useEffect(() => {
+    if (!load) return;
+    const controller = new AbortController();
+    const ctx = context(managed ? AbortSignal.any([controller.signal, dialogSignal()]) : controller.signal);
+    async function read() {
+      try {
+        const versions = await backend.manifestVersions!(ctx);
+        if (!ctx.signal.aborted) setRows(versionRows(versions));
+      } catch (error) {
+        if (ctx.signal.aborted) return;
+        console.warn('Riot CDN version list unavailable', error instanceof Error ? error.name : 'Unknown error');
+        setRows([]);
+      }
+    }
+    void read();
+    return () => controller.abort();
+  }, [load, managed]);
+  return rows;
+}
 
 export default function ManifestForm({
   attach,
@@ -34,12 +64,14 @@ export default function ManifestForm({
   useLanguage();
   const supported = capabilities.riotCdn;
   const blocked = useTaskBlocked();
-  const rows = supported ? manifestRows(supported) : [];
+  const rows = useManifestRows(!!supported?.versions && !initialKey && !existing, managed);
   const history = useManifestHistory();
-  const [manual, setManual] = useState<ManifestDraft | undefined>(() =>
-    initialKey ? draftFromKey(initialKey) : rows.length ? undefined : { game: '', lcu: '' },
+  const [draft, setDraft] = useState<ManifestDraft | undefined>(() =>
+    initialKey ? manifestDraft(identity(initialKey)) : undefined,
   );
-  const [selected, setSelected] = useState<VersionRow | undefined>(() => rows[0]);
+  // 版本表只决定未操作过的表单用哪种输入方式，不能替换已填 ID 或选中的文件。
+  const manual = draft ?? (rows?.length === 0 ? { game: '', lcu: '' } : undefined);
+  const [selected, setSelected] = useState<ManifestRow | undefined>(rows?.[0]);
   const [bundle, setBundle] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState<{ signal: AbortSignal; restoreStart?: number }>();
@@ -76,15 +108,15 @@ export default function ManifestForm({
   }
   function edit(draft: ManifestDraft, error = '') {
     reset();
-    setManual(draft);
+    setDraft(draft);
     setError(error);
   }
   function restore(key: string) {
-    edit(draftFromKey(key));
+    edit(manifestDraft(identity(key)));
     setBundle('');
   }
   async function inspect(ctx: ReturnType<typeof context>) {
-    const input = manual ?? (selected && draftFromKey(manifestKey(selected)));
+    const input = manual ?? (selected && manifestDraft(selected));
     if (!input) return;
     const entry = await readCall(ctx, () => inspectDraft(input, bundle, ctx));
     if (ctx.signal.aborted) return;
@@ -149,7 +181,7 @@ export default function ManifestForm({
       if (!signal.aborted) {
         if (manifest && expired(reason)) {
           if (manifest === existing) {
-            setManual(draftFromKey(manifestKey(manifest)));
+            setDraft(manifestDraft(manifest));
             setConfirm(!manifest.fromDefaultIds);
           }
           expireManifest(manifest);
@@ -215,21 +247,18 @@ export default function ManifestForm({
             </p>
           )}
           <ManifestPicker
-            rows={rows}
+            rows={rows ?? []}
+            loading={rows === undefined}
             selected={selected}
-            managed={managed}
             manual={manual}
             paired={!supported || !!supported.pairs}
             supported={!!supported}
             edit={edit}
             select={(row) => {
-              if (!manual && row && selected && manifestKey(row) === manifestKey(selected)) {
-                if (row.channel !== selected.channel) setSelected(row);
-                return;
-              }
+              if (!manual && row === selected) return;
               reset();
               setSelected(row);
-              setManual(undefined);
+              setDraft(undefined);
             }}
           />
           <div>
@@ -253,19 +282,6 @@ export default function ManifestForm({
         </>
       )}
       <div className="manifest-actions" ref={actions}>
-        {checking && !result && (
-          <div className="line wrap">
-            <span role="status">
-              {preferred
-                ? t('正在重新检测上次的清单', 'Checking previous manifests')
-                : t('正在检测清单', 'Checking manifests')}
-            </span>
-            <ReadFeedback signal={checking.signal} />
-            <button className="link" type="button" onClick={cancelCheck}>
-              {t('取消检测', 'Cancel check')}
-            </button>
-          </div>
-        )}
         <Expand
           open={!!result || !!error || !supported}
           onOpened={() => {
@@ -352,7 +368,22 @@ export default function ManifestForm({
             </div>
           )}
         </Expand>
-        {!supported ? (
+        {checking && !result ? (
+          <div className="manifest-check">
+            <div>
+              <span role="status">
+                <Icon name="spinner" size={15} />
+                {preferred
+                  ? t('正在重新检测清单', 'Rechecking manifests')
+                  : t('正在检测清单', 'Checking manifests')}
+              </span>
+              <ReadFeedback signal={checking.signal} />
+            </div>
+            <button className="link" type="button" onClick={cancelCheck}>
+              {t('取消检测', 'Cancel check')}
+            </button>
+          </div>
+        ) : !supported ? (
           <Locked
             className="cta"
             label={checkLabel}
@@ -371,9 +402,7 @@ export default function ManifestForm({
             disabled={disabled}
           >
             {busy
-              ? result
-                ? t('正在打开…', 'Opening…')
-                : t('检测中…', 'Checking…')
+              ? t('正在打开…', 'Opening…')
               : !result
                 ? checkLabel
                 : current
@@ -387,8 +416,10 @@ export default function ManifestForm({
                         : t('进入工作台', 'Open workbench')}
           </ActionButton>
         )}
-        <Expand open={!managed && !busy && !result && !!history.ids.length}>
-          <ManifestHistory {...history} choose={restore} />
+        <Expand open={!managed && !result && !!history.ids.length}>
+          <div inert={busy}>
+            <ManifestHistory {...history} choose={restore} />
+          </div>
         </Expand>
       </div>
     </form>

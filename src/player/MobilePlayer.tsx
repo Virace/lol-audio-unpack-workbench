@@ -130,8 +130,11 @@ export function MobilePlayer({ title, state, progress, signal }: Props) {
         <span className="mini-caption">
           <b>{title}</b>
           <small id="mini-player-status">
-            {statusText(state)}
-            {!expanded && state.phase === 'loading' && signal && <ReadFeedback signal={signal} compact />}
+            {!expanded && state.phase === 'loading' && signal ? (
+              <ReadFeedback signal={signal} compact fallback={statusText(state)} />
+            ) : (
+              statusText(state)
+            )}
           </small>
         </span>
       </button>

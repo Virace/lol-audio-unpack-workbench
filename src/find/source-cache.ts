@@ -1,7 +1,7 @@
 import type { Directory } from '../../contract/v1';
 import { operations } from '../shared/operations';
 import { capabilities, has } from '../shared/runtime';
-import { phone } from '../source/directory';
+import { phone } from '../shared/phone';
 import type { Source, SourceModel } from './find-source';
 
 // 只保留成功的小型原皮目录，独立于筛选、播放器和请求生命周期。目录授权仍由提供方核实。

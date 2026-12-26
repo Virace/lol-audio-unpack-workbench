@@ -11,6 +11,7 @@ import { basename, size } from './catalog';
 import { choice } from './sound-selection';
 import { TrackDuration } from './AudioInfo';
 import { SoundType } from './SoundType';
+import { skinLabels } from './skin-use';
 import { Locked } from '../shared/Locked';
 import { capabilities, has } from '../shared/runtime';
 
@@ -60,13 +61,12 @@ export const SoundRow = memo(function SoundRow({ row, offset, view, highlight, s
   const checked = view.chosen.has(choice(t));
   const numbered = row.e && !t.lobby;
   const caption = numbered ? label(t.type || 'sound') + ' ' + String(ordinal + 1).padStart(2, '0') : title;
+  const usage = view.multi && !t.lobby ? skinLabels(t.skinUse) : undefined;
+  const shared = !usage?.suffix && (t.inherited || t.ordinary || (t.base && view.hideBase));
   const info = [
     t.fragment ? tr('预加载片段', 'Preloaded clip') : '',
     t.multiple && !t.lobby ? basename(t.source) : '',
-    t.mode ? label(t.mode) : t.inherited || t.ordinary || (t.base && view.hideBase) ? tr('共用', 'Shared') : '',
-    view.multi && t.skins?.length
-      ? tr('皮肤 ', t.skins.length === 1 ? 'Skin ' : 'Skins ') + t.skins.join(tr('、', ', '))
-      : '',
+    t.mode ? label(t.mode) : shared ? tr('共用', 'Shared') : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -130,8 +130,19 @@ export const SoundRow = memo(function SoundRow({ row, offset, view, highlight, s
         {showType && !numbered && <SoundType kind={t.type} inline />}
         {caption}
       </b>
-      <small className="row-source" title={info}>
-        {info}
+      <small
+        className="row-source"
+        data-usage={usage && 'skin'}
+        title={[usage?.detail, info].filter(Boolean).join(' · ')}
+      >
+        {usage && <span className="skin-credit">{usage.short}</span>}
+        {usage?.suffix && <span className="shared-skins">{usage.suffix}</span>}
+        {info && (
+          <span>
+            {usage && ' · '}
+            {info}
+          </span>
+        )}
       </small>
       <small className="media-number">
         {t.lobby ? tr('英雄 ', 'Champion ') : ''}

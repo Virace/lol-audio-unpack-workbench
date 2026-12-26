@@ -121,7 +121,9 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
   }
   if (
     caps.riotCdn !== undefined &&
-    (typeof provider.inspectManifest !== 'function' || !validCatalog(caps.riotCdn))
+    (typeof provider.inspectManifest !== 'function' ||
+      !validCatalog(caps.riotCdn) ||
+      (caps.riotCdn.versions && typeof provider.manifestVersions !== 'function'))
   )
     throw incompatible(value, 'riotCdn');
   for (const key of extensions) {

@@ -48,7 +48,6 @@ body[data-theme='light'] .orbit-theme {
   height: auto;
   aspect-ratio: 1;
 }
-body[data-theme] .progress-art:not(:empty) { background-image: none; }
 .progress-art::before {
   content: '';
   position: absolute;
@@ -78,9 +77,45 @@ body[data-theme] .progress-art:not(:empty) { background-image: none; }
 }
 .progress-title { font-size: 16px; font-weight: 500; letter-spacing: .02em; }
 .progress-detail, .progress-time, .progress-message small { font-size: 12px; color: var(--text-2); }
+.progress-stage { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.progress-stage > span { grid-area: 1 / 1; }
 .progress-message small { text-wrap: balance; line-height: 1.6; }
-.progress-time { flex-wrap: nowrap; gap: 4px; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.progress-time { flex: none; min-width: calc(17px + 5ch); flex-wrap: nowrap; gap: 4px; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .progress-time .ui-icon { translate: 0 1px; }
+/* 检索时两行状态独立更新。淡换的前后两段文字重叠，无回报也给末行留位。 */
+.search-progress {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.search-progress .progress-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  line-height: 22px;
+}
+.search-progress .progress-detail { flex-wrap: nowrap; line-height: 19px; }
+.progress-transfer {
+  width: min(94%, 280px);
+  justify-self: center;
+  height: 26px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  line-height: 19px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.search-progress .search-step { font-size: 14px; color: var(--text); }
+.search-progress .search-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.search-progress .search-step > span { grid-area: 1 / 1; }
+.search-progress :is(b, .search-origin, .search-step > span, .read-feedback > span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .with-bar .progress-message { width: 100%; }
 .with-bar .progress-art { width: clamp(68px, min(21cqw, 27cqh), 112px); }
 .progress-light {
@@ -115,6 +150,16 @@ body[data-theme] .progress-art:not(:empty) { background-image: none; }
 }
 @container waiting (height < 120px) {
   .progress-message small { display: none; }
+}
+@container waiting (height < 108px) {
+  .search-progress .progress-transfer { display: none; }
+}
+@container waiting (height < 76px) {
+  .search-progress .progress-title b { display: none; }
+}
+@container waiting (height < 48px) {
+  .search-progress { display: flex; justify-content: center; align-items: center; }
+  .search-progress .progress-detail > :not(.progress-time) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .progress-light::before, .progress-light::after { display: none; }

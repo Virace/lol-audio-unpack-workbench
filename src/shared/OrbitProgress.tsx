@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { ProgressText } from './ReadFeedback';
 import './orbit.css';
 
 function Record() {
@@ -9,7 +10,7 @@ function Record() {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const controller = new AbortController();
     let observer: MutationObserver | undefined;
-    // 短请求不加载动效资源。静态图和状态文字在图层就绪前也可见。
+    // 加载时只预留尺寸。分块失败才启用静态图，正常路径不会先闪过网站图标。
     void import('./orbit-art').then(
       ({ waitingOrbit }) => {
         if (controller.signal.aborted) return;
@@ -20,7 +21,7 @@ function Record() {
         reduce.addEventListener('change', draw, { signal: controller.signal });
       },
       () => {
-        // 分块尚未缓存且网络中断时保留静态唱片。
+        if (!controller.signal.aborted) element.classList.add('brand-logo');
       },
     );
     return () => {
@@ -28,10 +29,10 @@ function Record() {
       controller.abort();
     };
   }, []);
-  return <div className="progress-art brand-logo" aria-hidden="true" ref={host} />;
+  return <div className="progress-art" aria-hidden="true" ref={host} />;
 }
 
-function Elapsed({ start }: { start: number }) {
+export function Elapsed({ start }: { start: number }) {
   const elapsed = () => Math.floor((performance.now() - start) / 1000);
   const [seconds, setSeconds] = useState(elapsed);
   useEffect(() => {
@@ -48,31 +49,43 @@ function Elapsed({ start }: { start: number }) {
 
 type Props = {
   start: number;
-  title: ReactNode;
+  title: string;
   detail: ReactNode;
   hint?: string;
   bar?: boolean;
 };
 
-export function OrbitProgress({ start, title, detail, hint, bar }: Props) {
-  const timer = <Elapsed key={start} start={start} />;
+export function OrbitFrame({ children, bar }: { children: ReactNode; bar?: boolean }) {
   return (
     <div className={'orbit-theme orbit-progress' + (bar ? ' with-bar' : '')}>
       <div className="progress-content">
         <Record />
-        <div className="progress-message" role="status">
-          <div className="progress-title">
-            {title}
-            {bar && timer}
-          </div>
-          {bar && <div className="progress-light" aria-hidden="true" />}
-          <div className="progress-detail">
-            {detail}
-            {!bar && timer}
-          </div>
-          {hint && <small>{hint}</small>}
-        </div>
+        {children}
       </div>
     </div>
+  );
+}
+
+export function OrbitProgress({ start, title, detail, hint, bar }: Props) {
+  const timer = <Elapsed key={start} start={start} />;
+  return (
+    <OrbitFrame bar={bar}>
+      <div className="progress-message" role="status">
+        <div className="progress-title">
+          <span className="progress-stage">
+            <ProgressText phase={title} slide>
+              {title}
+            </ProgressText>
+          </span>
+          {bar && timer}
+        </div>
+        {bar && <div className="progress-light" aria-hidden="true" />}
+        <div className="progress-detail">
+          {detail}
+          {!bar && timer}
+        </div>
+        {hint && <small>{hint}</small>}
+      </div>
+    </OrbitFrame>
   );
 }

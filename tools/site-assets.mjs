@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join, posix } from 'node:path';
 import { unzipSync } from 'fflate';
-import { previewVersionsMeta, validCatalog } from '../src/shared/manifests.ts';
+import { validCatalog } from '../src/shared/manifests.ts';
 import { sha } from './site-releases.mjs';
 
 const limit = 64 * 1024 * 1024;
@@ -61,11 +61,6 @@ export function workbench(front) {
   assert(page.includes('data-web="' + a.web + '"'));
   for (const [, url] of page.matchAll(/\s(?:src|href)=["']([^"']+)["']/g))
     assert(kit.has('dist/' + url.replace(/^\.\//, '')), '工作台入口资源缺失 ' + url);
-  // 旧包会无条件请求静态表，不能仅凭 API 版本判断是否支持按需启用。
-  assert(
-    [...kit].some(([path, bytes]) => path.endsWith('.js') && Buffer.from(bytes).includes(previewVersionsMeta)),
-    '工作台不支持将静态选版表限定在本地预览',
-  );
   return kit;
 }
 
