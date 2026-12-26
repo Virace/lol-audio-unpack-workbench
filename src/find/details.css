@@ -108,6 +108,10 @@ body[data-theme='hextech'] #cover { --cover-shade: #03101e; }
   border-radius: 5px;
   background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
+#cover .cover-feedback .read-line {
+  display: flex;
+  justify-content: center;
+}
 .cover-caption span.cover-check { top: auto; bottom: 9px; }
 /* 标题和标签在上，核对在下。取图与核对先后完成时，沿用同一块中间区域。 */
 .cover-skin + .cover-feedback { inset-block: 56px 46px; }

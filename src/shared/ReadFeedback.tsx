@@ -1,11 +1,14 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { t, useLanguage } from './i18n';
 import { memoryOnly, onCacheChange, readMeter } from './read-progress';
 import { has } from './runtime';
 import './read-feedback.css';
 
+const stageDelay = 200;
+
 // 名单、缓存等步骤可能在同一帧完成。只合并显示文案，进度、取消和结果交接不等待。
-export function useDisplayStage<T extends string>(stage: T, delay = 200) {
+export function useDisplayStage<T extends string>(stage: T, delay = stageDelay) {
   const [visible, setVisible] = useState(stage);
   useEffect(() => {
     if (visible === stage) return;
@@ -15,9 +18,30 @@ export function useDisplayStage<T extends string>(stage: T, delay = 200) {
   return visible;
 }
 
-// 阶段切换时只淡入新文字，数值更新沿用原节点。
+function StageText({ children }: { children: ReactNode }) {
+  const present = useIsPresent();
+  return (
+    <motion.span
+      aria-hidden={!present}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.12, ease: 'linear' }}
+    >
+      {children}
+    </motion.span>
+  );
+}
+
+// 新旧文字在同一位置交接，退出的文字不再播报。数字变化不触发切换。
 export function ProgressText({ phase, children }: { phase: string; children: ReactNode }) {
-  return <span key={phase}>{children}</span>;
+  const reduced = useReducedMotion();
+  if (reduced) return <span>{children}</span>;
+  return (
+    <AnimatePresence initial={false}>
+      <StageText key={phase}>{children}</StageText>
+    </AnimatePresence>
+  );
 }
 
 export function CacheNotice() {
@@ -48,10 +72,40 @@ export function ReadRate({ signal }: { signal: AbortSignal }) {
   return <span className="read-rate">{speedLabel(speed)}</span>;
 }
 
+// 同一操作的请求交接可能短暂没有回报。只合并居中提示的阶段变化，计数跟随所属阶段。
+function centeredRead(signal: AbortSignal) {
+  const meter = readMeter(signal);
+  let visible = meter.read();
+  return {
+    read: () => visible,
+    subscribe(notify: () => void) {
+      let timer: number | undefined;
+      function publish() {
+        clearTimeout(timer);
+        timer = undefined;
+        visible = meter.read();
+        notify();
+      }
+      function update() {
+        const phase = meter.read()?.phase;
+        if (signal.aborted || !visible || visible.phase === phase || phase === 'retrying') publish();
+        else timer ??= window.setTimeout(publish, stageDelay);
+      }
+      const unsubscribe = meter.subscribe(update);
+      update();
+      return () => {
+        clearTimeout(timer);
+        unsubscribe();
+      };
+    },
+  };
+}
+
 function useReadFeedback(signal: AbortSignal, compact: boolean, grouped: boolean) {
   useLanguage();
   const meter = readMeter(signal);
-  const data = useSyncExternalStore(meter.subscribe, meter.read);
+  const display = useMemo(() => (grouped ? centeredRead(signal) : meter), [grouped, meter, signal]);
+  const data = useSyncExternalStore(display.subscribe, display.read);
   const speed = useSyncExternalStore(meter.subscribe, meter.rate);
   if (signal.aborted || !data) return;
   const { phase, role, attempt, max_attempts, completed, total, bytes } = data;
@@ -99,7 +153,13 @@ export function ReadFeedback({ signal, layout = 'inline', fallback, delivery }: 
       <span className="read-line">
         {phase && (
           <span className="read-label" data-phase={phase} role="status">
-            <span key={phase}>{feedback?.label ?? fallback}</span>
+            {layout === 'center' ? (
+              <span className="progress-stage">
+                <ProgressText phase={phase}>{feedback?.label ?? fallback}</ProgressText>
+              </span>
+            ) : (
+              <span key={phase}>{feedback?.label ?? fallback}</span>
+            )}
           </span>
         )}
         {feedback && (

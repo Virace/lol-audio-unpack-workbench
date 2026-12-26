@@ -100,7 +100,7 @@ body[data-theme='light'] .orbit-theme {
 }
 .progress-message small { font-size: 12px; line-height: 18px; color: var(--text-2); text-wrap: balance; }
 /* 没有读取回报时保留两行高度，防止首次收到字节时整块内容上移。 */
-#result-progress .progress-stage { font-size: 14px; color: var(--text); }
+#result-progress .progress-title .progress-stage { font-size: 14px; color: var(--text); }
 .progress-transfer {
   width: min(100%, 336px);
   justify-self: center;

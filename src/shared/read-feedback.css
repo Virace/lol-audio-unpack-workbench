@@ -76,6 +76,7 @@
   color: var(--gold, var(--primary));
 }
 .read-feedback[data-layout='center'] .read-label[data-phase='retrying'] { color: var(--warn); }
+.read-label .progress-stage { width: auto; text-align: center; }
 .read-feedback[data-layout='center'] .read-label > span, .progress-quantity > span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -106,6 +107,6 @@
   .read-feedback:not([data-layout='center']) .read-label + .read-metrics { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .read-label > span, .progress-stage > span { animation: read-in .16s ease-out; }
+  .read-label > span:not(.progress-stage) { animation: read-in .16s ease-out; }
 }
 @keyframes read-in { from { opacity: .25; } }
