@@ -98,7 +98,9 @@ body[data-theme='light'] [data-audio='MUS'] { --tone: #067457; }
   background: color-mix(in srgb, currentColor 13%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent);
 }
-.sound-row .sound-type { vertical-align: middle; margin-right: 7px; }
+/* 行内标签用文字与文件名对齐，图标单独居中，不参与基线计算。 */
+.sound-row .sound-type { align-items: baseline; margin-right: 7px; }
+.sound-row .sound-type svg { align-self: center; }
 .event-head .mono,
 .event-head b,
 .sound-row b,
