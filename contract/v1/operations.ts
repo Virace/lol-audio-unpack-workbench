@@ -63,7 +63,9 @@ import type {
   TaskRecordQuery,
   TaskRecord,
 } from './wire-tasks';
+import type { LauUpdateOperations } from './wire-update';
 
+export type * from './wire-update';
 export type * from './wire-catalog';
 export type * from './wire-settings';
 export type * from './wire-tasks';
@@ -71,7 +73,7 @@ export type Operation<Input, Output> = { input: Input; output: Output };
 export type Empty = Record<string, never>;
 export type Key = { key: string };
 
-export interface Operations<Binary = Uint8Array> {
+export interface Operations<Binary = Uint8Array> extends LauUpdateOperations {
   init: Operation<{ discover?: boolean }, Boot | Moving>;
   profile: Operation<Empty, Profile>;
   'profile-update': Operation<ProfileUpdate, { ok: true; favorite?: StoredFavorite | null }>;

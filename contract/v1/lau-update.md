@@ -1,0 +1,42 @@
+# 本机 LAU 本体更新
+
+[类型](wire-update.ts) · [请求和状态示例](examples/lau-update.ts) · [同源请求与失败](operations.md#调用与失败)
+
+仅由支持更新的安装包在 `capabilities.features` 中追加 `lauUpdate`。五个 `extensions` 方法须全部实现。旧服务、源码和 WASM 可省略，工作台不提供更新操作或轮询。当前本体版本取握手 `backend.version`。握手不联网，不依赖游戏来源。沿用 API 1.3、资源格式 1 和 CallContext。
+
+## 请求
+
+同源 POST 到 `/api/` 下的操作，Origin 匹配服务地址，发送 `X-Workbench: 1`、`Content-Type: application/json` 和 `X-LAU-Language: zh` 或 `en`。拒绝额外字段。除日志外均返回 200 和完整状态。
+
+| 方法和操作 | 请求示例 | 行为 |
+| --- | --- | --- |
+| lauUpdateStatus · lau-update-status | `{}` | 只读本机缓存。页面就绪、恢复前台、打开关于或重连时读取。仅 checking 时在前台每秒串行查询一次。 |
+| checkLauUpdate · check-lau-update | `{}` | 点击检查或重试才调用。绕过自动间隔及提醒，立即返回 checking，复用同线路检查。 |
+| lauUpdateNotes · lau-update-notes | `{"revision":"r42","version":"4.1.0"}` | 查看时读签名清单内的完整原文。返回 `{"text":"修复导出问题。"}`，空串表示无日志。按纯文本显示。 |
+| lauUpdateSettings · lau-update-settings | `{"revision":"r42","auto_check":false,"route":{"id":"github"}}` | 原子保存，至少提供一项改动。仅 custom 必带 prefix，例如 `{"revision":"r42","route":{"id":"custom","prefix":"https://proxy.example/"}}`。关闭自动检查保留缓存。换线立即清空结果、链接和成功时间，等用户手查。 |
+| lauUpdateReminder · lau-update-reminder | `{"revision":"r42","version":"4.1.0","action":"later"}` | later 延迟 24 小时，skip 跳过当前本体版本，二者互斥且只影响主动提醒。reset 清除。 |
+
+`revision` 是随状态变化的不透明标识，独立于清单修订及资源修订。请求中的版本和修订只做并发核对。按安装共享并保存配置、缓存和提醒，串行写入。取消和关页只停止本页等待，不撤销已受理的操作。丢弃旧响应，重连先读，禁止自动重放写入。自动检查默认自上次发起起算 24 小时，失败也计入。
+
+## 状态和失败
+
+所有状态键都返回。时间为 UTC 秒，Z 结尾。初始 idle，result 和 last_success_at 为 null，stale 为 false。checking 清空 result、release、asset、error。完成后回到 idle。距成功满 24 小时或清单先过期则 stale 为 true，撤下链接，未重查时 result 为 null。失败保留同线路最近成功时间。无提醒时 skipped_version 和 remind_after 均为 null。
+
+| result | 解释 |
+| --- | --- |
+| available | 唯一带 release 和 asset 的结果。摘要与日志原样显示，用户点击才取包。SHA-256 来自清单，用户仍需核对下载文件。 |
+| up_to_date / no_match | 已核实无更高版本 / 本渠道无合格版本。 |
+| offline | 明确外网不可达，error_code 为 lau_update_offline。 |
+| failed | 超时、TLS 或限流用 lau_update_failed，过期、签名或格式错误、回退、缺件分别用 lau_update_expired、lau_update_invalid、lau_update_rollback、lau_update_missing。允许换线或修复后重试，绝不提供失败附件。 |
+
+只有 offline 和 failed 在 200 内带 error，如 `{"error_code":"lau_update_offline","error_params":{},"error":"网络不可达。"}`，其他状态为 null。错误按界面语言显示。本机断连走断连提示。入口拒绝为 403。请求错误沿用错误记录和匹配的 X-Request-ID。400 包括 invalid_workbench_request、保存失败 lau_update_save_failed（保持原值）、日志失败 lau_update_notes_failed（单独重试，不撤下有效下载）。修订或版本冲突返回 409 lau_update_changed，重新读状态。
+
+## 线路和包
+
+route.selected 取 options 中的 id。按 GitHub 直连、已核实的项目 CNB、预设代理、自定义代理排列。各项 preview 为检查地址预览，未设置自定义值时 route.prefix 和 custom 的 preview 均为 null。第三方显示真实主机、拼接预览及黄色风险提示。清单、日志、附件使用同一线路。仅接受公开 HTTPS 前缀，服务端拒绝凭据、查询、片段、内网、回环、降级，逐跳校验重定向与实际连接地址。
+
+LAU 负责验证签名、有效期、清单修订及版本下限。同渠道跨线路防止回退和同修订内容变化。稳定安装只选 stable，预览安装比较 stable 和 preview，数字按整数比较，同号正式优先。仅 Web 变化不升级。按安装包的系统、架构和 cli/full 选件，缺件不降级。地址由服务端按固定仓、标签和文件名生成。页面不覆盖版本、平台、清单或附件，不自动安装或重启。
+
+## Provider checklist
+
+Advertise all five methods together. Keep startup offline and share checks, preferences and reminders across windows and the terminal. Return a complete snapshot with an opaque revision. Require it for settings, notes and reminders. On a conflict return 409 and refresh without replaying the write. Only a fresh available result may include a verified matching asset. Use the selected route throughout. Never pass credentials or local data to a proxy. Notes are plain text and can fail independently. Only a user click starts the download.

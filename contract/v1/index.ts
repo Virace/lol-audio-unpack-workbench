@@ -46,6 +46,7 @@ export interface CallContext {
 }
 
 export type Feature =
+  | 'lauUpdate'
   | 'browserPreferences'
   | 'readProgress'
   | 'prepareSource'

@@ -15,6 +15,7 @@ import { explainNames } from '../shared/GameNameToggle';
 import { appearance, restoreLayout } from '../shell/Studio';
 import { Segments } from '../shared/Segments';
 import { SettingsHelp } from './SettingsHelp';
+import { UpdatePanel } from '../updates/UpdatePanel';
 import { migrationView, OutputField, useOutput, type Boot } from './setup';
 import type { TaskContext } from '../tasks/task-types';
 import './settings.css';
@@ -332,6 +333,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             'open-browser',
             t('下次启动时自动打开浏览器', 'Open the browser automatically on startup'),
           )}
+        {has('lauUpdate') && <UpdatePanel settings />}
         {has('gameNames') && (
           <>
             <Choice

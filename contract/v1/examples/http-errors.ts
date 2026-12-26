@@ -9,6 +9,11 @@ type Failure =
   | [condition: string, status: 200 | 204, error_code?: string];
 
 export const failures = {
+  'lau-update-status': ['签名无效，返回 failed 和空附件', 200, 'lau_update_invalid'],
+  'check-lau-update': ['试图覆盖平台', 400, 'invalid_workbench_request'],
+  'lau-update-notes': ['日志不可读，仍可下载已确认的包', 400, 'lau_update_notes_failed'],
+  'lau-update-settings': ['更新配置保存失败，保留原值', 400, 'lau_update_save_failed'],
+  'lau-update-reminder': ['版本或修订已变，重读状态', 409, 'lau_update_changed'],
   init: ['读取配置时发现存储目录不可用。检查 output_error，保留原位置', 200],
   profile: ['偏好数据库是符号链接，先检查配置目录', 400, 'profile_link'],
   'profile-update': ['同一请求同时给出设置和收藏，请分开操作', 400, 'profile_update_conflict'],

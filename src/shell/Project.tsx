@@ -4,6 +4,9 @@ import { DialogFooter, showDialog } from '../shared/dialog';
 import { t, useLanguage } from '../shared/i18n';
 import { description, has, webVersion } from '../shared/runtime';
 import { phone } from '../shared/phone';
+import { UpdatePanel } from '../updates/UpdatePanel';
+import { matchesAsset, useUpdates } from '../updates/state';
+import { muted, Release } from '../updates/Release';
 import './project.css';
 
 const host = 'https://github.com/Virace/';
@@ -37,17 +40,21 @@ function External({
 }
 
 export function openAbout() {
-  showDialog(() => t('关于', 'About'), <About />);
+  showDialog(() => (has('lauUpdate') ? t('关于与版本更新', 'About & updates') : t('关于', 'About')), <About />);
 }
 
 export function Brand({ theme }: { theme?: string }) {
   useLanguage();
+  const { status } = useUpdates();
+  const update = status?.result === 'available' && matchesAsset(status) && !muted(status);
+  const label = update ? about() + ' · ' + t('有新版本', 'Update available') : about();
   return (
     <button
       type="button"
       className={'identity' + (theme ? ' intro-brand' : '')}
-      aria-label={about()}
-      data-tip={about()}
+      aria-label={label}
+      data-tip={label}
+      data-update={update || undefined}
       aria-haspopup="dialog"
       onClick={openAbout}
     >
@@ -57,8 +64,8 @@ export function Brand({ theme }: { theme?: string }) {
         LoL Audio Unpack{!theme && <small className="versions">{versions()}</small>}
       </b>
       <span className="brand-about">
-        <Icon name="info" size={14} />
-        <span>{t('关于', 'About')}</span>
+        <Icon name={update ? 'forward' : 'info'} size={14} />
+        <span>{update ? t('有新版本', 'Update available') : t('关于', 'About')}</span>
       </span>
     </button>
   );
@@ -212,6 +219,13 @@ function Dependencies() {
 function About() {
   useLanguage();
   const { api } = description;
+  const { status, pending } = useUpdates();
+  const [intro, setIntro] = useState(false);
+  const available =
+    status?.result === 'available' && matchesAsset(status) && pending !== 'check' && pending !== 'settings'
+      ? status
+      : undefined;
+  const details = !!available && !intro;
   return (
     <div className="project-body">
       <section className="overview">
@@ -223,58 +237,78 @@ function About() {
               {versions()} · API {api.major}.{api.minor}
             </div>
           </div>
+          {available && (
+            <button className="btn btn-sec btn-sm" onClick={() => setIntro(!intro)}>
+              {details ? t('关于', 'About') : t('版本更新', 'Updates')}
+            </button>
+          )}
         </div>
-        <p>
+        {has('lauUpdate') && <UpdatePanel />}
+        {!details && <Introduction />}
+      </section>
+      {available && details ? (
+        <Release status={available} />
+      ) : (
+        <>
+          <div className="catalog">
+            <Components />
+            <Dependencies />
+          </div>
+          <DialogFooter>
+            <div className="about-foot">
+              <External url={root + '-workbench/blob/main/LICENSE'}>
+                {t('工作台许可', 'Workbench license')} · AGPL-3.0-only <Icon name="external" size={13} />
+              </External>
+            </div>
+          </DialogFooter>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Introduction() {
+  return (
+    <>
+      <p>
+        {t(
+          '按英雄、皮肤或地图查找、试听和导出《英雄联盟》的语音、音效和音乐。',
+          'Find, play and export League of Legends voice lines, effects and music by champion, skin or map.',
+        )}
+      </p>
+      {!phone && !has('setup') && (
+        <p className="why-offline">
           {t(
-            '按英雄、皮肤或地图查找、试听和导出《英雄联盟》的语音、音效和音乐。',
-            'Find, play and export League of Legends voice lines, effects and music by champion, skin or map.',
+            '离线版处理音频更快，支持收藏原件、离线试听和按英雄或地图批量导出。',
+            'The offline app processes audio faster, saves originals to your library for offline listening and exports batches by champion or map.',
           )}
         </p>
-        {!phone && !has('setup') && (
-          <p className="why-offline">
-            {t(
-              '离线版处理音频更快，支持收藏原件、离线试听和按英雄或地图批量导出。',
-              'The offline app processes audio faster, saves originals to your library for offline listening and exports batches by champion or map.',
-            )}
-          </p>
-        )}
-        <div className="author-line">
-          <span>{t('作者', 'Created by')}</span>
-          <strong>Virace</strong>
-          <External url="https://github.com/Virace" tip="GitHub · Virace">
-            <Icon name="github" size={18} />
-          </External>
-          <External url="https://x-item.com/" tip={t('博客 · 孤独的未知数', 'Blog · x-item.com')}>
-            <Icon name="blog" size={18} />
-          </External>
-          <External
-            url="https://space.bilibili.com/12353537"
-            tip={t('哔哩哔哩 · UID 12353537', 'Bilibili · UID 12353537')}
-          >
-            <Icon name="bilibili" size={19} />
-          </External>
-        </div>
-        <ProjectLinks full />
-        {!phone && !has('setup') && (
-          <small className="package-note">
-            {t(
-              '请在发行页选择适合你系统的 V4 full 完整包。',
-              'Choose the V4 full package for your system on the releases page.',
-            )}
-          </small>
-        )}
-      </section>
-      <div className="catalog">
-        <Components />
-        <Dependencies />
+      )}
+      <div className="author-line">
+        <span>{t('作者', 'Created by')}</span>
+        <strong>Virace</strong>
+        <External url="https://github.com/Virace" tip="GitHub · Virace">
+          <Icon name="github" size={18} />
+        </External>
+        <External url="https://x-item.com/" tip={t('博客 · 孤独的未知数', 'Blog · x-item.com')}>
+          <Icon name="blog" size={18} />
+        </External>
+        <External
+          url="https://space.bilibili.com/12353537"
+          tip={t('哔哩哔哩 · UID 12353537', 'Bilibili · UID 12353537')}
+        >
+          <Icon name="bilibili" size={19} />
+        </External>
       </div>
-      <DialogFooter>
-        <div className="about-foot">
-          <External url={root + '-workbench/blob/main/LICENSE'}>
-            {t('工作台许可', 'Workbench license')} · AGPL-3.0-only <Icon name="external" size={13} />
-          </External>
-        </div>
-      </DialogFooter>
-    </div>
+      <ProjectLinks full />
+      {!phone && !has('setup') && (
+        <small className="package-note">
+          {t(
+            '请在发行页选择适合你系统的 V4 full 完整包。',
+            'Choose the V4 full package for your system on the releases page.',
+          )}
+        </small>
+      )}
+    </>
   );
 }

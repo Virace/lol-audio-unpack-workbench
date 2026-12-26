@@ -8,6 +8,8 @@
 
 Web 1.3.0 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。握手接受同一主版本内更高的次版本。API 1.0 至 1.2 的提供方须升级后才能挂载，旧版 LAU 可继续使用随包页面。可选能力仍按声明独立启用。
 
+本机安装包可在 `features` 中声明 [lauUpdate](lau-update.md)，同时提供状态、手查、日志、设置和提醒五个具名扩展。使用 `backend.version` 和服务端选定的附件。未声明时工作台不显示入口、不查询、不写入。旧页面可忽略该能力，最低版本和资源格式不变。见[类型示例](examples/lau-update.ts)。
+
 v1 可按名称独立协商 [prepareSource 与 readProgress](reading.md)。前者依赖头像能力，以独立的候选句柄预备可复用名单和图标，正式 `open` 只通过上下文绑定候选，失败不替换来源。后者在调用上下文接收读取进度和脱敏诊断，与下载进度分开。共享读取只取消退出的订阅，允许在取消后补报既有物理尝试的诊断。两项均缺省关闭，不改变本机 HTTP 正文和最低 API 版本。见[类型示例](examples/reading.ts)。
 
 API 1.3 为浏览器下载增加两个独立的可选能力 [delivery.progress 和 delivery.partialZip](delivery.md)。前者仅在请求上下文提供 `onProgress` 时回报，后者仅在预览和提交都显式请求 `allowPartial: true` 时允许交付成功部分。原调用继续要求完整交付。本机 HTTP、目录写入、任务和资源格式不变。见[类型样本](examples/delivery.ts)。
@@ -132,6 +134,8 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 工作台也接受地图的 `name_en`（地图名）和 `title_en`（默认模式名）。检索和批量处理共用一份来源名单，媒体库复用相同的字段解释，详见[名单与界面语言](operations.md#英雄名单与界面语言)。
 
 ## English quick start
+
+Installed LAU builds can advertise [lauUpdate](lau-update.md#provider-checklist) with all five extensions. Older pages ignore it. Without this feature the workbench makes no update requests. API and resource requirements are unchanged. See the [typed example](examples/lau-update.ts).
 
 The optional v1 [source preparation and read feedback features](reading.md#provider-checklist) are negotiated independently by name. With `prepareSource`, keep the current session active until a successful commit. With `readProgress`, send per-call snapshots and sanitized traces via optional context callbacks. Cancellation detaches one consumer. Late worker traces can complete the diagnostic record of an existing attempt. Existing open payloads and delivery callbacks remain valid. See the [typed example](examples/reading.ts).
 

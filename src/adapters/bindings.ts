@@ -2,6 +2,11 @@ import type { ExtensionName, Feature, MethodName } from '../../contract/v1';
 
 // HTTP 名称只在此登记。对外扩展以具名方法调用，启动前按声明逐项检查。
 export const features = {
+  'lau-update-status': 'lauUpdate',
+  'check-lau-update': 'lauUpdate',
+  'lau-update-notes': 'lauUpdate',
+  'lau-update-settings': 'lauUpdate',
+  'lau-update-reminder': 'lauUpdate',
   init: 'setup',
   profile: 'profile',
   'profile-update': 'profile',

@@ -22,6 +22,8 @@
 
 ## 启动、偏好和本机操作
 
+安装包可声明 [lauUpdate](lau-update.md)，启用 `lau-update-status`、`check-lau-update`、`lau-update-notes`、`lau-update-settings` 和 `lau-update-reminder`。这组操作独立于游戏来源和 profile。
+
 字段见 [wire-settings.ts](./wire-settings.ts) 和 [wire-catalog.ts](./wire-catalog.ts)。
 
 | POST | 归属与能力 | 输入、返回和边界 |
