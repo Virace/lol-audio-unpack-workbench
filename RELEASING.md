@@ -83,7 +83,7 @@ aube run site .temp/site-review/lol-audio-unpack-workbench-1.2.0-manifest.json /
 
 ### 站点功能核对
 
-对照 WASM 握手中的 `riotCdn.pairs` 检查版本顺序和双 ID。展开菜单不应发起额外请求。空候选时不显示菜单或列表切换按钮。
+启用[按需选版](contract/v1/riot-cdn.md#按需选版)时，展开菜单才请求同源 `/audio-data/v1/versions.json`。用同源代理将该路径转给版本服务可核对更新、顺序和双 ID。默认预览未接入版本服务，可核对失败提示、随包候选和手填入口。使用旧工作台或后端未声明该能力时，对照握手中的 `riotCdn.pairs` 核对候选，展开菜单不请求版本表，空候选时直接手填。
 
 用 WASM 0.0.1-pre.1 从空会话选择 16.24 和 10.11，核实双 ID、配音、名单与检索。对照手填、文件和错误 LCU，失败后可继续使用原来源。用厄加特原皮 `en_US` 的 `id:4516205` 验证实际试听和下载。检查根清单、静态资源缓存和 WASM 加载。分片请求要核实实际字节，单看 206 不足以判断内容完整。
 
@@ -105,7 +105,7 @@ Both local and production builds require WASM API 1.3 or a later 1.x release. Ve
 
 For the website, keep both the static and contract ZIPs beside the workbench manifest. Keep the backend ZIP and resource JSON beside the Web manifest. Run `aube run site <workbench-manifest> <backend-manifest> --serve`. Open the printed loopback URL and stop with Ctrl+C. Restart with `node tools/site-preview.mjs <site-directory> [port]`. The site requires a WASM backend declaring `riotCdn.pairs`, resource format 1, source selection, and browser downloads. A backend advertising ZIP delivery must also provide export previews.
 
-Preview and deployment use the same WASM candidates. Check both manifest IDs and their order against the handshake. An empty array shows ID and file inputs directly. The root `/versions.json` identifies the deployment.
+With on-demand versions enabled, opening the menu requests `/audio-data/v1/versions.json` from the same origin. Proxy that path to the version service to check updates locally. Without the service, check the retry notice and fallback candidates. Older combinations use the handshake list directly. The root `/versions.json` identifies the deployment.
 
 The [site workflow](.github/workflows/deploy-site.yml) runs on main. Both repositories can trigger a sync when a release is published. Preview mode includes prereleases. Set the repository variable `SITE_CHANNEL` to `stable` to exclude them. Use `verify` for read-only Cloudflare checks, `build` for an artifact, `sync` for automatic deployment, or `deploy` for two explicit tags. Restore the previous Worker version to roll back the entire site.
 
