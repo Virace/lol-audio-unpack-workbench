@@ -2,6 +2,7 @@ import type { Backend } from '../contract/v1';
 import { connect, has, lifetime, shutdown, webVersion } from './shared/runtime';
 import { t } from './shared/i18n';
 import { errorText } from './shared/http';
+import { startUpdates } from './updates/state';
 
 type Bridge = {
   directoryHandles?: boolean;
@@ -90,6 +91,7 @@ async function start() {
     await app.start();
     lifetime.throwIfAborted();
     bridge?.ready();
+    if (has('lauUpdate')) startUpdates();
   } catch (error) {
     unavailable(error);
   } finally {

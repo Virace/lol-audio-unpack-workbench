@@ -1,0 +1,78 @@
+.identity[data-update] { position: relative; }
+.identity[data-update] .brand-about { color: var(--primary); background: var(--active-bg); }
+.identity[data-update] .brand-about svg { transform: rotate(-90deg); }
+@media (max-width: 1000px) {
+  .identity[data-update]::after {
+    content: '';
+    position: absolute;
+    top: 1px;
+    left: 24px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 0 2px var(--bg-main);
+  }
+}
+.mast > button { margin-inline-start: auto; }
+.update-panel, .update-release {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  line-height: 1.5;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.overview .update-panel { margin-top: 12px; }
+.overview .update-panel:not(:last-child) { margin-bottom: 14px; }
+.preferences .update-panel {
+  border-block: 1px solid var(--border);
+  padding-block: 14px;
+}
+.update-row, .update-hash, .update-row label, .update-release strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.update-row, .update-row label { flex-wrap: wrap; justify-content: space-between; }
+.update-row > :first-child { flex: 1; min-width: min(12em,100%); }
+.update-row label select.input { min-width: 0; width: auto; flex: 1; max-width: 100%; }
+.update-panel small, .update-release small { font-size: 12px; color: var(--text-2); }
+.update-failure { color: var(--warn); }
+.update-routes summary { margin: 0; color: var(--primary); cursor: pointer; }
+.update-routes > * + * { margin-top: 9px; }
+.update-routes > .input { width: 100%; }
+.update-preview { display: grid; gap: 3px; font-size: 12px; user-select: text; }
+.update-preview code { color: var(--text-2); }
+.update-risk {
+  padding: 8px 12px;
+  background: color-mix(in srgb, #fac139 16%, transparent);
+  border-inline-start: 3px solid #d49a18;
+  font-size: 12px;
+}
+.update-release strong { color: var(--primary); font-size: 17px; }
+.update-notes [role=region] {
+  white-space: pre-wrap;
+  max-height: min(24vh, 200px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-top: 6px;
+  background: var(--bg-rail);
+  border-radius: var(--option-radius);
+  padding: 10px 12px;
+  line-height: 1.7;
+}
+.update-hash { font-size: 12px; color: var(--text-2); }
+.update-hash code { flex: 1; }
+.update-hash button { flex: none; }
+#dialog:has(.update-release) .modal-ft { justify-content: flex-end; }
+#dialog:has(.update-release) .modal-ft .btn-ghost { margin-inline-end: auto; }
+@media (max-width: 520px) {
+  .project-body:has(.update-panel) .mast { gap: 8px; }
+  .project-body:has(.update-panel) .mast .brand-logo { width: 38px; height: 38px; flex: none; }
+  .project-body:has(.update-panel) .mast h2 { font-size: 18px; }
+  #dialog:has(.update-release) .modal-ft { padding: 10px; gap: 4px; }
+  #dialog:has(.update-release) .modal-ft .btn { padding-inline: 6px; font-size: 12px; }
+  .update-routes > .input { font-size: 16px; }
+}
