@@ -52,7 +52,7 @@ aube run build
 
 ### Next Steps
 
-- **Preview the Website Locally**: Run `aube run site <workbench-manifest> <web-backend-manifest> --serve` to assemble and serve a real WASM backend locally (add `--backend-only` to match production candidate behavior). See [Handoff in English](RELEASING.md#handoff-in-english).
+- Run `aube run site <workbench-manifest> <web-backend-manifest> --serve --backend-only` to preview the site with the versions supplied by the WASM backend. See [Handoff in English](RELEASING.md#handoff-in-english).
 - **Package for Local LAU**: Run `aube run package` and pass the generated manifest and static ZIP under `release/` to `tools/workbench.py install` in your LAU checkout. See [RELEASING.md](RELEASING.md#handoff-in-english).
 - **Integrate a Custom Backend**: Extract `-contract.zip`, import `mountWorkbench` from `dist/workbench.js` in a same-origin host, and start with the [one-file example](contract/v1/examples/basic.js) and [integration guide](contract/v1/README.md#english-quick-start).
 

@@ -52,7 +52,7 @@ aube run build
 
 ### 下一步文档
 
-- **本地预览在线站点**：运行 `aube run site <工作台清单> <Web 清单> --serve` 组装并预览真实浏览器后端（本地预览会用静态选版表补充候选，加 `--backend-only` 按部署版验证），详见[在线工作台装配](RELEASING.md#在线工作台)。
+- 用 `aube run site <工作台清单> <Web 清单> --serve --backend-only` 按部署方式预览[在线工作台](RELEASING.md#在线工作台)，版本由 WASM 提供。
 - **打包并交接给本地 LAU**：运行 `aube run package` 生成 `release/` 下的清单与静态包，交给主仓 `tools/workbench.py install`，详见[本地交接](RELEASING.md#本地交接)。
 - **接入自定义后端**：解压 `-contract.zip`，在同源宿主页面导入 `dist/workbench.js` 的 `mountWorkbench`；从[基础示例](contract/v1/examples/basic.js)和[接入指南](contract/v1/README.md)开始。
 - **架构与交互细节**：界面基线与工程约束见 [PROJECT_STANDARD.md](PROJECT_STANDARD.md)，模块分工与交互细则见 [PROJECT_DESIGN.md](PROJECT_DESIGN.md)。

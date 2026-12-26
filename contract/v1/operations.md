@@ -1,6 +1,6 @@
 # LAU 同源 HTTP 操作
 
-[接入指南](./README.md) · [业务接口](./index.ts) · [47 个 POST 类型](./operations.ts) · [成功示例](./examples/http.ts) · [失败示例](./examples/http-errors.ts)
+[接入指南](./README.md) · [业务接口](./index.ts) · [POST 类型](./operations.ts) · [成功示例](./examples/http.ts) · [失败示例](./examples/http-errors.ts)
 
 这里给出 v1 工作台到 LAU 的映射，便于独立实现适配器、复核请求和诊断旧服务。「公共能力」表示所有接入者都要提供相应的业务结果。「本机实现」说明 LAU 完成该能力的步骤。「可选扩展」须先检查能力和实现。「仅保留旧入口」供旧调用方使用。只有 LAU 适配器需要处理下表的路径、HTTP 头和试听凭据。
 
@@ -11,7 +11,7 @@
 ## 调用与失败
 
 1. 本机只监听 `127.0.0.1`。浏览器从服务给出的地址打开首页，向同源 `/api/{name}` 发 POST。`Host` 为该地址的主机和端口，`Origin` 为 `http://` 加该地址。使用 `Content-Type: application/json`、`X-Workbench: 1`、`X-LAU-Language: zh` 或 `en`。语言省略时用中文，音频语言单独由 `locale` 指定。正文为 UTF-8 JSON 对象，`Content-Length` 范围为 1 字节到 16 MiB（含）。
-2. 先只读调用 `describe({})` 和 `resources({revision})`。前者返回 `Description`，后者的 `revision` 必须来自前者的 `resources.revision`，成功得到 `Resources`。两项均为公共能力，允许迁移期间读取。请求多传键会得到 `invalid_workbench_request`。`resource_revision_changed` 时重新握手再取资源，不能传任意文件名。新增的这两个入口与原 47 个 POST 分开计数。
+2. 先只读调用 `describe({})` 和 `resources({revision})`。前者返回 `Description`，后者的 `revision` 必须来自前者的 `resources.revision`，成功得到 `Resources`。两项均为公共能力，允许迁移期间读取。请求多传键会得到 `invalid_workbench_request`。`resource_revision_changed` 时重新握手再取资源，不能传任意文件名。
 3. 核对版本与 `capabilities`。表内的英文能力名通常属于 `features`，`sources`、`targets`、`preview`、`delivery` 等另标。没有宣告的能力不启用操作、不发后台请求。网页版保留带锁的入口说明限制。已宣告的能力缺少必要方法或依赖时，启动检查会报不兼容。公共能力由 `Backend` 的方法提供，本机的扩展方法把 `skin-family` 等线上的名称转成 `skinFamily` 等驼峰名。
 4. 成功通常是 200。JSON 字符串、布尔值、`null`、二进制和 204 空体都有独立含义。图片的 204 在本机页面端映射为空 `Blob`。入口拒绝为 403，可无 JSON 和请求号。业务错误通常是 400，部分互斥和提交冲突是 409。读取 `X-Request-ID` 以及 JSON 的 `error`、`error_code`、`error_params`、递归 `cause` 和 `request_id`。缺少翻译或错误码时保留服务返回的说明。连接中断、非 JSON 和响应格式不符要单独处理。请求号只用于排查，不能代替提交标识。
 5. 下表中的「读」可以在相同身份有效时取消等待或重读。查询范围变化后丢弃旧响应。来源变化、授权丢失、任务已被替换时先重新确认对应身份。`warnings` 是展示文本，`warning_details` 保留原因。存在警告或单项错误时保留成功项，不能把不完整误报为零条或全部成功。
@@ -29,7 +29,7 @@
 | `init` | 本机实现 · `setup` · 读 | `discover` 默认 true，打开候选列表时才需要枚举。普通启动传 false。返回 `Boot` 或只有 `{moving:true}`，后者改读 `migration`。 |
 | `profile` | 可选扩展 · `profile` · 读 | `{}` 得到已设置的 `settings`、按最近保存优先的 `favorites` 及配置目录 `directory`。首次访问可初始化配置库，读取失败不能用空偏好覆盖原配置。 |
 | `profile-update` | 可选扩展 · `profile`，收藏另需 `favorites` · 写 | 传 `{settings}` 增量得 `{ok:true}`。收藏传 `{favorite,active}`，添加须先入库，返回 `ok` 和带库引用的 `favorite`。取消返回 `favorite:null`，保留原件。两种请求不可混发。 |
-| `archive-favorite` | 本机实现 · `favorites` · 写 | 只传已有收藏的 `key`。兼容旧收藏，已入库直接返回，未入库则补存。已删除或期间更改返回 `null`，重读收藏。 |
+| `archive-favorite` | 本机实现 · `favorites` · 写 | 只传已有收藏的 `key`。已有 `scope.library` 时直接返回，缺少库引用时尝试补存。已删除或期间更改返回 `null`，重读收藏。 |
 | `inspect-client` | 本机实现 · `setup` · 读 | `path` 不能为空。得到校正路径、版本、区服、配对的音频语言列表和构建标识。候选无可用语言时不可据此判定能打开。 |
 | `open` | 公共能力 · `sources` 含 game · 读 | 本机传 `path` 和可选 `locale`。只有一种语言时可省，`null` 或空串也表示未指定。多语言时让用户选。成功返回 `LocalSource`，可能在后台缓存头像，未更改首选客户端。 |
 | `setup` | 本机实现 · `setup` · 写 | 明确提交 `client`、`onboard`、`library` 或 `output`。成功得 `paths`、`custom`，涉及客户端时还返回 `source`。开始迁移只返回 `{moving:true}`。 |
