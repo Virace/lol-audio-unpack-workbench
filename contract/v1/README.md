@@ -24,6 +24,8 @@ Riot CDN 的地图条目可附带 [`wad_bytes`](riot-cdn.md#地图-wad-大小)�
 
 配音切换复用当前目录或清单提供的语言列表。使用 `source_ref` 的提供方应允许对当前引用使用所选 `locale` 再次 `open`，返回一致的引用及配音。切换失败时保留原会话。初次配置本机 CDN 存储沿用 [setup](operations.md)，工作台的清单历史按 ID 区分。浏览器另记上次成功来源的恢复偏好，参见[权限与恢复](#权限与恢复)。旧提供方返回的 `bookmarks` 会被忽略，无需增加方法或迁移原有数据。
 
+支持[按需核对经典英雄](riot-cdn.md#按需核对经典英雄)的 CDN 提供方可在 `features` 声明 `classicChampions`，实现 `extensions.classicChampions(input, ctx)`，本机对应 `classic-champions`。声明后须支持单查、全查、单 GAME、部分结果和取消。旧提供方省略此项，工作台只使用已打开的名单。旧页面可忽略它。此扩展不授予新权限，不改变批量、勾选、最低 API 或资源格式。见[类型示例](examples/riot-cdn.ts)。
+
 ## 在宿主页面试用
 
 将下面的页面放在解压目录顶层，用同源的本地 HTTP 或 HTTPS 静态服务打开。页面和工作台必须来自同一可信来源，允许同源模块、样式、框架和本地音频。不要直接双击文件。此处的 iframe 用于隔离每次挂载的状态，宿主和工作台可以相互访问。请只加载已核对的页面与适配器。本机 LAU 服务只提供自己的界面和业务接口，不能作为这个示例的通用文件服务器。
@@ -134,6 +136,8 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 工作台也接受地图的 `name_en`（地图名）和 `title_en`（默认模式名）。检索和批量处理共用一份来源名单，媒体库复用相同的字段解释，详见[名单与界面语言](operations.md#英雄名单与界面语言)。
 
 ## English quick start
+
+CDN providers may advertise `classicChampions` in `features` and implement `extensions.classicChampions(input, ctx)` (local POST `/api/classic-champions`). See the [single and full queries](examples/riot-cdn.ts). Return only verified Classic entries, list unresolved aliases in `missing`, and return `metadata: false` with two empty arrays for GAME alone. Honor cancellation and source expiry. Existing providers can omit this feature. It changes neither permissions nor confirmed selections.
 
 Installed LAU builds can advertise [lauUpdate](lau-update.md#provider-checklist) with all five extensions. Older pages ignore it. Without this feature the workbench makes no update requests. API and resource requirements are unchanged. See the [typed example](examples/lau-update.ts).
 

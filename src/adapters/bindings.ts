@@ -22,6 +22,7 @@ export const features = {
   relations: 'relations',
   'skin-sharing': 'sharing',
   'skin-family': 'family',
+  'classic-champions': 'classicChampions',
   'family-media': 'family',
   items: 'items',
   ownership: 'ownership',

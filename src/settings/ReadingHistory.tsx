@@ -20,6 +20,7 @@ const actionName = (action: string) =>
     lobby: t('大厅', 'Lobby'),
     'skin-sharing': t('皮肤声音', 'Skin audio'),
     'skin-family': t('模式核对', 'Compare modes'),
+    'classic-champions': t('核对经典英雄', 'Check Classic champions'),
     'family-media': t('双模式声音', 'Both modes'),
     cover: t('原画', 'Artwork'),
     items: t('装备', 'Items'),

@@ -54,6 +54,18 @@ const riotCdn = { manifests: [game], pairs: [{ game, lcu }] };
 4. 无效输入、角色或版本不符返回 `invalid`，网络和区间不可用返回 `unavailable`。明确指出失败的角色，禁止自动忽略 LCU。错误使用 `ErrorRecord`，给出可显示错误或可本地化错误码和可选请求号，不回显凭据或本机路径。空闲引用可回收，失效时返回 `expired`，工作台移除对应引用，允许重新检测。
 5. 修改输入、返回、关闭或卸载时沿用 `CallContext.signal`，取消两侧无人等待的读取，丢弃迟到结果。失败和取消保留原来源，不自动重试打开。关闭挂载时释放全部资源。
 
+### 按需核对经典英雄
+
+可选能力 `features` 中的 `classicChampions` 对应浏览器 `extensions.classicChampions(input, ctx)` 和[同源 POST](operations.md#调用与失败) `/api/classic-champions`。这是当前授权下的只读查询。仅在成功打开 CDN 后使用，不读取本机目录、媒体库或尚未交接的候选。预备和打开名单不要求逐一读取详情。
+
+请求为 [ClassicQuery](wire-catalog.ts)。`scope` 只含本次打开的 `source_ref`、`source_stamp` 和 `locale`。另传 `champion`（名单内普通英雄的原始别名）或 `all: true`，二选一。单查只核对这一位，全查返回该来源全部已核实的经典英雄。见[两种请求及响应示例](examples/riot-cdn.ts)。
+
+- `metadata` 表示有配套资料。单 GAME 返回 `false` 和两个空数组。有资料且查无候选时返回 `true` 和两个空数组。
+- `entries` 只含已核实的经典 [Entry](operations.md#英雄名单与界面语言)。每项带自身的 `id`、`number`、`name`、`group: "champion"`、`special` 和对应普通英雄的 `prime_alias`、`prime_id`。核实双方唯一身份及归属，不能按前缀、编号偏移或检索词猜测。
+- `missing` 为缺件、错配等未核实候选的别名数组。部分成功时保留可用条目并说明缺口。非法查询、来源或配音失效、授权丢失和整次读取失败沿用公开错误，不返回空成功。遵守 `ctx.signal`，切源或切配音丢弃迟到结果，只在同一会话复用已核实资料。允许重新查询缺项。
+
+工作台选英雄时单查，批量快捷选择全部对象、全部英雄或仅经典时全查。两种模式的细选沿用 `family` 和 `multiSkin`。按 ID 添加只勾对应模式。确认前展示实际范围，确认后不得补选。浏览器仍只交付用户勾选的位置。缺省时沿用原名单，最低版本不变。
+
 ### 地图 WAD 大小
 
 无论只提供 GAME 还是同时提供 GAME 和 LCU，后端都可在 `open` 返回的 `entries[]` 中附带 [`Entry.wad_bytes`](wire-catalog.ts)。本机 `POST /api/open-manifest` 使用相同字段。支持 [`prepareSource`](reading.md) 时，候选 `source.entries[]` 与正式打开的名单保持一致。

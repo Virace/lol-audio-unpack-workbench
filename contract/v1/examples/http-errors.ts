@@ -33,6 +33,7 @@ export const failures = {
   relations: ['迁移启动后不能刷新关系，完成后连同目录重读', 400, 'migration_running'],
   'skin-sharing': ['误用离线标记，改用游戏来源的英雄范围', 400, 'game_scope_required'],
   'skin-family': ['classic 指向另一位英雄的经典模式，重新确认关联', 400, 'family_unverified'],
+  'classic-champions': ['同时传 champion 和 all，改为二选一', 400, 'invalid_workbench_request'],
   'family-media': ['classic_skins 是空数组，改查一侧或传两侧明确选择', 400, 'family_skins_required'],
   items: ['当前仅有离线库，关闭装备目录', 400, 'offline_items_unavailable'],
   ownership: ['范围缺音频语言，重新打开游戏来源', 400, 'game_scope_required'],
