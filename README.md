@@ -52,6 +52,7 @@ aube run build
 
 ### 下一步文档
 
+- 用独立的 [语音历史模块](docs/audio-history.md)读取同源目录和两份快照，离线比较原件与归属。页面不会自动读取历史数据。
 - 用 `aube run site <工作台清单> <Web 清单> --serve` 按部署方式预览[在线工作台](RELEASING.md#在线工作台)，版本由 WASM 提供。
 - **打包并交接给本地 LAU**：运行 `aube run package` 生成 `release/` 下的清单与静态包，交给主仓 `tools/workbench.py install`，详见[本地交接](RELEASING.md#本地交接)。
 - **接入自定义后端**：解压 `-contract.zip`，在同源宿主页面导入 `dist/workbench.js` 的 `mountWorkbench`；从[基础示例](contract/v1/examples/basic.js)和[接入指南](contract/v1/README.md)开始。
