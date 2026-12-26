@@ -1,0 +1,74 @@
+name: site-preview
+run-name: LAUW preview · ${{ github.event.workflow_run.head_sha || inputs.web_sha }}
+on:
+  workflow_run:
+    workflows: [workbench]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      web_sha:
+        description: Web main 完整提交
+        type: string
+        required: true
+      web_run_id:
+        description: Web 推送构建的运行编号
+        type: string
+        required: true
+      web_artifact_id:
+        description: 该运行上传的 web-release 编号
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  preview:
+    if: >-
+      github.repository == 'Virace/lol-audio-unpack-workbench' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.path == '.github/workflows/release.yml' &&
+        github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    concurrency:
+      group: site-preview
+      queue: max
+    runs-on: ubuntu-24.04
+    environment: preview
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: jdx/aube-action@da06c8ebd91a8ac9be3e7a397a631b61cb91063c # v1
+        with:
+          version: auto
+      - run: aube install --frozen-lockfile
+      - name: 核对两仓 main 推送、运行与附件，装配测试成品
+        run: node tools/site.mjs preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEB_ACTIONS_TOKEN: ${{ secrets.WEB_ACTIONS_TOKEN }}
+      - name: 安装固定版本的 Wrangler
+        working-directory: ${{ runner.temp }}
+        run: npm install --no-audit --no-fund --no-save wrangler@4.177.0
+      - name: 复核提交并更新测试站
+        run: node tools/site-deploy.mjs preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SITE_WORKER_TOKEN }}
+          PREVIEW_ORIGIN: ${{ vars.PREVIEW_ORIGIN }}
+          WEB_ACTIONS_TOKEN: ${{ secrets.WEB_ACTIONS_TOKEN }}
+      - name: 仅留存已在测试站核对的成品
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lauw-site-${{ github.run_attempt }}
+          path: lauw-site.zip
+          if-no-files-found: error
+          compression-level: 0

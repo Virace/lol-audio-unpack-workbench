@@ -66,7 +66,7 @@ uv run --locked lau-web
 
 本地装配与部署均要求 WASM 提供 API 1.3 或更高的 1.x 次版本。核对[下载进度与部分交付](contract/v1/delivery.md)时，查看实际进度、收到的文件和失败明细。
 
-本仓的 [deploy-site](.github/workflows/deploy-site.yml) 从本仓和 [LAU Web](https://github.com/Virace/lol-audio-unpack-web) 的公开发行附件组装 [lauw.oogoo.top](https://lauw.oogoo.top/)。[宿主页](site/start.js) 在同一来源加载 `mountWorkbench`、`createBackend` 和后端配套资源。启动时不探测本机服务，未授权时不读游戏目录。这里不更新 LAU 本体或文档站。
+[测试站](.github/workflows/site-preview.yml)从本仓和 [LAU Web](https://github.com/Virace/lol-audio-unpack-web) 的 `main` 推送构建装配。[主站](https://lauw.oogoo.top/)只[选用验过的成品或恢复历史](.github/workflows/deploy-site.yml)。公开发行、标签、PR 和手动制包均不触发换站。[宿主页](site/start.js) 在同一来源加载 `mountWorkbench`、`createBackend` 和后端配套资源。启动时不探测本机服务，未授权时不读游戏目录。这里不更新 LAU 本体或文档站。
 
 ### 本地装配
 
@@ -81,6 +81,12 @@ aube run site .temp/site-review/lol-audio-unpack-workbench-1.3.0-manifest.json /
 
 [附件核验](tools/site-assets.mjs)比较两份工作台 ZIP 的页面和许可，核对 Web 清单、包内各项、模块引用、WASM、资源内容和修订。在独立 Node 进程中调用包内入口握手，核对 API、资源、`riotCdn.pairs`、选源及浏览器下载能力。声明 ZIP 时还需导出预览。`pairs` 可为空数组，此时直接显示手填和文件输入。接入文档和类型不随站点发布。构建目录的 `dependencies.json` 来自 Web 发行清单，许可见 `backend/dist/NOTICE.txt` 与 `workbench/licenses/THIRD-PARTY.txt`。
 
+本机 `gh` 能读两仓 Actions 时，可指定两次 `main` 推送的完整提交，在本地复用构建。装配采用当前检出的宿主。以下命令均不换站，旧的 Web 构建若只包含 ZIP 与清单会被拒绝，核验旧版可改用前述本地三件套。
+
+~~~sh
+node tools/site.mjs pair <工作台提交> <Web提交> --out-dir .temp/site-review --serve
+~~~
+
 ### 站点功能核对
 
 启用[按需选版](contract/v1/riot-cdn.md#按需选版)时，进入新增清单表单才调用 WASM 的 `manifestVersions(ctx)`，恢复历史时不读表。用同源代理将 `/audio-data/v1/versions.json` 转给版本服务可核对候选顺序和双 ID。默认预览未接入版本服务。无可用候选、读取失败或响应无效时，表单直接显示手填和文件输入，不提示列表错误。使用旧工作台或后端未声明该能力时，对照握手中的 `riotCdn.pairs` 核对候选。
@@ -89,13 +95,39 @@ aube run site .temp/site-review/lol-audio-unpack-workbench-1.3.0-manifest.json /
 
 排查性能时，在同一设备和输入下区分网络等待、首次加载、检索和首次播放，按实际问题记录耗时或内存。手机操作和实听在对应设备上确认。
 
-### 发布、验证和回退
+### 测试站与主站
 
-- 从两个仓库任一方将发行草稿公开时，`release.published` 通知工作台在 `main` 重新选包。普通提交、创建标签或保存草稿不会部署。先于工作流创建的标签可能没有通知入口，首次配齐附件后可手动运行 `sync`。若用自动化公开草稿，GitHub 默认令牌发出的发布事件可能不会触发下游任务，需显式调度。
-- 默认 `preview` 同时接收公开正式版及预发布版。将本仓 Actions 仓库变量 `SITE_CHANNEL` 设为 `stable` 后排除预发布标记和预发布版本号。选取版本号最高且有兼容后端的工作台，再选能搭配它的最高后端版本。同时核对站点的能力要求和双方声明的最低版本。无匹配、附件缺失、提交或摘要不一致均中止。
-- 在 Actions 选择 **deploy-site**，分支选 `main`。默认 `verify` 只读取 Worker 部署记录并访问域名。`build` 只生成 `lauw-site` 站点附件，可同时指定两个完整标签。`sync` 自动选包并发布。`deploy` 必须同时指定两个公开标签，使用当前宿主重新装配。两种发布串行执行，相同组合跳过重复上传。
-- `production` 环境变量 `CLOUDFLARE_ACCOUNT_ID` 和环境密钥 `CLOUDFLARE_API_TOKEN` 仅用于既有 Worker `lauw`。授权单个 Worker 的 Editor 即可。自定义域名由 Cloudflare 单独维护。[Wrangler 配置](wrangler.jsonc) 不修改域名。建议环境仅允许 `main`。
-- 切换构建时保留上版延迟加载资源。上线后若核验失败，检查 Worker 部署记录，按已批准的回退方案恢复上一个通过验收的 Worker 版本，再核对根清单和实际操作。
+[接收器](tools/site-actions.mjs)只接受以下来源。工作台自己的 `workbench` 运行来自 `main` 推送且成功完成时，由 `workflow_run` 触发。Web 经同样的构建条件向本仓 `site-preview.yml@main` 发送 `workflow_dispatch`。重试通知也可以在 Actions 中手动填入同一运行的三个字符串。
+
+| 输入 | 核对内容 |
+| --- | --- |
+| `web_sha` | Web 当前 `main` 的完整 40 位提交 |
+| `web_run_id` | Web 的 `release.yml` 在该提交上的推送运行编号 |
+| `web_artifact_id` | 该运行上传的唯一有效 `web-release` 编号 |
+
+工作台读取两个仓库当前提交、推送运行及附件元数据。核对两份 Actions 归档的来源、大小与 SHA-256，再检查组件清单和内容。工作台要求 `workbench-release` 中的静态包、接入包与清单。Web 要求 `web-release` 中的后端包、清单和实配资源。未成功、附件过期、配对不符或握手失败时保留原站，等对应推送成功再装配。不能用其他成功版本填补缺侧。
+
+`/versions.json` 的 `id` 绑定两端提交、清单与包摘要、宿主、入口、缓存规则、资源和文件清单。新版同号迭代按实际内容与提交区分。公开发行的同名附件仍须逐字节相同。`build` 只标识版本目录，宿主提交变化时可能仍复用原目录。每个环境独立排队。Wrangler 先上传未分配流量的版本，切流前重读现站和 Worker 部署。测试站还核对两端最新提交、运行尝试与产物，迟到或错配时不切换。相同成品仅复核。
+
+测试站切换后核对入口、清单、缓存、全部组件和站点归档。只有成功运行的 `lauw-site-<尝试次数>` 中的 `lauw-site.zip` 可供主站选用。记录运行编号、组合 ID 和运行摘要中**内层 ZIP** 的 SHA-256。通知受理不代表已切站。
+
+在 [deploy-site](.github/workflows/deploy-site.yml) 手动选择 `main`。切换前读取[当前组合](https://lauw.oogoo.top/versions.json)的 `id`，避免排队期间覆盖其他部署。主站切换由维护者发起，重试需重新指定当前组合。旧 `sync` 和按标签部署入口已停用。
+
+| 操作 | 输入和结果 |
+| --- | --- |
+| `verify-preview`、`verify` | 分别只读测试站、主站的 Worker 部署和域名，不证明写入权限 |
+| `promote` | `current_id`、成功的 `preview_run` 和 `site_sha256`。从该运行取回并核对整包，原样使用入口、宿主、组件、资源和根清单 |
+| `restore` | 填写 `current_id`，将主站 `/site-history.json` 中选定的 `sha256` 填入 `site_sha256`，留空 `preview_run`。直接恢复该组已部署文件 |
+
+[站点归档](tools/site-history.mjs)只含已公开的站点文件。每个环境保留当前及此前两个不同的资源目录，供已打开的页面加载延迟模块。测试站保留对应归档，主站随每次部署保留全部已部署 ZIP，独立于临时 Actions 附件。每个归档占用一个静态文件，随主站版本数增长。原件缺失、损坏或超过 Workers 单文件 25 MiB 限制时停止。首次迁移核对旧站及原部署的两份固定附件，之后从主站自己的 `/archives/<sha256>.zip` 取回，不重新选包。
+
+如切流后核验失败，仅在新 Worker 版本仍接管流量时尝试恢复原 Worker 版本，核对原组合并把运行标为失败。若其他部署已接手或无法读取状态，先查 Worker 部署记录与域名实际响应。常规人工回退用 `restore`，连同新页面所需的历史文件一起保留。
+
+### 接通双站
+
+- `preview` 与 `production` 各自限制为本仓 `main`。各配置环境变量 `CLOUDFLARE_ACCOUNT_ID` 和独立的环境密钥 `SITE_WORKER_TOKEN`，分别只允许编辑预先建好的 `lauw-preview` 和 `lauw`。测试站另设 `PREVIEW_ORIGIN`，填独立的 HTTPS 子域名（如 `https://lauw-preview.oogoo.top`，不带尾斜杠），以及只读 Web 仓库 Contents 与 Actions 的 `WEB_ACTIONS_TOKEN`。环境密钥不放入仓库或产物。
+- 在 Cloudflare 单独核对两个自定义域名、各自 Worker 和同源 `/audio-data/v1/versions.json` 数据路由。首次测试站可先提供能访问的准备页，站点清单和历史目录均返回 404。[Wrangler](wrangler.jsonc) 不负责创建域名或数据路由。
+- 迁移前暂停发布，核对两仓旧通知及部署队列，清空未结束的同步。撤销旧流程的生产令牌并移除原 `CLOUDFLARE_API_TOKEN` 环境密钥，避免重跑旧工作流仍能写主站。先更新工作台入口，再启用 Web 的 `preview` 通知权限。分别只读验证两端授权，随后核验真实推送、测试站、主站显式选版与恢复。推送、配置、部署和回滚均按获准方案执行。
 
 ## Handoff in English
 
@@ -107,7 +139,9 @@ For the website, keep both the static and contract ZIPs beside the workbench man
 
 With on-demand versions enabled, opening the form to add a manifest calls the WASM backend's `manifestVersions(ctx)`. Restoring a saved source skips this request. Proxy `/audio-data/v1/versions.json` to the version service to check updates locally. An empty list, failed request or invalid response opens manual input without a list error. Older combinations use the handshake list directly. The root `/versions.json` identifies the deployment.
 
-The [site workflow](.github/workflows/deploy-site.yml) runs on main. Both repositories can trigger a sync when a release is published. Preview mode includes prereleases. Set the repository variable `SITE_CHANNEL` to `stable` to exclude them. Use `verify` for read-only Cloudflare checks, `build` for an artifact, `sync` for automatic deployment, or `deploy` for two explicit tags. Restore the previous Worker version to roll back the entire site.
+The [preview workflow](.github/workflows/site-preview.yml) pairs successful main push builds from both repositories. Web sends only `web_sha`, `web_run_id` and `web_artifact_id`. The receiver verifies both current heads, artifacts, API capabilities and resources. Publishing a component release has no effect on either site.
+
+Use [deploy-site](.github/workflows/deploy-site.yml) on main for read-only `verify-preview` or `verify`. To promote, specify the current production `current_id`, a successful `preview_run` and the SHA-256 of its inner `lauw-site.zip` as `site_sha256`. To restore, omit the run number and select a SHA-256 from production `/site-history.json`. Each environment keeps its own previous two asset directories. Production also retains the original deployed archives. Configure separate main-only environments and Worker credentials before enabling these workflows.
 
 Use Node.js 24 and the aube version pinned in `package.json` in this repository. Run `aube install --frozen-lockfile`, `aube run check`, then `aube run package`. The three files under `release/` share a versioned prefix. Keep the manifest and static ZIP together for local LAU installation. The contract ZIP also carries the public entry point, declarations and [integration guide](contract/v1/README.md). The backend provides the current search and message resources. Local installation requires an LAU checkout with `tools/workbench.py` and a compatible API. Earlier full bundles use their own embedded page.
 

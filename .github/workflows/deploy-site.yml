@@ -1,125 +1,62 @@
 name: deploy-site
-run-name: site ${{ inputs.mode || 'published' }} · ${{ github.actor }}
+run-name: LAUW ${{ inputs.mode }} · ${{ github.actor }}
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       mode:
-        description: verify 只读认证，build 只组装，sync 同步最新组合，deploy 部署指定组合
+        description: 只读验证、从测试站选版或恢复主站历史
         type: choice
-        options: [verify, build, sync, deploy]
+        options: [verify, verify-preview, promote, restore]
         default: verify
-      workbench:
-        description: 工作台标签（例如 v1.2.0）
+        required: true
+      preview_run:
+        description: promote 必填，已成功的 site-preview 运行编号
         type: string
-      backend:
-        description: 浏览器后端标签（例如 v0.0.1-pre.1）
+      site_sha256:
+        description: 切换必填，lauw-site.zip 的 SHA-256
+        type: string
+      current_id:
+        description: 切换必填，当前主站 versions.json 的组合 ID
         type: string
 
 permissions:
+  actions: read
   contents: read
-concurrency:
-  group: site-${{ github.event_name == 'release' && 'published' || (inputs.mode == 'verify' || inputs.mode == 'build') && github.run_id || 'production' }}
-  cancel-in-progress: false
 
 jobs:
-  published:
-    if: github.repository == 'Virace/lol-audio-unpack-workbench' && github.event_name == 'release'
+  site:
+    if: >-
+      github.repository == 'Virace/lol-audio-unpack-workbench' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.mode == 'verify' || inputs.mode == 'verify-preview' ||
+       (github.event.sender.type == 'User' && github.run_attempt == 1 &&
+        (inputs.mode == 'promote' || inputs.mode == 'restore') && inputs.site_sha256 && inputs.current_id))
     runs-on: ubuntu-24.04
-    permissions:
-      actions: write
+    concurrency:
+      group: ${{ startsWith(inputs.mode, 'verify') && github.run_id || 'site-production' }}
+      queue: max
+    environment: ${{ inputs.mode == 'verify-preview' && 'preview' || 'production' }}
     steps:
-      - run: gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-site.yml/dispatches" -f ref=main -f 'inputs[mode]=sync'
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  verify:
-    if: github.repository == 'Virace/lol-audio-unpack-workbench' && github.ref == 'refs/heads/main' && inputs.mode == 'verify'
-    runs-on: ubuntu-24.04
-    environment: production
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - name: 只读核对 lauw 与自定义域名
-        run: node tools/site-deploy.mjs verify
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-
-  build:
-    if: github.repository == 'Virace/lol-audio-unpack-workbench' && github.ref == 'refs/heads/main' && contains(fromJSON('["build","sync","deploy"]'), inputs.mode)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - uses: jdx/aube-action@da06c8ebd91a8ac9be3e7a397a631b61cb91063c
+      - uses: jdx/aube-action@da06c8ebd91a8ac9be3e7a397a631b61cb91063c # v1
         with:
           version: auto
       - run: aube install --frozen-lockfile
-      - name: 下载公开附件并校验整组版本
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SITE_CHANNEL: ${{ vars.SITE_CHANNEL || 'preview' }}
-          MODE: ${{ inputs.mode }}
-          WEB: ${{ inputs.workbench }}
-          BACKEND: ${{ inputs.backend }}
-        run: |
-          if [[ "$MODE" == deploy ]]; then [[ -n "$WEB" && -n "$BACKEND" ]]; fi
-          if [[ "$MODE" == sync ]]; then [[ -z "$WEB" && -z "$BACKEND" ]]; fi
-          [[ "$SITE_CHANNEL" == preview || "$SITE_CHANNEL" == stable ]]
-          node tools/site.mjs github "$WEB" "$BACKEND"
-          jq 'del(.files)' site-dist/versions.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: lauw-site
-          path: site-dist/
-          if-no-files-found: error
-
-  deploy:
-    needs: build
-    if: inputs.mode == 'sync' || inputs.mode == 'deploy'
-    runs-on: ubuntu-24.04
-    environment:
-      name: production
-      url: https://lauw.oogoo.top
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: lauw-site
-          path: site-dist
-      - name: 比对线上版本并保留上版的静态文件
-        id: prepare
-        run: node tools/site-deploy.mjs prepare
       - name: 安装固定版本的 Wrangler
-        if: steps.prepare.outputs.changed == 'true'
+        if: inputs.mode == 'promote' || inputs.mode == 'restore'
         working-directory: ${{ runner.temp }}
         run: npm install --no-audit --no-fund --no-save wrangler@4.177.0
-      - name: 更新 lauw 的静态文件
-        if: steps.prepare.outputs.changed == 'true'
+      - name: 按指定操作核验或切换整站
+        run: node tools/site-deploy.mjs "$MODE"
         env:
+          MODE: ${{ inputs.mode }}
+          GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          node tools/site-deploy.mjs verify
-          "$RUNNER_TEMP/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --message "LAU site $(jq -r .id site-dist/versions.json)"
-      - name: 核对线上版本与 WASM
-        run: node tools/site-deploy.mjs check
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SITE_WORKER_TOKEN }}
+          PREVIEW_ORIGIN: ${{ vars.PREVIEW_ORIGIN }}

@@ -38,30 +38,12 @@ export function siteReader(origin) {
     assert.equal(page.status, 200);
     assert.match(page.headers.get('cache-control') ?? '', /\bno-store\b/i);
     assert.equal(await page.text(), index);
-    for (const item of next.files.filter((f) =>
-      /(\.wasm|worker[^/]*\.js|\/backend\.js|\/workbench\.js|\/index\.html|start\.js|\.json)$/.test(f.path),
-    ))
-      await read(buildPath(next, item.path), item, true);
+    const queue = next.files.values();
+    await Promise.all(
+      Array.from({ length: 6 }, async () => {
+        for (const item of queue) await read(buildPath(next, item.path), item, true);
+      }),
+    );
   }
-  async function prepare(next, prior, retain) {
-    const changed = prior?.id !== next.id;
-    if (changed && prior) {
-      if (prior.web === next.web)
-        assert.equal(prior.workbench.manifest, next.workbench.manifest, '同版工作台清单已变更');
-      if (prior.backend === next.backend)
-        assert.equal(prior.wasm.manifest, next.wasm.manifest, '同版后端清单已变更');
-      // 换包时保留上一版的延迟模块。
-      if (prior.build !== next.build) {
-        assert(prior.files.length <= 2048);
-        for (const item of prior.files) {
-          const path = buildPath(prior, item.path);
-          const bytes = await read(path, item);
-          retain(path, bytes);
-        }
-      }
-    }
-
-    return changed;
-  }
-  return { get, current, check, prepare };
+  return { get, current, check, read };
 }

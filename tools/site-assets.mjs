@@ -15,13 +15,10 @@ export function checkFile(data, meta) {
   );
 }
 
-function unpack(release, meta, name) {
-  assert.equal(meta.name, name);
-  const bytes = release.read(name);
-  checkFile(bytes, meta);
+export function unzip(bytes, maxFiles, maxBytes) {
   const seen = new Set();
   let total = 0;
-  // 先限量、拒绝重复项，再逐项核对 ZIP，不把接入资料写入站点。
+  // 只在内存读取普通文件，拒绝重名、目录穿越与超出交付范围的归档。
   const files = unzipSync(bytes, {
     filter: (entry) => {
       const key = entry.name.toLowerCase();
@@ -30,18 +27,27 @@ function unpack(release, meta, name) {
           .split('/')
           .every((part) => /^[a-zA-Z0-9@+_-][a-zA-Z0-9@+_.-]*$/.test(part) && !part.endsWith('.')),
       );
-      assert(!seen.has(key) && seen.size < 2048 && (total += entry.originalSize) <= limit);
+      assert(!seen.has(key) && seen.size < maxFiles && (total += entry.originalSize) <= maxBytes);
       seen.add(key);
       return true;
     },
   });
+  assert.equal(Object.keys(files).length, seen.size);
+  return files;
+}
+
+function unpack(release, meta, name) {
+  assert.equal(meta.name, name);
+  const bytes = release.read(name);
+  checkFile(bytes, meta);
+  const files = unzip(bytes, 2048, limit);
+  const seen = new Set(Object.keys(files));
   assert.equal(seen.size, meta.files.length);
   const result = new Map();
   for (const item of meta.files) {
-    assert(seen.delete(item.path.toLowerCase()) && Object.hasOwn(files, item.path), item.path);
+    assert(seen.delete(item.path), item.path);
     checkFile(files[item.path], item);
-    if (item.path.startsWith('dist/') || item.path.startsWith('licenses/'))
-      result.set(item.path, files[item.path]);
+    result.set(item.path, files[item.path]);
   }
   return result;
 }
@@ -51,11 +57,18 @@ export function workbench(front) {
   const prefix = 'lol-audio-unpack-workbench-' + a.web;
   const kit = unpack(front, a.contract, prefix + '-contract.zip');
   const pages = unpack(front, a.static, prefix + '-static.zip');
+  const compatibility = JSON.parse(utf8.decode(kit.get('contract/v1/compatibility.json')));
+  assert.deepEqual(compatibility.api, a.api, '接入包与工作台清单的 API 不符');
+  assert.equal(compatibility.resource_format, a.resource_format, '接入包与工作台清单的资源格式不符');
+  assert(kit.has('contract/v1/index.ts') && kit.has('contract/v1/browser.d.ts'), '接入包缺少协议类型');
+  for (const path of kit.keys()) if (path.startsWith('contract/v1/')) kit.delete(path);
   // 公开类型只随接入包交付，静态包和站点都不需要它。
   assert(a.types === 'dist/workbench.d.ts' && kit.delete(a.types), '接入包缺少挂载声明');
   assert.equal(kit.size, pages.size, '接入包与静态包文件数不符');
-  for (const [path, bytes] of pages)
+  for (const [path, bytes] of pages) {
+    assert(path.startsWith('dist/') || path.startsWith('licenses/'), '静态包存在无关文件 ' + path);
     assert(kit.has(path) && Buffer.from(bytes).equals(kit.get(path)), '接入包与静态包不一致 ' + path);
+  }
   assert(kit.has(a.module) && kit.has(a.license));
   const page = utf8.decode(kit.get(a.entry));
   assert(page.includes('data-web="' + a.web + '"'));
@@ -92,6 +105,7 @@ function backendModules(files) {
 export function webBackend(back) {
   const b = back.manifest;
   const files = unpack(back, b.bundle, 'lol-audio-unpack-web-' + b.backend + '-backend.zip');
+  for (const path of files.keys()) assert(path.startsWith('dist/'), '后端包存在无关文件 ' + path);
   assert(files.has(b.module) && files.has('dist/NOTICE.txt'));
   const data = back.read(b.resources.name);
   checkFile(data, b.resources);

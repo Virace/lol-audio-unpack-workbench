@@ -8,5 +8,9 @@
   Cache-Control: no-store, no-transform
 /versions.json
   Cache-Control: no-store, no-transform
+/site-history.json
+  Cache-Control: no-store, no-transform
+/archives/*
+  Cache-Control: public, max-age=31536000, immutable, no-transform
 /builds/*
   Cache-Control: public, max-age=31536000, immutable, no-transform

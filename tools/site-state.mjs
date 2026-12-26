@@ -8,10 +8,12 @@ export function buildId(files) {
 }
 
 export function siteId(version, index, headers) {
-  // host 标记装配时所用的提交，单独重跑不改变相同成品的身份。
+  // 旧站点没有把宿主提交计入组合 ID。保留原算法以核验迁移和整组恢复的旧成品。
   const { build, web, backend, api, resources, workbench, wasm } = version;
+  assert(version.schema === undefined || version.schema === 2, '不支持的站点清单');
   return sha(
     JSON.stringify({
+      ...(version.schema === 2 ? { schema: 2, host: version.host } : {}),
       build,
       web,
       backend,
