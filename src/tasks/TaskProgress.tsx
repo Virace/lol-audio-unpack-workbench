@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { has, lifetime } from '../shared/runtime';
 import { formatNumber, t, useLanguage } from '../shared/i18n';
@@ -78,13 +79,102 @@ export function TaskProgress({ task, inspect, cancel }: Props) {
   );
 }
 
+function FloatingTask({ host, ...props }: Props & { host: HTMLElement }) {
+  useLanguage();
+  const [expanded, expand] = useState(false);
+  const card = useRef<HTMLElement>(null);
+  const handle = useRef<HTMLButtonElement>(null);
+  const drag = useRef<{ id: number; start: number; top: number; moved: boolean } | null>(null);
+
+  // 触屏没有悬停。点外部收起浮层，同一次点击仍交给下面的控件。
+  useEffect(() => {
+    if (!expanded) return;
+    const outside = (event: PointerEvent) => {
+      if (!host.contains(event.target as Node)) expand(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [expanded, host]);
+
+  // 纵向位置只保留到当前工作台卸载，轮询和临时切回批量页都不重置。
+  function move(top: number) {
+    host.style.setProperty('--task-top', Math.max(0, Math.min(top, host.clientHeight)) + 'px');
+  }
+
+  const hint = t('上下拖动或用上下方向键移动', 'Drag vertically or use the Up and Down arrow keys');
+  return (
+    <aside
+      ref={card}
+      id="global-task"
+      className="live-task"
+      aria-labelledby="global-task-title"
+      data-expanded={expanded}
+      onPointerLeave={(event) => {
+        if (
+          event.pointerType === 'mouse' &&
+          !event.currentTarget.querySelector(':focus-visible:not(.task-handle)')
+        )
+          expand(false);
+      }}
+      onFocus={(event) => {
+        if (event.target.matches(':focus-visible')) expand(true);
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) expand(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        handle.current?.focus({ preventScroll: true });
+        expand(false);
+      }}
+    >
+      <button
+        type="button"
+        ref={handle}
+        className="task-handle"
+        title={hint}
+        aria-label={
+          expanded ? t('收起任务进度', 'Collapse task progress') : t('展开任务进度', 'Expand task progress')
+        }
+        aria-description={hint}
+        aria-expanded={expanded}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse' && !event.buttons) expand(true);
+        }}
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = { id: event.pointerId, start: event.clientY, top: card.current!.offsetTop, moved: false };
+        }}
+        onPointerMove={(event) => {
+          const origin = drag.current;
+          if (origin?.id !== event.pointerId || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+          const dy = event.clientY - origin.start;
+          if (!origin.moved && Math.abs(dy) < 4) return;
+          origin.moved = true;
+          move(origin.top + dy);
+        }}
+        onClick={(event) => {
+          if (!event.detail || !drag.current?.moved) expand(!expanded);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          event.stopPropagation();
+          move(card.current!.offsetTop + (event.key === 'ArrowUp' ? -24 : 24));
+        }}
+      />
+      <TaskProgress {...props} />
+    </aside>
+  );
+}
+
 let overlay: { host: HTMLElement; root: Root } | undefined;
 
 function mountProgress() {
-  const host = document.createElement('aside');
-  host.id = 'global-task';
-  host.className = 'live-task';
-  host.setAttribute('aria-labelledby', 'global-task-title');
+  const host = document.createElement('div');
+  host.className = 'task-anchor';
   host.hidden = true;
   document.body.append(host);
   const root = createRoot(host);
@@ -109,5 +199,5 @@ export function globalProgress(
   if (!has('tasks') || lifetime.aborted) return;
   const { host, root } = (overlay ??= mountProgress());
   host.hidden = batch || !active(task);
-  root.render(host.hidden ? null : <TaskProgress task={task} inspect={inspect} cancel={cancel} />);
+  root.render(host.hidden ? null : <FloatingTask host={host} task={task} inspect={inspect} cancel={cancel} />);
 }

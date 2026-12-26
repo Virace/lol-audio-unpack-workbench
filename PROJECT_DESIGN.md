@@ -85,3 +85,5 @@
 ## 批量与交付
 
 [批量页](src/batch/BatchPanel.tsx)按对象组织任务，与检索共用[皮肤选择](src/skins/skins.tsx)。[任务控制器](src/tasks/task-controller.ts)负责受理、轮询和操作权限。[导出](src/delivery/ExportDialog.tsx)共用格式与采样选项。[声音类型](src/shared/track-types.ts)保留查询范围、媒体位置和大厅音频类别。
+
+批量页和任务记录页在右栏固定显示[运行进度](src/tasks/TaskProgress.tsx)，上下各留 12 px。离开批量页后，同一任务在右上方显示为半透明浮层。收起时只有进度条附近接收指针操作，其余区域可直接点击和滚动下方内容。悬停、轻点进度条或用键盘聚焦即可展开。拖动进度条或按上下方向键可移动浮层，按 Esc 收起。切页保留位置，刷新后恢复默认位置。
