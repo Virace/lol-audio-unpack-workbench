@@ -1,6 +1,6 @@
 import { Icon } from '../shared/Icon';
 import { t, type Language } from '../shared/i18n';
-import { useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState, memo } from 'react';
+import { useEffect, useMemo, useLayoutEffect, useRef, useState, memo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Portrait } from '../shared/Portrait';
 import { Segments } from '../shared/Segments';
@@ -16,7 +16,7 @@ import { gameLocales, nameFallback, nameLanguage, useGameNames } from '../shared
 import type { TrackScope } from '../shared/track-types';
 import { FindDialog, useMobileFind } from './MobileFind';
 import { QueryInput } from './QueryInput';
-import { groupedEntries, section, type CatalogEntry, type Section } from './roster-model';
+import { groupedEntries, isLargeCdnMap, section, type CatalogEntry, type Section } from './roster-model';
 
 export type { CatalogEntry } from './roster-model';
 
@@ -146,11 +146,13 @@ function Alphabet({ box, keys }: { box: React.RefObject<HTMLDivElement | null>; 
 
 const RosterItem = memo(function RosterItem({
   entry,
+  large,
   active,
   lang,
   onChoose,
 }: {
   entry: CatalogEntry;
+  large: boolean;
   active: boolean;
   lang: Language;
   onChoose: Props['onChoose'];
@@ -176,6 +178,12 @@ const RosterItem = memo(function RosterItem({
           {subtitle && <small title={subtitle}>{subtitle}</small>}
         </span>
       </span>
+      {large && (
+        <span className="map-size-hint">
+          <Icon name="cdn" size={14} />
+          {t('资源较大', 'Large')}
+        </span>
+      )}
       {detail && <span className="muted">{detail}</span>}
     </button>
   );
@@ -238,15 +246,6 @@ function Roster({
     box.current?.querySelector('.roster-item.active')?.scrollIntoView({ block: 'nearest' });
   }, [reveal]);
 
-  // 切换分类还要继续挑选，只有点到具体对象或进入编号定位才收起目录。
-  const choose = useCallback<Props['onChoose']>(
-    (...args) => {
-      box.current?.closest('dialog')?.close();
-      onChoose(...args);
-    },
-    [onChoose],
-  );
-
   const lockedCategory = (key: string) =>
     !has('setup') &&
     ((key === 'map' && !capabilities.targets.includes('map')) ||
@@ -261,7 +260,14 @@ function Roster({
     return [[key, t(label[0], label[1]) + suffix]];
   });
   const item = (e: CatalogEntry) => (
-    <RosterItem key={e.id} entry={e} lang={lang} active={e.id === entry?.id} onChoose={choose} />
+    <RosterItem
+      key={e.id}
+      entry={e}
+      lang={lang}
+      large={isLargeCdnMap(source, e)}
+      active={e.id === entry?.id}
+      onChoose={onChoose}
+    />
   );
   const results = groups.size ? (
     [...groups].map(([key, members]) => (
@@ -350,7 +356,7 @@ function Roster({
                   key={e.id}
                   className={'recent-pill' + (e.id === entry?.id ? ' active' : '')}
                   data-entry={e.id}
-                  onClick={() => choose(e, true)}
+                  onClick={() => onChoose(e, true)}
                 >
                   <Portrait entry={e} size={16} /> {rosterName(e, lang)}
                 </button>

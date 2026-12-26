@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { $ } from '../shared/common';
+import { closeDialog, DialogFooter, showDialog } from '../shared/dialog';
 import { localeName } from '../shared/game-locales';
 import { t, useLanguage } from '../shared/i18n';
 import { Icon } from '../shared/Icon';
@@ -8,6 +9,7 @@ import { ReadFeedback, useDisplayStage } from '../shared/ReadFeedback';
 import { rosterName } from '../shared/roster';
 import { nameOf } from '../skins/skin-model';
 import type { ReadStage, Source, SourceModel } from './find-source';
+import { isLargeCdnMap, type CatalogEntry } from './roster-model';
 
 const root = createRoot($('result-progress'));
 const stages = {
@@ -18,8 +20,43 @@ const stages = {
   lobby: () => t('正在读取大厅声音', 'Loading lobby audio'),
 };
 
-type Props = { current: SourceModel; source: Source; start: number; stage: ReadStage };
-function SearchProgress({ current, source, start, stage }: Props) {
+function MapNotice({ load }: { load(): void }) {
+  useLanguage();
+  return (
+    <div className="map-load-notice">
+      <strong>
+        <Icon name="cdn" size={16} /> Riot CDN
+      </strong>
+      <p>
+        {t(
+          '这张地图的资源较大，首次加载可能消耗较多流量，解析也需要一些时间。建议连接 Wi-Fi 后再加载。',
+          'This map is large. Loading it for the first time may use a lot of data and take a while. We recommend using Wi-Fi.',
+        )}
+      </p>
+      <DialogFooter>
+        <button className="btn btn-sec" onClick={closeDialog}>
+          {t('取消', 'Cancel')}
+        </button>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            closeDialog();
+            load();
+          }}
+        >
+          {t('继续加载', 'Continue')}
+        </button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+export function confirmMapLoad(entry: CatalogEntry, load: () => void) {
+  showDialog(() => t(`加载「${rosterName(entry)}」？`, `Load ${rosterName(entry)}?`), <MapNotice load={load} />);
+}
+
+type Props = { current: SourceModel; source: Source; start: number; stage: ReadStage; cancel(): void };
+function SearchProgress({ current, source, start, stage, cancel }: Props) {
   const lang = useLanguage();
   const visibleStage = useDisplayStage(stage);
   const { classic, scope, signal, numbers, skins } = current;
@@ -44,11 +81,19 @@ function SearchProgress({ current, source, start, stage }: Props) {
       <div className="progress-transfer">
         <ReadFeedback signal={signal} layout="center" />
       </div>
+      {isLargeCdnMap(source, entry) && (
+        <div className="map-load-actions">
+          <small>{t('大型地图首次解析可能较慢。', 'Large maps may take a while to load the first time.')}</small>
+          <button className="btn btn-sec btn-sm" onClick={cancel}>
+            {t('取消加载', 'Cancel loading')}
+          </button>
+        </div>
+      )}
     </OrbitProgress>
   );
 }
 
-export function startTransition(current: SourceModel, source: Source) {
+export function startTransition(current: SourceModel, source: Source, cancel: () => void) {
   const { signal } = current;
   const find = $('find');
   const results = $('results');
@@ -63,7 +108,7 @@ export function startTransition(current: SourceModel, source: Source) {
   let stage: ReadStage = 'media';
   let shown = false;
   let closed = false;
-  const render = () => root.render(<SearchProgress key={start} {...{ current, source, start, stage }} />);
+  const render = () => root.render(<SearchProgress key={start} {...{ current, source, start, stage, cancel }} />);
   const timer = window.setTimeout(() => {
     shown = true;
     render();

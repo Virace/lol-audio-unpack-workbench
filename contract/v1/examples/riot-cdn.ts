@@ -5,6 +5,7 @@ import type {
   ManifestInput,
   ManifestPair,
   ManifestVersions,
+  Opened,
   OpenInput,
 } from '../index';
 
@@ -53,3 +54,13 @@ export const result = {
 } satisfies ManifestChoice;
 
 export const open = { kind: 'cdn', source_ref: result.source_ref, locale: 'zh_CN' } satisfies OpenInput;
+
+// 同一 GAME 清单的名单节选。地图 22 合计基础包与 zh_CN 配音包，公共资源单列。
+export const mapRoster = {
+  source_ref: open.source_ref,
+  locale: open.locale,
+  entries: [
+    { group: 'map', id: 'map:0', number: 0, name: '公共资源' },
+    { group: 'map', id: 'map:22', number: 22, name: '云顶之弈', wad_bytes: 2_752_779_717 + 165_682_656 },
+  ],
+} satisfies Pick<Opened, 'source_ref' | 'locale' | 'entries'>;

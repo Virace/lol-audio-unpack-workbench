@@ -54,6 +54,8 @@
 
 `open` 返回的 `scope` 用于构建本机后续请求，`label` 仅供展示，`builds` 保留原构建标识。`locale` 是音频语言，`metadata_locale` 标记主要资料包，可因精简客户端缺失而为 `null`。地图用 `map:N` 作为 `id`，`number` 是地图编号。
 
+Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](riot-cdn.md#地图-wad-大小)。该字段仅供展示资源大小提示，后续请求无需回传。
+
 ### 英雄名单与界面语言
 
 `open` 的 `entries`、`setup` 的 `source.entries` 和媒体库的 `targets[].entry` 共用 [Entry](wire-catalog.ts)。对 `group: 'champion'` 的记录，游戏资料和 v1 的字段对应如下。

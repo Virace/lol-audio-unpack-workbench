@@ -17,6 +17,20 @@ export function section(entry: CatalogEntry) {
   return entry.special ? 'classic' : entry.group;
 }
 
+// 清单给出的是地图 WAD 总大小，不能据此推算本次下载量或缓存命中情况。
+const largeMapBytes = 2 * 1024 ** 3;
+export function isLargeCdnMap(source: Source, entry: CatalogEntry) {
+  const bytes = entry.wad_bytes ?? 0;
+  return (
+    !!source.manifest &&
+    entry.group === 'map' &&
+    entry.id !== 'map:0' &&
+    !entry.unavailable &&
+    Number.isSafeInteger(bytes) &&
+    bytes >= largeMapBytes
+  );
+}
+
 // 候选来源和活动来源可以各自持有名单。排序只用传入条目及显示偏好，不提前切换全局来源。
 const rosters = new WeakMap<Source['entries'], CatalogEntry[]>();
 export function rosterEntries(source: Source) {

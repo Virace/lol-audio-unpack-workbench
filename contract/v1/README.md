@@ -14,6 +14,8 @@ API 1.3 为浏览器下载增加两个独立的可选能力 [delivery.progress �
 
 浏览器宿主注入 `Backend`，本机服务实现[同源 HTTP 操作](operations.md)。两种方式都通过握手声明能力。[Riot CDN 来源](riot-cdn.md)可选，未声明 `riotCdn` 时仍可使用目录来源。选取兼容版本见[选包规则](riot-cdn.md#下游选包)。
 
+Riot CDN 的地图条目可附带 [`wad_bytes`](riot-cdn.md#地图-wad-大小)，表示 GAME 清单中该地图基础包与当前配音包的文件大小之和，供界面判断资源大小。按条目读取，缺省表示未知。旧提供方可省略，旧工作台可忽略。请求、握手能力和最低 API 版本不变。见[名单示例](examples/riot-cdn.ts)。
+
 `riotCdn.pairs` 是可选能力。提供方同时支持单 GAME 和成对输入时才声明。只要启用 `riotCdn`，工作台 1.3.0 握手就会校验 `manifests`，即使同时提供 `pairs` 也须返回该字段，允许空数组。未声明 `pairs` 时只发送单 GAME 请求。声明后，`inspectManifest` 须接受两份 ID、文件及混合输入，核实 GAME 和 LCU 的角色、身份与游戏主次版本。响应在原 GAME 结果上增加 `lcu`，一个 `source_ref` 绑定整对。用户明确省略 LCU 时仍走单 GAME。不要在配对失败时自动降级。见[请求和状态](riot-cdn.md#请求和状态)及[类型示例](examples/riot-cdn.ts)。
 
 版本候选由当前后端提供。声明 `riotCdn.pairs` 的后端可另声明 [`riotCdn.versions: true`](riot-cdn.md#按需选版)，进入新增清单表单时调用 `manifestVersions(ctx)`。没有可用候选时直接手填，不显示版本菜单或读表错误。旧页面继续使用握手候选。最低 API 和资源格式不变。
@@ -154,6 +156,8 @@ Implement [Backend](index.ts) and pass a fresh instance to `mountWorkbench`. Wai
 For champions, keep the numeric game ID in `number` and the internal alias in `id`. Providers can include optional `name_en` and `title_en` alongside the source's `name` and `title`. Preserve punctuation, spaces and capitalization. These optional English fields remain available for compatibility. Use the `gameNames` extension described below for localized names.
 
 Find sounds and Batch use the same source entries. Map entries may supply the same optional fields for the English map name and default mode, such as `Random Map` and `ARAM` for `map:12`. Library entries follow the same display rules using saved metadata.
+
+For Riot CDN maps, [`Entry.wad_bytes`](riot-cdn.md#地图-wad-大小) optionally gives the combined file size in bytes of the map’s base WAD and the WAD for the selected audio locale in GAME. Exclude Common and omit the field if either size is unknown. Use it only as a resource size hint. Download volume and cache state are independent. No new capability or API version is required.
 
 For optional [skin images](operations.md#皮肤原画), advertise both `skinArt` and `cover` to accept a single champion skin number in `skin_ids` and a `skin_art` mode of `centered`, `loading` or `tile`. Return JPEG or PNG bytes from the authorized source, or an empty result if unavailable. Omit `skin_art` for a regular cover. With `profile`, users can save `skin_preview` (default `true`) and `skin_preview_art` (default `loading`, also accepts `tile`). Providers without this capability can omit these fields.
 

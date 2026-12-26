@@ -3,7 +3,7 @@ import { capabilities, has, invalidateListing, lifetime } from '../shared/runtim
 import { cancelRead } from '../shared/read-progress';
 import { t } from '../shared/i18n';
 import { renderRoster, type CatalogEntry } from './FindRoster';
-import { defaultChampion, type Section } from './roster-model';
+import { defaultChampion, isLargeCdnMap, type Section } from './roster-model';
 import type { FreshCatalog } from './source-cache';
 import { activateSkinSession, loadSkinSharing } from '../skins/skin-session';
 import { rosterName } from '../shared/roster';
@@ -11,7 +11,7 @@ import { nameOf } from '../skins/skin-model';
 import { searchMode } from '../shared/navigation';
 import { renderHeader } from './FindHeader';
 import { trackActions, type TrackActionContext } from './track-actions';
-import { startTransition } from './SearchTransition';
+import { confirmMapLoad, startTransition } from './SearchTransition';
 import {
   prepareSearch,
   checkSource,
@@ -90,7 +90,7 @@ const { cart, chosen, favoriteTrack, deliverFavorites, inspect, renderExport, op
 );
 
 // 新的授权请求可以取消，旧目录只有在确实离开时才释放。批量页换源也要停止后台检索。
-function leaveListing(reason: 'source' | 'selection' = 'selection') {
+function leaveListing(reason: 'source' | 'selection' | 'user' = 'selection') {
   invalidateListing();
   if (controller) cancelRead(controller, reason);
   controller = new AbortController();
@@ -151,6 +151,25 @@ export function gameEntry(): Entry | null {
   return { ...entry, group: entry.group, numbers: lobby ? [] : model.numbers };
 }
 
+function waitForEntry(reason: 'source' | 'selection' | 'user') {
+  leaveListing(reason);
+  model = undefined;
+  activateSkinSession();
+  roster();
+  renderHeader();
+  renderSelectionBar();
+  renderEmptyRoster(catalog.entries);
+  inspect();
+}
+
+function requestLoad(entry: CatalogEntry, load: () => void) {
+  if (!isLargeCdnMap(catalog.source, entry)) return load();
+  const { signal } = controller;
+  confirmMapLoad(entry, () => {
+    if (!signal.aborted && !lifetime.aborted) load();
+  });
+}
+
 export function resumeGame(target: Entry | null, initial = false) {
   rosterQuery = '';
   browsing = undefined;
@@ -165,15 +184,7 @@ export function resumeGame(target: Entry | null, initial = false) {
     (initial && catalog.source.manifest && defaultChampion(entries));
   if (!entry) {
     // 目录来源或没有普通英雄的清单仍等用户选择，不自动读取地图或装备。
-    leaveListing(initial ? 'source' : 'selection');
-    model = undefined;
-    activateSkinSession();
-    roster();
-    renderHeader();
-    renderSelectionBar();
-    renderEmptyRoster(entries);
-    inspect();
-    return;
+    return waitForEntry(initial ? 'source' : 'selection');
   }
   const numbers = target?.numbers?.length ? target.numbers : undefined;
   if (
@@ -185,7 +196,12 @@ export function resumeGame(target: Entry | null, initial = false) {
   ) {
     const previousChoice =
       entry === previous?.entry ? previous.selection || previous.requested || previous.numbers : undefined;
-    void enter(entry, numbers || previousChoice, initial ? 'source' : 'entry');
+    // 从媒体库返回且旧列表已失效时，取消确认后仍能在新来源中选择对象。
+    if ((initial || previous?.signal.aborted) && isLargeCdnMap(catalog.source, entry)) {
+      browsing = 'map';
+      waitForEntry(initial ? 'source' : 'selection');
+    }
+    requestLoad(entry, () => void enter(entry, numbers || previousChoice, initial ? 'source' : 'entry'));
   } else {
     const filters = { q: '', group: '', tag: '', raw: '', subject: '', division: '', type: 'ALL' };
     const filtered =
@@ -198,15 +214,29 @@ export function resumeGame(target: Entry | null, initial = false) {
   }
 }
 
+function canReuse(entry: CatalogEntry, mediaId: string) {
+  return entry === model?.entry && !model.interrupted && !model.warning && !favoriteFocus && !mediaId;
+}
+
 function chooseEntry(entry: CatalogEntry, reveal = false, skin?: number, mediaId = '') {
   if (reveal || rosterQuery) revealEntry++;
   browsing = undefined;
   rosterQuery = '';
   if (entry.group === 'item' && !entry.events) showHints = false;
-  if (entry === model?.entry && !model.interrupted && !model.warning && !favoriteFocus && !mediaId) {
-    if (model.review) toggleReview();
+  if (canReuse(entry, mediaId)) {
+    if (model?.review) toggleReview();
     roster();
-  } else enter(entry, skin, 'entry', mediaId);
+  } else void enter(entry, skin, 'entry', mediaId);
+}
+
+function chooseFromRoster(entry: CatalogEntry, reveal = false, skin?: number, mediaId = '') {
+  // 切换分类和取消确认时保留手机目录。只有选定具体对象才收起目录并清空搜索。
+  function choose() {
+    document.querySelector<HTMLDialogElement>('#roster-dialog[open]')?.close();
+    chooseEntry(entry, reveal, skin, mediaId);
+  }
+  if (canReuse(entry, mediaId)) choose();
+  else requestLoad(entry, choose);
 }
 
 function roster() {
@@ -220,7 +250,7 @@ function roster() {
     query: rosterQuery,
     reveal: revealEntry,
     entryScope,
-    onChoose: chooseEntry,
+    onChoose: chooseFromRoster,
     onBrowse(category) {
       // 切换分类本身不等于选择了第一行。装备目录随「全部装备事件」取得。
       const items = category === 'item' && catalog.entries.find((e) => e.id === 'items');
@@ -269,7 +299,11 @@ async function enter(
   const immutable = !!catalog.source.manifest;
   activateSkinSession(current, !immutable && reloading && provided?.directory.stamp !== model?.stamp, immutable);
   model = current;
-  const transition = startTransition(current, catalog.source);
+  const transition = startTransition(current, catalog.source, () => {
+    if (signal.aborted || model !== current) return;
+    browsing ??= 'map';
+    waitForEntry('user');
+  });
   if (entry.events) showHints = !!entry.hint;
   roster();
   document.querySelector<HTMLElement>('#find .mid-hero-hd')!.hidden = false;
@@ -618,7 +652,7 @@ function renderSelection() {
     onReview: toggleReview,
     onUndo: () => cart.undo(),
     onClear: () => cart.clear(),
-    onReload: () => checkSource(m, enter, renderSelection),
+    onReload: () => requestLoad(m.entry, () => checkSource(m, enter, renderSelection)),
   });
 }
 

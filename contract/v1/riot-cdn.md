@@ -54,6 +54,16 @@ const riotCdn = { manifests: [game], pairs: [{ game, lcu }] };
 4. 无效输入、角色或版本不符返回 `invalid`，网络和区间不可用返回 `unavailable`。明确指出失败的角色，禁止自动忽略 LCU。错误使用 `ErrorRecord`，给出可显示错误或可本地化错误码和可选请求号，不回显凭据或本机路径。空闲引用可回收，失效时返回 `expired`，工作台移除对应引用，允许重新检测。
 5. 修改输入、返回、关闭或卸载时沿用 `CallContext.signal`，取消两侧无人等待的读取，丢弃迟到结果。失败和取消保留原来源，不自动重试打开。关闭挂载时释放全部资源。
 
+### 地图 WAD 大小
+
+无论只提供 GAME 还是同时提供 GAME 和 LCU，后端都可在 `open` 返回的 `entries[]` 中附带 [`Entry.wad_bytes`](wire-catalog.ts)。本机 `POST /api/open-manifest` 使用相同字段。支持 [`prepareSource`](reading.md) 时，候选 `source.entries[]` 与正式打开的名单保持一致。
+
+- 对 `group: 'map'`、`id: 'map:N'` 的地图（N 为正整数），将 GAME 清单中 `DATA/FINAL/Maps/Shipping/` 下的 `MapN.wad.client` 与 `MapN.<locale>.wad.client` 的文件大小相加。使用实际打开的配音 `locale`，换配音后重新计算。排除共享的 Common、其他配音和 LCU 资源。
+- 按字节返回整数，范围为 1 至 `Number.MAX_SAFE_INTEGER`。任一文件大小未知或合计超出范围时省略该字段，保留原有的来源校验与错误处理。缺省表示未知，不填 0 或部分合计。公共资源 `map:0`、英雄、游戏目录和媒体库条目省略该字段。
+- 只使用已有清单信息，不为计算大小请求 Bundle。该值只描述资源包体量，不能用来推算本次传输量、读取进度或缓存命中。提示阈值由工作台决定。
+
+[示例](examples/riot-cdn.ts)中的 GAME `71598DE0893FA296`，地图 22 的基础包为 2,752,779,717 字节。选择 `zh_CN` 时加上 165,682,656 字节，返回 `2918462373`。切到 `en_US` 时加上 146,579,614 字节，返回 `2899359331`。
+
 ### 最近使用的清单
 
 声明 `riotCdn` 且启用本机 `setup` 或网页 `browserPreferences` 时，按当前浏览器及站点来源保存成功打开过的 ID。单 GAME 记录仍使用 `lau.manifests.v1`。支持配对时，`lau.manifests.v2` 保存有序的 `GAME_ID:LCU_ID` 和单份 ID 排序信息。只显示仍存在于 v1 的单份记录。未声明配对的后端不读写 v2，不能把历史配对降为单份。

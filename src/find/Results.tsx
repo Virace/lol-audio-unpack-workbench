@@ -189,7 +189,12 @@ function ChooseEntry({ entries }: { entries: CatalogEntry[] }) {
   const mobile = useMobileFind();
   const heroes = entries.some((e) => e.group === 'champion');
   const maps = entries.some((e) => e.group === 'map');
-  const action = heroes ? tr('选择英雄', 'Choose a champion') : tr('选择地图', 'Choose a map');
+  const action =
+    heroes && maps
+      ? tr('选择英雄或地图', 'Choose a champion or map')
+      : heroes
+        ? tr('选择英雄', 'Choose a champion')
+        : tr('选择地图', 'Choose a map');
   return (
     <div className="empty choose-entry">
       <Icon name={heroes ? 'champion' : 'map'} size={38} />

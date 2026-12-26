@@ -210,6 +210,30 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
 #find > .col-left {
   container: catalog / inline-size;
 }
+.map-size-hint, .map-load-notice strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary);
+}
+.map-size-hint {
+  flex: none;
+  font-size: 11px;
+  white-space: nowrap;
+  margin-inline-start: 4px;
+}
+#dialog:has(.map-load-notice) { max-width: min(400px, 94vw); }
+.map-load-actions {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+@container waiting (height < 330px) {
+  #result-progress .progress-content:has(.map-load-actions) .progress-art { display: none; }
+}
+@container waiting (height < 205px) {
+  .map-load-actions small { display: none; }
+}
 #categories:lang(en):has(:nth-child(4)) {
   grid-template-columns: 1.55fr 1fr .9fr .95fr;
 }
