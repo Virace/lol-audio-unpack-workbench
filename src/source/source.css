@@ -495,6 +495,7 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   }
   .portal h1 svg {
     color: var(--gold);
+    translate: 0 1px;
   }
   .back,
   .text-button,
@@ -508,6 +509,12 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   }
   .back {
     color: var(--muted);
+  }
+  .back > svg { translate: 0 .75px; }
+  .modes .text-button > svg,
+  .entry-option > :is([data-icon='add'], [data-icon='folder']),
+  .minor [data-icon='shield'] {
+    translate: 0 1px;
   }
   :is(.back, .text-button, .link):enabled:is(:hover, :focus-visible) {
     color: var(--tone);
@@ -574,6 +581,9 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   }
   .manifest-select > button [data-icon='chevronDown'] {
     transition: transform var(--control-motion);
+  }
+  .manifest-select > button > span:not(.manifest-ids) {
+    translate: 0 -1px;
   }
   .manifest-select > button[aria-expanded='true'] [data-icon='chevronDown'] {
     transform: rotate(180deg);
@@ -684,7 +694,7 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
   }
   .manifest-note svg {
     color: var(--gold);
-    margin-top: 2px;
+    margin-top: 3px;
   }
   .manifest-select .options button svg {
     margin: 0;

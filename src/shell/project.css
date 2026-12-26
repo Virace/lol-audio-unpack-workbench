@@ -28,6 +28,8 @@
 .project-buttons .gh { width:30px; color:var(--text-2); }
 .project-buttons .gh:hover { color:var(--em); background:var(--hover); }
 .project-buttons .get-app { padding:0 11px; color:var(--em); background:var(--spot); border:1px solid color-mix(in srgb,var(--em) 43%,transparent); }
+.topbar .get-app:lang(zh) span { translate: 0 .5px; }
+.link-pair :is([data-icon='external'], [data-icon='github']) { translate: 0 1.5px; }
 .project-buttons .get-app:hover { background:color-mix(in srgb,var(--em) 17%,var(--bg-main)); border-color:var(--em); }
 .source-view .project-buttons .get-app { min-height:34px; }
 .source-view .project-buttons .gh { color:var(--tone); }

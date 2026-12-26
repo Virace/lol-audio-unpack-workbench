@@ -98,9 +98,15 @@ body[data-theme='light'] [data-audio='MUS'] { --tone: #067457; }
   background: color-mix(in srgb, currentColor 13%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent);
 }
-/* 行内标签用文字与文件名对齐，图标单独居中，不参与基线计算。 */
+/* 分组标签只抬高字面，保留色块和图标的中心。 */
+.sound-type.badge span { translate: 0 -1px; }
+.sound-type.badge:lang(en) span { translate: 0 -.5px; }
+
+/* 行内类型和文件名共用基线。抬高标题时反向补偿图标，保持它和播放键对齐。 */
 .sound-row .sound-type { align-items: baseline; margin-right: 7px; }
-.sound-row .sound-type svg { align-self: center; }
+.sound-row b:has(> .sound-type) { translate: 0 calc(-1 * var(--caption-lift)); }
+.sound-row .sound-type svg { align-self: center; translate: 0 var(--caption-lift); }
+.sound-row .sound-type [data-icon='microphone'] { translate: 0 calc(var(--caption-lift) - .25px); }
 .event-head .mono,
 .event-head b,
 .sound-row b,
@@ -138,6 +144,7 @@ body[data-theme='light'] [data-audio='MUS'] { --tone: #067457; }
   color: var(--primary);
   background: var(--bg-main);
 }
+.event-copy svg { translate: 0 .5px; }
 .event-head small {
   white-space: nowrap;
   overflow: hidden;
@@ -156,6 +163,7 @@ body[data-theme='light'] [data-audio='MUS'] { --tone: #067457; }
   font-size: 11px;
 }
 .sound-row {
+  --caption-lift: .5px;
   min-height: 46px;
   padding: 4px 14px;
   gap: 12px;
@@ -164,8 +172,10 @@ body[data-theme='light'] [data-audio='MUS'] { --tone: #067457; }
   transition: background-color var(--control-motion), box-shadow var(--control-motion);
 }
 .dense .sound-row {
+  --caption-lift: 1px;
   min-height: 37px;
 }
+.sound-row:lang(en) { --caption-lift: 1.5px; }
 .sound-row input {
   margin: 0;
 }
@@ -269,6 +279,8 @@ body:not([data-theme='hextech']) .sound-row.selected :is(small, [data-duration])
   background: var(--active-bg);
   color: var(--primary);
 }
+.toc-toggle span { translate: 0 -1px; }
+.toc-toggle:lang(en) span { translate: 0 -1.5px; }
 @container selection-bar (max-width: 350px) {
   .toc-toggle span { display: none; }
 }

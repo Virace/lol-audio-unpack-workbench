@@ -31,8 +31,8 @@ export const iconPaths = {
   watch: 'M3 5v5h5M3 10a9 9 0 1 1 1.5 7M12 7v5l3 2',
   switchNames: 'M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4',
   language: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2C6 7 6 17 12 22C18 17 18 7 12 2Z',
-  // 播放键保留实心轮廓，缩至列表行高时仍能分辨暂停和停止。
-  play: 'M6.5 4v16l13-8Z',
+  // 实心三角左侧较重，向右补偿后，列表和播放器按各自尺寸等比缩放。
+  play: 'M7.1 4v16l13-8Z',
   pause: 'M6 5h3v14H6zM15 5h3v14h-3z',
   stop: 'M5.5 5.5h13v13h-13Z',
   previous: 'M5 5v14M19 5 8.5 12 19 19Z',
@@ -63,7 +63,8 @@ export const iconPaths = {
   square: box,
   checked: box + 'M7.5 12l3 3 6-6',
   copy: 'M8 8h13v13H8zM16 5V3H3v13h2',
-  download: 'M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
+  // 托盘的横线集中在下方，稍微抬高托盘并保留箭头下方的空隙。
+  download: 'M12 2v12m-5-5 5 5 5-5M4 13v4q0 2 2 2h12q2 0 2-2v-4',
   music: 'M9 17V6l11-3v11M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 14a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   bolt: 'M14 2 4 13h7l-1 9 10-12h-7Z',
   library: 'M3 4v16M8 4v16m4-16v16M16 5l5 14',

@@ -13,6 +13,8 @@
   border-radius: var(--option-radius);
 }
 .preferences .tour-chapters span { flex: 1; }
+.preferences .tour-chapters span:not(:has(strong)) { translate: 0 -1px; }
+.preferences :is([data-tour='all'], #restore-layout, .help-links button) > svg { translate: 0 .75px; }
 .preferences .tour-chapters strong {
   display: block;
   color: var(--text-2);

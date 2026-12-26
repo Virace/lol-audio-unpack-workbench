@@ -23,7 +23,7 @@ export function SoundType({ kind, inline }: { kind?: Track['type'] | 'mixed'; in
   return (
     <span className={inline ? 'sound-type' : 'sound-type badge'} data-audio={kind}>
       <Icon name={icons[kind]} size={13} />
-      {typeLabel(kind)}
+      <span>{typeLabel(kind)}</span>
     </span>
   );
 }

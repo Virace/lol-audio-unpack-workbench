@@ -77,6 +77,7 @@
 .facet-pair .facet-expand {
   padding-inline: 3px 6px;
 }
+.facet-pair .facet-expand > [data-icon='chevronDown'] { translate: 0 1px; }
 .facet-expand .dropdown-text {
   max-width: 145px;
 }

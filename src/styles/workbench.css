@@ -32,6 +32,8 @@ small, .muted { font-size: 11.5px; color: var(--text-2); }
 #log-list { line-height: 1.85; }
 #dialog .modal-body p { margin: 5px 0; line-height: 1.65; color: var(--text-2); }
 #source .dot { flex: none; }
+#source > [data-icon='chevronDown'] { translate: 0 .5px; }
+#skin:lang(en) .dropdown-label > [data-icon='chevronDown'] { translate: 0 1px; }
 .av { flex: none; background: var(--surface-2); color: var(--primary); font-weight: 600; font-size: 12px; }
 .av img { width: 100%; height: 100%; object-fit: cover; }
 .av.mode-icon { position: relative; background: transparent; }
@@ -89,6 +91,7 @@ input:checked + .common-icon { color: var(--primary); }
 #selection-bar input { margin: 0; }
 #actions .export-scope { color: var(--text-2); font-size: 12px; text-align: center; overflow-wrap: anywhere; }
 #actions .review { color: var(--primary); }
+#actions .review svg { translate: 0 -1px; }
 .row-add { font-size: 17px; color: var(--primary); }
 #clients { display: grid; gap: 10px; }
 .client-option { border: 1px solid var(--border); border-radius: 9px; padding: 12px; background: var(--surface); }
@@ -158,7 +161,8 @@ input[type="checkbox"] { accent-color: var(--primary); }
 .skin-row .mono { display: inline-block; min-width: 24px; text-align: right; color: var(--text-3); }
 .skin-row small { color: var(--text-2); }
 .event-select { flex-shrink: 0; gap: 2px; padding-inline-start: 8px; line-height: 1; font-variant-numeric: tabular-nums; }
-.event-select .ui-icon { transform: translateY(0.5px); }
+.event-select [data-icon='add'] { translate: 0 .5px; }
+.event-select:lang(en) span { translate: 0 -.5px; }
 #dialog:has(.export-form) { border-radius: var(--picker-radius); }
 .export-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 #dialog .modal-body:has(> .direct-export) {

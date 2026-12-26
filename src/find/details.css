@@ -399,6 +399,7 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
   }
 }
 @container (max-width:420px) {
+  .sound-row { --caption-lift: 1px; }
   .sound-row,
   .event-head {
     padding-inline: 8px;

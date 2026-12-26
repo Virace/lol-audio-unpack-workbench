@@ -15,6 +15,9 @@
   user-select: text;
 }
 #offline-page :is(header, footer, .offline-note) { display: flex; align-items: center; gap: 10px; }
+#offline-page header svg { translate: 0 1px; }
+#offline-page header:lang(en) svg { translate: 0 2px; }
+#offline-page footer:lang(zh) [data-icon='download'] { translate: 0 -.75px; }
 #offline-page header { color: var(--primary); }
 #offline-page h1 { margin: 0; font-size: 22px; color: var(--text); }
 #offline-page p { margin: 3px 0 0; color: var(--text-2); }
