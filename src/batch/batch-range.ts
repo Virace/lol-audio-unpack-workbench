@@ -24,10 +24,10 @@ export function groupEntries(entries: Entry[]) {
   return groups;
 }
 
-export function selectObjects(previous: SkinSelection, items: ObjectRange[], add: boolean) {
+export function selectObjects(previous: SkinSelection, items: Entry[][], add: boolean) {
   // 在“已选”页也只处理操作发生时的可见集合，不覆盖已有的皮肤细选。
   const selected = new Map(previous);
-  for (const { group } of items) {
+  for (const group of items) {
     if (add && group.some((e) => selected.has(e.id))) continue;
     for (const { id } of group) {
       if (add) selected.set(id, null);

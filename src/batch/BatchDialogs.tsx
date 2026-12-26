@@ -1,5 +1,7 @@
 import { Icon } from '../shared/Icon';
 import { has } from '../shared/runtime';
+import type { ClassicWarning } from '../shared/classic-champions';
+import type { ClassicSelection } from './use-classic-selection';
 import { LanguagePicker } from '../shared/LanguagePicker';
 import { formatNumber, t } from '../shared/i18n';
 import { rosterName } from '../shared/roster';
@@ -78,23 +80,26 @@ function parseTargets(text: string, entries: Entry[]) {
 }
 
 export function PasteTargets({
-  entries,
+  selection,
   add,
   dismiss,
 }: {
-  entries: Entry[];
+  selection: ClassicSelection;
   add: (ids: Set<string>) => void;
   dismiss: () => void;
 }) {
   const [text, setText] = useState('');
-  const { found, problems, names } = parseTargets(text, entries);
-  const disabled = !found.size || !!problems.length;
+  const { found, problems, names } = parseTargets(text, selection.entries);
+  const disabled = !found.size || !!problems.length || selection.pending;
   const separator = t('、', ', ');
   const count = formatNumber(names.length);
   return (
     <Dialog
       title={t('按 ID 添加对象', 'Add targets by ID')}
-      dismiss={dismiss}
+      dismiss={() => {
+        selection.cancel();
+        dismiss();
+      }}
       apply={() => {
         if (!disabled) add(found);
       }}
@@ -124,6 +129,17 @@ export function PasteTargets({
       <div data-review="" role="status" className={'batch-hint' + (problems.length ? ' batch-error' : '')}>
         {text && t(`匹配 ${count} 项`, `${count} matched`) + (names.length ? ' · ' + names.join(separator) : '')}
         {!!problems.length && t('\n请修正 ', '\nCheck these IDs · ') + problems.join(separator)}
+        {!!problems.length && selection.more && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            disabled={selection.pending}
+            onClick={selection.lookup}
+          >
+            {selection.pending ? t('核对中…', 'Checking…') : t('核对经典模式', 'Check Classic modes')}
+          </button>
+        )}
+        {selection.warning && <div>{selection.warning()}</div>}
       </div>
     </Dialog>
   );
@@ -165,7 +181,7 @@ function TargetSummary({ item: { group, targets }, lobby }: { item: ObjectRange;
   );
 }
 
-export type Confirmation = { payload: BatchPayload; range: BatchRange };
+export type Confirmation = { payload: BatchPayload; range: BatchRange; classicWarning?: ClassicWarning };
 type ConfirmProps = Confirmation & {
   library: string;
   label: string;
@@ -173,7 +189,16 @@ type ConfirmProps = Confirmation & {
   submit: (confirmation: Confirmation) => void;
   dismiss: () => void;
 };
-export function ConfirmTask({ payload, range, library, label, busy, submit, dismiss }: ConfirmProps) {
+export function ConfirmTask({
+  payload,
+  range,
+  classicWarning,
+  library,
+  label,
+  busy,
+  submit,
+  dismiss,
+}: ConfirmProps) {
   const title = t(
     '确认' + batchActionLabel(payload.action),
     {
@@ -224,6 +249,7 @@ export function ConfirmTask({ payload, range, library, label, busy, submit, dism
           )}
         </>
       )}
+      {classicWarning && range.hasHero && <div className="batch-error">{classicWarning()}</div>}
       {range.failures
         .filter((f) => f.checked)
         .map((f) => (
@@ -243,6 +269,11 @@ export function ConfirmTask({ payload, range, library, label, busy, submit, dism
         </>
       )}
       <div className="batch-targets">
+        {payload.targets.length !== range.selected.length && (
+          <div className="batch-hint">
+            {t(`共 ${payload.targets.length} 个目标`, `${payload.targets.length} targets`)}
+          </div>
+        )}
         {range.selected.map((item) => (
           <TargetSummary key={item.group[0].id} item={item} lobby={lobby} />
         ))}

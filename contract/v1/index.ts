@@ -73,6 +73,7 @@ export type Feature =
   | 'autoSave'
   | 'sharing'
   | 'family'
+  | 'classicChampions'
   | 'multiSkin'
   | 'lobby'
   | 'items'

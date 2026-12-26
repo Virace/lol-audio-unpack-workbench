@@ -25,7 +25,8 @@ import { renderSelectionBar } from './SelectionBar';
 import { filterResults, type Selection } from './filter-results';
 import { searchCatalog, scopeFor, readSource, clearSources } from './find-source';
 import { renderEmptyRoster, renderPendingResults, renderResults, reveal } from './Results';
-import { $ } from '../shared/common';
+import { $, toast } from '../shared/common';
+import { championEntries, checkClassics, needsCheck, type ClassicWarning } from '../shared/classic-champions';
 import { available, choice, selectionGroups, syncFamilyChoices } from './sound-selection';
 import { flattenGroups, retainFocus, trackTitle } from './find-rows';
 import { bindNavigation } from './playback-navigation';
@@ -61,6 +62,8 @@ let catalog: ReturnType<typeof searchCatalog>;
 let recent: CatalogEntry[] = [];
 let model: Search | undefined;
 let browsing: Section | undefined;
+let classicList: AbortController | undefined;
+let classicNotice: ClassicWarning | undefined;
 let selected: Row | undefined;
 let rows: Row[] = [];
 let list: Group[] = [];
@@ -91,6 +94,7 @@ const { cart, chosen, favoriteTrack, deliverFavorites, inspect, renderExport, op
 
 // 新的授权请求可以取消，旧目录只有在确实离开时才释放。批量页换源也要停止后台检索。
 function leaveListing(reason: 'source' | 'selection' | 'user' = 'selection') {
+  stopClassicList();
   invalidateListing();
   if (controller) cancelRead(controller, reason);
   controller = new AbortController();
@@ -219,12 +223,14 @@ function canReuse(entry: CatalogEntry, mediaId: string) {
 }
 
 function chooseEntry(entry: CatalogEntry, reveal = false, skin?: number, mediaId = '') {
+  stopClassicList();
   if (reveal || rosterQuery) revealEntry++;
   browsing = undefined;
   rosterQuery = '';
   if (entry.group === 'item' && !entry.events) showHints = false;
   if (canReuse(entry, mediaId)) {
     if (model?.review) toggleReview();
+    if (model) void discoverHero(model);
     roster();
   } else void enter(entry, skin, 'entry', mediaId);
 }
@@ -239,11 +245,61 @@ function chooseFromRoster(entry: CatalogEntry, reveal = false, skin?: number, me
   else requestLoad(entry, choose);
 }
 
+function stopClassicList() {
+  classicList?.abort();
+  classicList = classicNotice = undefined;
+}
+
+// 保留已加载的装备和普通条目的对象身份，换数组使分类与排序缓存失效。
+function refreshClassics() {
+  const entries = championEntries(catalog.source);
+  if (entries === catalog.source.entries) return;
+  const known = new Set(catalog.entries.map((e) => e.id));
+  const added = entries.filter((e) => !known.has(e.id));
+  if (added.length) catalog.entries = [...catalog.entries, ...added];
+  if (
+    model &&
+    !model.signal.aborted &&
+    !model.classic &&
+    has('family') &&
+    has('multiSkin') &&
+    model.entry.group === 'champion'
+  ) {
+    const { id } = model.entry;
+    const classic = entries.find((e) => e.prime_alias === id);
+    if (classic) {
+      model.classic = classic;
+      activateSkinSession(model, false, true);
+      if (!model.review) header(model, model.busy);
+    }
+  }
+}
+
+async function discoverHero(current: Search) {
+  const { entry, signal } = current;
+  if (entry.group !== 'champion' || entry.special || entry.unavailable || current.classic || signal.aborted)
+    return;
+  if (current.discovery) return current.discovery;
+  const { source } = catalog;
+  if (needsCheck(source, entry.id)) {
+    current.discovery = checkClassics(source, signal, entry.id).then((warning) => {
+      current.discovery = undefined;
+      if (signal.aborted || lifetime.aborted) return;
+      if (warning) toast(warning());
+      refreshClassics();
+      roster();
+    });
+    return current.discovery;
+  }
+  refreshClassics();
+}
+
 function roster() {
   renderRoster({
     ...catalog,
     entry: model?.entry,
     browsing,
+    classicNotice,
     recent,
     showRecent: ctx.settings.recent,
     showHints,
@@ -252,11 +308,27 @@ function roster() {
     entryScope,
     onChoose: chooseFromRoster,
     onBrowse(category) {
+      stopClassicList();
       // 切换分类本身不等于选择了第一行。装备目录随「全部装备事件」取得。
       const items = category === 'item' && catalog.entries.find((e) => e.id === 'items');
       if (items && (!catalog.equipment || model?.entry.group !== 'item')) return chooseEntry(items);
       browsing = category;
       rosterQuery = '';
+      if (category === 'classic' && needsCheck(catalog.source)) {
+        classicList = new AbortController();
+        const { signal } = classicList;
+        classicNotice = () => t('正在核对经典模式…', 'Checking Classic mode…');
+        void checkClassics(catalog.source, signal).then((warning) => {
+          if (signal.aborted || lifetime.aborted) return;
+          classicNotice = warning;
+          refreshClassics();
+          if (!warning && !catalog.entries.some((e) => e.special)) {
+            browsing = 'champion';
+            toast(t('此来源没有经典模式条目。', 'This source has no Classic entries.'));
+          }
+          roster();
+        });
+      }
       roster();
     },
     onQuery(text) {
@@ -344,6 +416,7 @@ async function enter(
   });
   // 切换已知款式时 onDetails 可同步给出目标，避免先清空旧图再请求；未知目标仍立即显示名称。
   if (!described) showTarget();
+  if (reason === 'entry') void discoverHero(current);
   await reading;
   if (signal.aborted) return;
   if (current.interrupted && !current.tracks.length) {
@@ -386,7 +459,11 @@ function header(model: Search, pending = false) {
     mixed: !!mixed,
     busy,
     pending,
-    onSkins: () => openSkins(model, catalog, enter),
+    onSkins: async () => {
+      await discoverHero(model);
+      if (!model.signal.aborted && !lifetime.aborted && searchMode === 'find' && !$('find').hidden)
+        openSkins(model, catalog, enter);
+    },
     onApply: applyFilter,
     onQuery: changeQuery,
     onView(view) {
@@ -488,6 +565,16 @@ function drawResults() {
 }
 
 window.addEventListener('density', drawResults, { signal: lifetime });
+window.addEventListener(
+  'resume-find',
+  () => {
+    if (!catalog || catalog.source !== ctx.source || championEntries(catalog.source) === catalog.source.entries)
+      return;
+    refreshClassics();
+    roster();
+  },
+  { signal: lifetime },
+);
 lifetime.addEventListener(
   'abort',
   () => {

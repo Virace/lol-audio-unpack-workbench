@@ -16,6 +16,7 @@ import type {
   PreviewStreamResponse,
 } from '../operations';
 import { updates } from './lau-update';
+import { classic, oneChampion } from './riot-cdn';
 
 type ImageDescription = { mime: 'image/png' | 'image/jpeg'; length: number };
 type Examples = Operations<ImageDescription>;
@@ -222,6 +223,7 @@ export const http = {
     input: hero,
     output: { shared: { 2: 0 }, independent: { 2: [] } },
   },
+  'classic-champions': { input: oneChampion, output: classic },
   'skin-family': {
     input: family,
     output: {

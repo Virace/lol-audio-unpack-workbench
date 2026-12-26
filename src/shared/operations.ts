@@ -31,6 +31,7 @@ const reads = new Set<ExtensionName>([
   'relations',
   'skin-sharing',
   'skin-family',
+  'classic-champions',
   'family-media',
   'items',
   'ownership',

@@ -18,7 +18,8 @@ import {
   type ObjectRange,
   type Patch,
 } from './batch-model';
-import { selectObjects, selectPreset, type BatchRange, type Music } from './batch-range';
+import type { BatchRange, Music } from './batch-range';
+import type { ClassicSelection } from './use-classic-selection';
 import { scanSummary, scopeLabel } from './batch-labels';
 
 type TargetProps = {
@@ -34,9 +35,10 @@ type TargetProps = {
   retry: () => void;
   paste: () => void;
   chooseSkins: (group: Entry[]) => void;
+  selection: ClassicSelection;
 };
 
-function scopeOptions({ groups, state, entries, range, music }: TargetProps) {
+function scopeOptions({ groups, state, entries, range, music, selection }: TargetProps) {
   const heroes = [...groups.values()].filter(([e]) => e.group === 'champion');
   const maps = onlyLobby(state) ? 0 : range.maps;
   const classics = entries.filter((e) => e.special);
@@ -61,11 +63,11 @@ function scopeOptions({ groups, state, entries, range, music }: TargetProps) {
     label,
     count: counts[id],
   }));
-  if (classics.length)
+  if (classics.length || selection.more)
     presets.push({
       id: 'classic',
       label: t('仅经典模式', 'Classic only'),
-      count: musicCount(classics.map((e) => [e])),
+      count: selection.more ? null : musicCount(classics.map((e) => [e])),
     });
   const tabs: [string, string][] = choices.map(([id, label]) => {
     const count = range.available.filter(({ group }) => id === 'all' || group[0].group === id).length;
@@ -74,7 +76,7 @@ function scopeOptions({ groups, state, entries, range, music }: TargetProps) {
   });
   const selected = range.waiting ? '…' : formatNumber(range.selected.length);
   tabs.push(['selected', t('已选', 'Selected') + ' (' + selected + ')']);
-  return { presets, tabs, hasClassics: !!classics.length };
+  return { presets, tabs, hasClassics: !!classics.length || selection.more };
 }
 
 function ScanNotice({ state, range, retry }: Pick<TargetProps, 'state' | 'range' | 'retry'>) {
@@ -131,9 +133,9 @@ function ScanNotice({ state, range, retry }: Pick<TargetProps, 'state' | 'range'
   );
 }
 
-type TileProps = Pick<TargetProps, 'state' | 'patch' | 'chooseSkins' | 'music'> & { item: ObjectRange };
+type TileProps = Pick<TargetProps, 'state' | 'selection' | 'chooseSkins' | 'music'> & { item: ObjectRange };
 
-function Tile({ item, state, music, patch, chooseSkins }: TileProps) {
+function Tile({ item, state, music, selection, chooseSkins }: TileProps) {
   const { group, targets } = item;
   const [entry, classic] = group;
   const map = entry.group === 'map';
@@ -164,7 +166,8 @@ function Tile({ item, state, music, patch, chooseSkins }: TileProps) {
           data-value={entry.id}
           aria-label={name}
           checked={selected}
-          onChange={(event) => patch(selectObjects(state.selected, [item], event.currentTarget.checked))}
+          disabled={selection.pending}
+          onChange={(event) => selection.toggle([item], event.currentTarget.checked)}
         />
         <Portrait entry={entry} size={56} />
         <span className="batch-name">{name}</span>
@@ -184,6 +187,7 @@ function Tile({ item, state, music, patch, chooseSkins }: TileProps) {
           data-b="skins"
           data-value={entry.id}
           hidden={!selected}
+          disabled={selection.pending}
           aria-label={chooseLabel}
           data-tip={chooseLabel}
           onClick={() => chooseSkins(group)}
@@ -196,7 +200,7 @@ function Tile({ item, state, music, patch, chooseSkins }: TileProps) {
   );
 }
 
-function TargetGrid({ state, range, draft, resetKey, patch, chooseSkins, music }: TargetProps) {
+function TargetGrid({ state, range, draft, resetKey, selection, chooseSkins, music }: TargetProps) {
   const online = useOnline();
   const list = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<{ element: HTMLElement; index: number } | null>(null);
@@ -241,7 +245,7 @@ function TargetGrid({ state, range, draft, resetKey, patch, chooseSkins, music }
             item={item}
             state={state}
             music={music}
-            patch={patch}
+            selection={selection}
             chooseSkins={chooseSkins}
           />
         ))
@@ -265,11 +269,9 @@ function TargetGrid({ state, range, draft, resetKey, patch, chooseSkins, music }
 
 export const BatchTargets = memo(function BatchTargets(props: TargetProps) {
   useLanguage();
-  const { state, entries, range, patch, retry, paste, historyLink } = props;
+  const { state, range, patch, retry, paste, historyLink, selection } = props;
   const { tabs, presets, hasClassics } = scopeOptions(props);
-  function preset(value: string) {
-    patch(selectPreset(entries, value, onlyLobby(state)));
-  }
+  const { preset } = selection;
   return (
     <>
       <aside className="col col-left">
@@ -289,7 +291,7 @@ export const BatchTargets = memo(function BatchTargets(props: TargetProps) {
                 onClick={() => preset(id)}
               >
                 <span>{label}</span>
-                <span className="mono">{count != null ? formatNumber(count) : range.pending ? '…' : ''}</span>
+                <span className="mono">{count != null ? formatNumber(count) : '…'}</span>
               </button>
             ))}
           </div>
@@ -308,7 +310,12 @@ export const BatchTargets = memo(function BatchTargets(props: TargetProps) {
                   'Selecting a champion includes Classic mode when available. Use the skin button below the portrait to pick individual skins or modes.',
                 )}
           </div>
-          <button className="btn btn-sec btn-sm batch-paste" data-b="paste" onClick={paste}>
+          <button
+            className="btn btn-sec btn-sm batch-paste"
+            data-b="paste"
+            disabled={selection.pending}
+            onClick={paste}
+          >
             {t('粘贴多个 ID…', 'Paste IDs…')}
           </button>
           <div className="history-nav">{historyLink}</div>
@@ -333,16 +340,16 @@ export const BatchTargets = memo(function BatchTargets(props: TargetProps) {
               <button
                 className="btn btn-sec btn-xs"
                 data-b="add"
-                disabled={!!range.pending}
-                onClick={() => patch(selectObjects(state.selected, range.visible, true))}
+                disabled={!!range.pending || selection.pending}
+                onClick={() => selection.toggle(range.visible, true)}
               >
                 {t('全选当前', 'Select shown')}
               </button>
               <button
                 className="btn btn-ghost btn-xs"
                 data-b="remove"
-                disabled={!!range.pending}
-                onClick={() => patch(selectObjects(state.selected, range.visible, false))}
+                disabled={!!range.pending || selection.pending}
+                onClick={() => selection.toggle(range.visible, false)}
               >
                 {t('取消当前', 'Deselect shown')}
               </button>
@@ -368,8 +375,27 @@ export const BatchTargets = memo(function BatchTargets(props: TargetProps) {
                 batchKey="tab"
               />
             </div>
-            <ScanNotice state={state} range={range} retry={retry} />
+            {selection.pending ? (
+              <div id="batch-scan" className="scan-line" role="status">
+                {t('正在核对经典模式…', 'Checking Classic mode…')}
+                <button className="btn btn-ghost btn-xs" onClick={selection.cancel}>
+                  {t('取消', 'Cancel')}
+                </button>
+              </div>
+            ) : (
+              <ScanNotice state={state} range={range} retry={retry} />
+            )}
           </div>
+          {selection.warning && (
+            <div className="batch-hint" role="status">
+              {selection.warning()}
+              {selection.retry && (
+                <button className="btn btn-ghost btn-xs" onClick={selection.retry}>
+                  {t('重试', 'Retry')}
+                </button>
+              )}
+            </div>
+          )}
         </div>
         <TargetGrid {...props} />
       </section>

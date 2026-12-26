@@ -100,6 +100,7 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 | POST | 归属与能力 | 输入、返回和边界 |
 | --- | --- | --- |
 | `details` | 公共能力 · `targets` 含 champion · 读 | 传英雄范围。返回 `skins` 与按技能键索引的 `abilities`。地图返回空数组和空字典。缺少英雄资料包时可仅有原皮肤。 |
+| `classic-champions` | CDN 可选扩展 · `classicChampions` · 读 | 传已打开的清单范围与普通英雄别名或全查标记，返回[核实的条目、缺项和配套资料状态](riot-cdn.md#按需核对经典英雄)。 |
 | `media` | 公共能力 · 已开通的来源与目标 · 读 | 传完整范围。`with_events` 默认 false，要求合并时返回 `events`。`known_stamp` 仅用于同范围已有完整缓存的刷新。命中只返回 `{stamp}`，适配器映射为 `{unchanged:true,stamp}`。未命中返回 `Directory`。响应含 `tracks` 就使用新签发的目录，即使 `stamp` 与旧值相同。补查 `details` 时保持同一对象与 `skin_ids`，不撤销刚签发的媒体位置。 |
 | `relations` | 可选扩展 · `relations` · 读 | 传原范围，得到 `stamp`、`events` 和警告。只有凭据与列表相符时才合并。发生变化时整组重查。 |
 | `skin-sharing` | 可选扩展 · `sharing` · 读 | 用英雄范围取得 `shared`、`independent` 和可选 `overlap`。按皮肤序号索引。核对结果按英雄复用，具体媒体授权仍限于请求的皮肤范围。缺少某款 `independent` 记录表示未核实，空数组才表示已核实无独立音频。页面只对英雄调用，旧服务遇到地图可以只返回空对象。 |

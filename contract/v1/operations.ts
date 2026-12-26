@@ -11,6 +11,8 @@ import type {
   Relations,
   SkinSharing,
   SkinFamily,
+  ClassicQuery,
+  ClassicResult,
   FamilyQuery,
   ItemDirectory,
   Owner,
@@ -94,6 +96,7 @@ export interface Operations<Binary = Uint8Array> extends LauUpdateOperations {
   /** 英雄返回共享关系。旧地图调用没有皮肤，服务返回空对象。 */
   'skin-sharing': Operation<TrackScope, SkinSharing | Empty>;
   'skin-family': Operation<TrackScope & { classic: string }, SkinFamily>;
+  'classic-champions': Operation<ClassicQuery, ClassicResult>;
   'family-media': Operation<FamilyQuery, [Directory & Relations, Directory & Relations]>;
   items: Operation<TrackScope, ItemDirectory>;
   ownership: Operation<TrackScope, Owner[]>;
