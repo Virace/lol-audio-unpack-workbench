@@ -50,6 +50,7 @@ function typeBadges(types: string[]) {
 }
 
 export function Badges({ row, art = false }: { row: SkinRow; art?: boolean }) {
+  if (row.unavailable) return <span className="badge b-CTRL">{t('无独立音频', 'No unique audio')}</span>;
   if (row.split)
     return (
       <>
@@ -110,11 +111,23 @@ type RowProps = {
   multiple: boolean;
   sharing: boolean;
   toggle: (ids: number[], checked: boolean) => void;
-  commit: (ids: Set<number>) => void;
+  batch: boolean;
+  activate: (row: SkinRow) => void;
   fold: (id: number, open: boolean) => void;
 };
 
-export function SkinOption({ row, index, initial, picks, multiple, sharing, toggle, commit, fold }: RowProps) {
+export function SkinOption({
+  row,
+  index,
+  initial,
+  picks,
+  multiple,
+  sharing,
+  toggle,
+  batch,
+  activate,
+  fold,
+}: RowProps) {
   const { id, items, child, open } = row;
   const skin = items[0];
   const ids = items.map((s) => s.id);
@@ -124,7 +137,10 @@ export function SkinOption({ row, index, initial, picks, multiple, sharing, togg
   const shared = skin.skin && skin.types?.length === 0;
   const { title, note, info } = describeRow(row);
   return (
-    <div className={'line skin-row' + (child ? ' skin-child' : '')}>
+    <div
+      className={'line skin-row' + (child ? ' skin-child' : '')}
+      data-unavailable={row.unavailable || undefined}
+    >
       {child && <Icon name="branch" size={14} />}
       {multiple && (
         <input
@@ -132,6 +148,7 @@ export function SkinOption({ row, index, initial, picks, multiple, sharing, togg
           aria-label={t(`勾选皮肤 ${skin.skin} ${title}`, `Select skin ${skin.skin} ${title}`)}
           value={index}
           checked={checked}
+          disabled={row.unavailable && !checked}
           ref={(box) => {
             if (box) box.indeterminate = !!partial;
           }}
@@ -142,11 +159,12 @@ export function SkinOption({ row, index, initial, picks, multiple, sharing, togg
         className={'skin-opt' + (active ? ' active' : '') + (shared ? ' skin-shared' : '')}
         data-skin={index}
         title={info}
-        onClick={() => commit(new Set(ids))}
+        disabled={row.unavailable && !(multiple && checked)}
+        onClick={() => activate(row)}
       >
         <span className="mono">{skin.skin}</span>
         <span className="skin-name">
-          {title}
+          {!batch && row.modeRow ? nameOf(skin) + ' · ' + title : title}
           {note && <small>{note}</small>}
           {partial && <small data-partial>{t('仅选' + modeName(partial), modeName(partial) + ' only')}</small>}
         </span>

@@ -37,7 +37,7 @@
   }
   #inspector:not(.player-expanded) .mobile-player-toggle { flex: 1; }
   #inspector:not(.player-expanded) .mobile-player-toggle .ui-icon { rotate: 180deg; }
-  .mini-caption { min-width: 0; }
+  .mini-caption { min-width: 0; flex: 1; }
   .mini-caption > * {
     display: block;
     overflow: hidden;
@@ -46,6 +46,7 @@
   }
   .mini-caption small {
     font-size: 11px;
+    line-height: 1.5;
     font-variant-numeric: tabular-nums;
     color: var(--text-2);
     margin-top: 3px;

@@ -3,13 +3,20 @@ import type { DeliveryFailure, DeliveryReport, DeliveryStage, Position } from '.
 import { DialogFooter, closeDialog } from '../shared/dialog';
 import { localizedMessage } from '../shared/http';
 import { formatNumber, language, t } from '../shared/i18n';
+import { ProgressText } from '../shared/ReadFeedback';
 import { FilePages } from './FilePages';
 import { stageLabel, type DownloadProgress } from './download-feedback';
 import './delivery-feedback.css';
 
 export function DeliveryMeter({ progress, fallback }: { progress: DownloadProgress; fallback?: string }) {
   const event = useSyncExternalStore(progress.subscribe, progress.snapshot);
-  if (!event) return fallback ? <small role="status">{fallback}</small> : null;
+  if (!event)
+    return (
+      <div className="delivery-meter" role="status">
+        <span className="progress-light" aria-hidden="true" />
+        {fallback && <small>{fallback}</small>}
+      </div>
+    );
   const { stage, processed, total, unit, failed, skipped, retry, current } = event;
   const label = t(...stageLabel(stage));
   const amount = formatNumber(processed) + (total !== undefined ? ' / ' + formatNumber(total) : '');
@@ -24,32 +31,38 @@ export function DeliveryMeter({ progress, fallback }: { progress: DownloadProgre
   ].filter(Boolean);
   return (
     <div className="delivery-meter" role="status">
-      {total !== undefined && total > 0 && (
+      {total !== undefined && total > 0 ? (
         <progress aria-label={label} aria-valuetext={quantity} value={processed} max={total} />
+      ) : (
+        <span className="progress-light" aria-hidden="true" />
       )}
       <strong>
-        {label} · {quantity}
+        <ProgressText phase={stage}>
+          {label} · {quantity}
+        </ProgressText>
       </strong>
-      {counts.length > 0 && <span>{counts.join(' · ')}</span>}
-      {current && (
-        <span className="delivery-current" title={current}>
-          {current}
-        </span>
-      )}
-      {retry && (
-        <span className="delivery-warning">
-          {[
-            t(
-              `正在重试（第 ${retry.attempt} / ${retry.maxAttempts} 次尝试）`,
-              `Retrying (attempt ${retry.attempt} of ${retry.maxAttempts})`,
-            ),
-            retry.resource,
-            retry.error_code,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
-      )}
+      <div className="delivery-status">
+        {retry && (
+          <span className="delivery-warning">
+            {[
+              t(
+                `正在重试（第 ${retry.attempt} / ${retry.maxAttempts} 次尝试）`,
+                `Retrying (attempt ${retry.attempt} of ${retry.maxAttempts})`,
+              ),
+              retry.resource,
+              retry.error_code,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        )}
+        {counts.length > 0 && <span>{counts.join(' · ')}</span>}
+        {current && (
+          <span className="delivery-current" title={current}>
+            {current}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

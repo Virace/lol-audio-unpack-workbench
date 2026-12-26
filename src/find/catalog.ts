@@ -318,7 +318,7 @@ export function groups(model: CatalogModel, query = soundQuery(model)) {
     (type === 'ALL' || t.type === type) &&
     query.media.every((k: string) => t.type === k) &&
     (model.showFragments || !t.fragment) &&
-    (!division || (division === 'shared') === ((t.commonSkins || t.skins)?.length ?? 0) > 1);
+    (!division || (division === 'shared' ? (t.skinUse?.count ?? 0) > 1 : t.skinUse?.count === 1));
   const exact = (t: Track) => String(t.id) === q;
   const music = type === 'MUS' || query.media.includes('MUS');
   const byEvent = view === 'events';

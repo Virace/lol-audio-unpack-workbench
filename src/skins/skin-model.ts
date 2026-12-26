@@ -31,6 +31,7 @@ export type SkinRow = {
   link?: Link;
   hint?: string;
   modeRow?: boolean;
+  unavailable?: boolean;
 };
 type SkinNode = Pick<SkinRow, 'id' | 'items' | 'split' | 'link'> & { kids: SkinNode[]; folded: boolean };
 
@@ -175,6 +176,7 @@ export function skinRows(
   only: boolean,
   collapse: boolean,
   expanded: Map<number, boolean>,
+  retained?: Set<number>,
 ) {
   const { roots, parentOf } = skinTree(groups, mode, query, only || collapse);
   const rows: SkinRow[] = [];
@@ -182,10 +184,13 @@ export function skinRows(
   function append(node: SkinNode, child: boolean) {
     const { id, items, kids, split, link } = node;
     const direct = matches(node);
-    const via = !direct && only ? kids.filter(matches) : [];
+    const via = !retained && !direct && only ? kids.filter(matches) : [];
     // 原皮是独立音频的比较基准，本身没有新增类型也应可选。
     // 缺键或 null 表示尚无证据，只有明确的空数组才能排除一款。
-    const show = (direct || via.length > 0) && (!only || items.some((s) => s.skin === 0 || s.types?.length !== 0));
+    const excluded = (s: Variant) => only && s.skin !== 0 && s.types?.length === 0;
+    // 查找时保留搜索命中、已应用和提前勾选的共用款。禁用新增不应反过来改动草稿。
+    const keep = (s: Variant) => !excluded(s) || (retained && (query || retained.has(s.id)));
+    const show = (direct || via.length > 0) && items.some(keep);
     const open = expanded.get(id) ?? (!collapse || !!query);
     if (show) {
       const count = !only && !query ? kids.filter((k) => k.folded).length : 0;
@@ -205,9 +210,26 @@ export function skinRows(
         : !child && parent?.skin
           ? t('主款 ', 'Parent skin ') + nameOf(parent)
           : '';
-      rows.push({ id, items, child, fold, open, split, link, hint });
-      if (split && open) {
-        for (const s of items) rows.push({ id: s.id, items: [s], child: true, modeRow: true });
+      // 音频、事件或可选性不同的两侧直接分别展示，点一款不能顺带提交另一侧。
+      if (retained && items.length > 1 && (split || link?.events_same !== true || items.some(excluded))) {
+        for (const s of items.filter(keep)) {
+          rows.push({ id: s.id, items: [s], child, modeRow: true, unavailable: excluded(s), hint });
+        }
+      } else {
+        rows.push({
+          id,
+          items,
+          child,
+          fold,
+          open,
+          split,
+          link,
+          hint,
+          unavailable: !!retained && items.every(excluded),
+        });
+        if (split && open) {
+          for (const s of items) rows.push({ id: s.id, items: [s], child: true, modeRow: true });
+        }
       }
     }
     for (const k of kids) {

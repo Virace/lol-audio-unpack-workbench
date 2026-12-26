@@ -78,7 +78,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ## 权限与恢复
 
-默认的两参数挂载保留后端选择器。确认后端能通过 `drop` 接收只读目录句柄时，同源宿主可调用 `mountWorkbench(container, backend, { directoryHandles: true })`。仅在安全上下文且声明 `browserPreferences`、没有本机 `setup` 时启用。点选和拖放先在页内确认，再用 `drop` 交给后端扫描。手机直接打开 CDN 表单，游戏目录入口带锁，不恢复目录或监听目录选择。
+默认的两参数挂载保留后端选择器。确认后端能通过 `drop` 接收只读目录句柄时，同源宿主可调用 `mountWorkbench(container, backend, { directoryHandles: true })`。仅在安全上下文且声明 `browserPreferences`、没有本机 `setup` 时启用。点选和拖放先在页内确认，再用 `drop` 交给后端扫描。手机直接打开 CDN 表单，隐藏游戏目录入口，不恢复目录或监听目录选择。
 
 “下次自动打开此目录”默认勾选。成功打开后将只读目录句柄、配音代码和用于区分不同保存记录的修订标识存入独立的 IndexedDB，取消勾选后成功打开会清除旧记录。启动只查询权限，允许时重新扫描并用仍可用的配音打开，需要授权时等待点击。失效时可重选或忘记。关闭站点存储或未启用此选项时仍可手动选择。只有保存记录的修订标识仍匹配时，工作台才更新配音。句柄不会作为 `source_ref` 持久化，也不会进入偏好或 HTTP。
 
@@ -93,7 +93,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 ## 可选能力
 
-每项只在声明且实现后启用。网页版的媒体库和批量处理始终可以切入。缺少相应能力时只显示说明和离线版下载入口，不查询媒体库、不启动任务或轮询，也不持久化不可用的来源。页面内的锁定项仅说明原因，不申请权限或写入偏好。`extensions` 的具名方法见[操作对照](operations.md)。例如 `profile-update` 对应 `profileUpdate`。同时提供下列组合时检查它们的依赖。
+每项只在声明且实现后启用。网页版缺少媒体库或批量处理能力时，桌面浏览器只显示对应说明和离线版下载入口，手机隐藏对应入口。两者均不查询不可用的媒体库、不启动不受支持的任务或轮询，也不持久化不可用的来源。页面内的锁定项仅说明原因，不申请权限或写入偏好。`extensions` 的具名方法见[操作对照](operations.md)。例如 `profile-update` 对应 `profileUpdate`。同时提供下列组合时检查它们的依赖。
 
 | 能力 | 需要同时满足 |
 | --- | --- |

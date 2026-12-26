@@ -54,7 +54,11 @@ function ParameterStage({ signal }: { signal: AbortSignal }) {
     if (status?.phase === 'cached') return t('缓存命中', 'Cached');
     return t('读取中', 'Reading');
   });
-  return <span title={label}>{label}</span>;
+  return (
+    <span key={label} title={label}>
+      {label}
+    </span>
+  );
 }
 
 export function TrackDuration({ track }: { track: Track }) {

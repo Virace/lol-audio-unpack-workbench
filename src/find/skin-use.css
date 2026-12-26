@@ -1,0 +1,43 @@
+.event-head .event-skins,
+.sound-row .row-source[data-usage='skin'] {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  gap: 4px;
+  font-size: 12px;
+}
+.event-head .event-skins { max-width: 34%; }
+.event-skins .skin-credit,
+.row-source[data-usage='skin'] > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.skin-credit,
+.shared-skins {
+  color: color-mix(in srgb, var(--play-accent) 67%, var(--text));
+}
+.shared-skins { flex: none; }
+
+/* 窄栏把归属放到第二行，保留媒体编号、时长和共用数量。 */
+@container (max-width: 560px) {
+  .event-head:has(.event-skins) { flex-wrap: wrap; row-gap: 2px; }
+  .event-head .event-skins {
+    order: 1;
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .sound-row:has([data-usage='skin']) {
+    display: grid;
+    grid-template-columns: auto 25px auto minmax(0, 1fr) auto auto;
+    row-gap: 0;
+  }
+  .sound-row:has([data-usage='skin']) :is(input, .row-select, .play-btn, .quick-favorite) { grid-row: 1 / 3; }
+  .sound-row:has([data-usage='skin']) .play-btn { grid-column: 2; }
+  .sound-row:has([data-usage='skin']) .quick-favorite { grid-column: 3; }
+  .sound-row:has([data-usage='skin']) b { grid-area: 1 / 4; min-width: 0; max-width: none; }
+  .sound-row:has([data-usage='skin']) .media-number { grid-area: 1 / 5; min-width: 0; }
+  .sound-row:has([data-usage='skin']) [data-duration] { grid-area: 1 / 6; width: 50px; }
+  .sound-row .row-source[data-usage='skin'] { grid-area: 2 / 4 / 3 / -1; }
+  .sound-row:has([data-usage='skin']) .error { grid-area: 3 / 4 / 4 / -1; max-width: none; }
+}

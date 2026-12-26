@@ -25,8 +25,8 @@ Standalone frontend workbench for [LoL Audio Unpack](https://github.com/Virace/l
 | Game sources | Local read-only folder (desktop browsers) / Riot CDN | Local read-only folder / Riot CDN / existing library |
 | Search, skin artwork & waveform preview | Supported (mobile uses Riot CDN) | Supported |
 | Cross-list multi-select & export | Up to **500** distinct positions per ZIP (with progress & partial delivery) | Direct downloads & local disk writes |
-| Favorites & offline library | Info page only (offline app required) | Save originals & play offline |
-| Batch export by champion / map | Info page only (offline app required) | Background jobs, history & retries |
+| Favorites & offline library | Info only on desktop browsers, hidden on phones | Save originals & play offline |
+| Batch export by champion / map | Info only on desktop browsers, hidden on phones | Background jobs, history & retries |
 | Preferences & source recall | Stored in browser site storage | Persisted in local app config |
 
 ## Compatibility

@@ -126,7 +126,7 @@ export async function openSource(request: OpenRequest, update: Update) {
       if (mayWait) await waitForPortraits(batch, source, signal, update);
     }
     signal.throwIfAborted();
-    update({ stage: 'commit', source, canCancel: false });
+    update({ stage: 'commit', source, batch: mayWait ? batch : undefined, canCancel: false });
     if (mayWait) await painted();
     signal.throwIfAborted();
     if (storage) await storage.save(signal);

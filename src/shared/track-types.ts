@@ -10,8 +10,13 @@ import type {
   TrackNames,
   NameLocales,
   Localized,
+  Skin,
 } from '../../contract/v1';
 export type { TrackScope, AudioInfo, SelectionItem } from '../../contract/v1';
+
+// 组号仅在当前检索内有效。保留不同模式的原始资料，切换显示语言时重新取名。
+export type SkinClaim = { skin: Skin; group: number; mode?: 'ordinary' | 'classic' };
+export type SkinUse = { claims: SkinClaim[]; count?: number };
 
 export type Track = {
   type: (typeof types)[number];
@@ -29,7 +34,7 @@ export type Track = {
   choice?: string;
   audio_group?: number;
   partial?: boolean;
-  commonSkins?: number[];
+  skinUse?: SkinUse;
   saveAttempted?: boolean;
   stamp?: string;
   origin?: string;
@@ -80,6 +85,7 @@ export type EventInfo = Section &
     itemHint?: number;
     fromParent?: boolean;
     mode?: string;
+    skinUse?: SkinUse;
     words: string;
     targets?: RawEvent['targets'];
   };

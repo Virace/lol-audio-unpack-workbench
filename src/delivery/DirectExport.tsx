@@ -15,7 +15,7 @@ import { ReadFeedback } from '../shared/ReadFeedback';
 import { webSelectionLimit } from '../find/sound-selection';
 import { clearSources } from '../find/find-source';
 import { releaseIdlePortraits } from '../shared/portraits';
-import { phone } from '../source/directory';
+import { phone } from '../shared/phone';
 import { showSelectionLimit } from '../find/SelectionLimit';
 import { closeDialog, dialogSignal, DialogFooter, showDialog, toast } from '../shared/dialog';
 import { errorWithId } from '../shared/http';

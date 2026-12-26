@@ -67,13 +67,13 @@ export function PictureFeedback({ status, view, retry, skin }: PictureProps) {
           <Icon name="refresh" size={14} />
           {main ? label : t('重试', 'Retry')}
         </button>
+      ) : status.state === 'loading' && view !== 'cover' ? (
+        <span className="skin-checking" role="img" aria-label={t('载入中', 'Loading')}>
+          <Icon name="spinner" size={main ? 24 : 18} />
+        </span>
       ) : status.state === 'loading' ? (
         <>
-          {main ? (
-            t('正在载入原画', 'Loading artwork')
-          ) : (
-            <span className="skin-loading-label">{t('载入中', 'Loading')}</span>
-          )}
+          {t('正在载入原画', 'Loading artwork')}
           {status.signal && <ReadFeedback signal={status.signal} compact />}
         </>
       ) : (

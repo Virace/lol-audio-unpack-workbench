@@ -22,6 +22,7 @@ export type Model = Selection & {
   view: string;
   q: string;
   numbers: number[];
+  skinCount?: number;
   ordinary?: boolean;
   inherited?: boolean;
   hasBase?: boolean;

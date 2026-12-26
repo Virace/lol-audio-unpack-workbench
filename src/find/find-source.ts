@@ -10,6 +10,7 @@ import { loadLobby } from './lobby-sounds';
 import { attachEvents, indexPositions } from './catalog';
 import { rosterEntries, type CatalogEntry } from './roster-model';
 import { markSharing, watchSharing } from './skin-evidence';
+import { skinClaims, skinUse } from './skin-use';
 import {
   cacheKey,
   probeCatalog,
@@ -154,6 +155,7 @@ function setTracks(current: SourceModel, media: Directory, label: string, option
     .filter(Boolean)
     .join(' · ');
   const classicScope = entry.special || (classic && scope.champion === classic.id);
+  const claims = current.numbers.length > 1 ? skinClaims(current.skins, current.numbers) : undefined;
   current.tracks = tracks.map((t) => ({
     ...t,
     base: !classicScope && t.base,
@@ -168,6 +170,7 @@ function setTracks(current: SourceModel, media: Directory, label: string, option
     stamp,
     events: [],
     skins: t.skins?.filter((n) => current.numbers.includes(n)),
+    skinUse: claims && skinUse(claims, t.skins),
     key: JSON.stringify([scope, stamp, t.id, t.source]),
   }));
   markSharing(current);
@@ -240,7 +243,11 @@ function attachLinks(
   } else attachEvents(current, links.events, positions);
   if (entry.group === 'item' && equipment && equipment.stamp === stamp) describeItems(current, equipment);
   if (current.numbers.length > 1) {
-    for (const e of current.events) if (e.skins) e.skins = e.skins.filter((n) => current.numbers.includes(n));
+    const claims = skinClaims(current.skins, current.numbers);
+    for (const e of current.events) {
+      if (e.skins) e.skins = e.skins.filter((n) => claims.has(n));
+      e.skinUse = skinUse(claims, e.skins);
+    }
   }
   if (!current.events.some((e) => e.tracks.length)) current.view = 'media';
   if (![current.tracks, current.lobbyTracks].some((rows) => rows.some((t) => t.type === current.type)))

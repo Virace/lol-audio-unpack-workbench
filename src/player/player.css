@@ -99,7 +99,7 @@ body:not([data-theme='hextech']) .web-player {
 .web-player .playback-prompt strong {
   color: var(--err);
 }
-.mini-caption .read-feedback { margin-inline-start: 4px; }
+.mini-caption .read-feedback { display: grid; width: 100%; }
 .web-player .big-wave span.lit,
 .web-player .playhead {
   background: var(--tone);

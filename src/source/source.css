@@ -710,6 +710,31 @@ body:has(#welcome:not([hidden]) .source-view) .topbar {
     grid-template-columns: minmax(0, 1fr);
     scroll-margin-block: 18px;
   }
+  .manifest-check {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    font-size: 13px;
+    animation: source-fade .16s ease-out;
+  }
+  .manifest-check > div { min-width: 0; }
+  .manifest-check [role='status'] {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+  .manifest-check .ui-icon {
+    flex: none;
+    color: var(--gold);
+    animation: source-turn 1s linear infinite;
+  }
+  .manifest-check .read-feedback { color: var(--muted); font-size: 12px; }
+  .manifest-check .link { min-height: 40px; white-space: nowrap; }
+  .manifest-actions [inert] .recent-manifests { opacity: .6; }
   .manifest-details {
     display: grid;
     gap: 14px;

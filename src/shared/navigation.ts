@@ -1,10 +1,11 @@
 import { has } from './runtime';
+import { phone } from './phone';
 
 type SearchMode = 'find' | 'favorites';
 export type Mode = SearchMode | 'batch' | 'welcome';
 
 export function offlinePage(page: Mode) {
-  if (has('setup')) return;
+  if (has('setup') || phone) return;
   if (page === 'favorites' && !has('library')) return page;
   if (page === 'batch' && !has('batch')) return page;
 }

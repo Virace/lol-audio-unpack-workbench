@@ -1,225 +1,148 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../shared/i18n';
 import './skin-strip.css';
 
 type Props = {
-  count: number;
+  keys: string[];
   active: number;
   square: boolean;
   onActive: (index: number) => void;
-  renderCard: (index: number) => ReactNode;
+  renderCard: (index: number, nearby: boolean) => ReactNode;
 };
 
-const clamp = (value: number, max: number) => Math.max(0, Math.min(value, max));
-
-// 以卡片为单位保存滚动位置。缩放窗口时保留浏览进度，连续滚轮事件在上次目标上累加。
-function useStripPosition(limit: number, columns: number, active: number) {
-  const [position, setPosition] = useState(() => clamp(active - columns + 1, limit));
-  const scroll = useRef({ position, target: position, frame: 0 });
-  const move = useCallback(
-    (to: number, smooth = true) => {
-      const state = scroll.current;
-      const target = clamp(to, limit);
-      if (smooth && target === state.target) return;
-      cancelAnimationFrame(state.frame);
-      state.target = target;
-      const start = state.position;
-      const update = (value: number) => {
-        state.position = value;
-        setPosition(value);
-      };
-      // 首尾循环时直接定位，避免在过渡中请求全部路过的皮肤图片。
-      if (
-        !smooth ||
-        Math.abs(start - target) > columns ||
-        matchMedia('(prefers-reduced-motion: reduce)').matches
-      ) {
-        update(target);
-        return;
-      }
-      const time = performance.now();
-      function tick(now: number) {
-        const progress = clamp((now - time) / 180, 1);
-        update(target + (start - target) * (1 - progress) ** 3);
-        if (progress < 1) state.frame = requestAnimationFrame(tick);
-      }
-      state.frame = requestAnimationFrame(tick);
-    },
-    [limit, columns],
-  );
-
-  const reveal = useCallback(
-    (index: number) => {
-      const from = scroll.current.target;
-      move(Math.max(index - columns + 1, Math.min(index, from)));
-    },
-    [columns, move],
-  );
-  useLayoutEffect(() => {
-    const state = scroll.current;
-    move(state.target, false);
-    return () => cancelAnimationFrame(state.frame);
-  }, [move]);
-  useLayoutEffect(() => reveal(active), [active, reveal]);
-  return { position, scroll, move, reveal };
-}
-
-export function SkinStrip({ count, active, square, onActive, renderCard }: Props) {
+export function SkinStrip({ keys, active, square, onActive, renderCard }: Props) {
   const strip = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; start: number; from: number } | null>(null);
-  const pendingFocus = useRef<{ index: number; control: string } | null>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const node = strip.current!;
-    const measure = () => setWidth(node.clientWidth);
-    measure();
-    const resize = new ResizeObserver(measure);
-    resize.observe(node);
-    return () => resize.disconnect();
-  }, []);
-  const columns = !width || width >= 568 ? 4 : width >= 410 ? 3 : 2;
-  const gap = columns === 2 ? 8 : 10;
-  const stride = (width + gap) / columns;
-  const limit = Math.max(0, count - columns);
-  const { position, scroll, move, reveal } = useStripPosition(limit, columns, active);
+  const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
+  const anchor = useRef<{ key: string; offset: number } | null>(null);
+  const activeKey = keys[active];
+  const previous = useRef<string | null>(null);
+  const [range, setRange] = useState([0, -1]);
 
+  // 保留轻量卡位供原生惯性滚动、吸附和键盘导航，只有可见项及左右各一张订阅图片。
   useLayoutEffect(() => {
-    if (!limit) return;
     const node = strip.current!;
-    function wheel(event: WheelEvent) {
-      if (event.ctrlKey) return;
-      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-      const unit = event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? width : 1;
-      const from = scroll.current.target;
-      move(from + (delta * unit) / stride);
-      if (from !== scroll.current.target) event.preventDefault();
+    const slots = node.children;
+    const pitch = () =>
+      slots.length > 1
+        ? slots[1].getBoundingClientRect().left - slots[0].getBoundingClientRect().left
+        : node.clientWidth;
+    function measure() {
+      const stride = pitch();
+      if (!stride) return;
+      // showModal 前卡片宽度为零，等首次有尺寸再把当前皮肤滚入可见区。
+      if (previous.current !== activeKey) {
+        const target = slots[active] as HTMLElement;
+        const delta = target.offsetLeft - node.scrollLeft;
+        const dx = delta < 0 ? delta : Math.max(0, delta + target.offsetWidth - node.clientWidth);
+        const smooth =
+          previous.current &&
+          Math.abs(dx) < node.clientWidth &&
+          !matchMedia('(prefers-reduced-motion: reduce)').matches;
+        previous.current = activeKey;
+        if (Math.abs(dx) > 1) node.scrollBy({ left: dx, behavior: smooth ? 'smooth' : 'instant' });
+      }
+      const position = node.scrollLeft / stride;
+      const index = Math.min(keys.length - 1, Math.max(0, Math.floor(position + 0.01)));
+      anchor.current = { key: keys[index], offset: position - index };
+      const first = index - 1;
+      const last = Math.ceil(position + node.clientWidth / stride);
+      setRange((current) => (current[0] === first && current[1] === last ? current : [first, last]));
     }
+    function wheel(event: WheelEvent) {
+      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      const amount = event.deltaY * (event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? node.clientWidth : 1);
+      if (amount < 0 ? node.scrollLeft < 1 : node.scrollLeft >= node.scrollWidth - node.clientWidth - 1) return;
+      event.preventDefault();
+      node.scrollLeft += amount;
+    }
+    if (previous.current === activeKey && anchor.current) {
+      const index = keys.indexOf(anchor.current.key);
+      if (index >= 0) node.scrollLeft = (index + anchor.current.offset) * pitch();
+      else previous.current = null;
+    }
+    measure();
+    const size = new ResizeObserver(measure);
+    size.observe(node);
+    node.addEventListener('scroll', measure);
     node.addEventListener('wheel', wheel, { passive: false });
-    return () => node.removeEventListener('wheel', wheel);
-  }, [limit, move, scroll, stride, width]);
+    return () => {
+      size.disconnect();
+      node.removeEventListener('scroll', measure);
+      node.removeEventListener('wheel', wheel);
+    };
+  }, [keys, active, activeKey]);
 
-  function focusPending() {
-    const next = pendingFocus.current;
-    if (!next) return;
-    const control = strip.current!.querySelector<HTMLElement>(
-      `[data-strip-index="${next.index}"] ${next.control}`,
-    );
-    if (!control || control.closest('[inert]')) return;
-    pendingFocus.current = null;
-    control.focus({ preventScroll: true });
+  function release() {
+    if (strip.current) strip.current.style.scrollSnapType = '';
   }
-  useLayoutEffect(focusPending);
-
-  // 两端各预取一张。缓动期间只有进出窗口的卡片需要重新渲染。
-  const first = Math.max(0, Math.floor(position) - 1);
-  const end = Math.min(count, Math.ceil(position) + columns + 1);
-  const cards = useMemo(() => {
-    if (!width) return [];
-    return Array.from({ length: end - first }, (_, i) => renderCard(first + i));
-  }, [first, end, width, renderCard]);
-
   return (
-    <div ref={strip} className="skin-strip" role="group" aria-label={t('皮肤预览', 'Skin previews')}>
-      <div
-        className="skin-strip-viewport"
-        style={{ height: (stride - gap) * (square ? 1 : 1.14) }}
-        onDragStart={(event) => event.preventDefault()}
-        onPointerDown={(event) => {
-          if (!limit || !event.isPrimary || event.button !== 0) return;
-          move(position, false);
-          drag.current = { id: event.pointerId, start: event.clientX, from: position };
-        }}
-        onPointerMove={(event) => {
-          const start = drag.current;
-          if (!start || start.id !== event.pointerId) return;
-          const distance = start.start - event.clientX;
-          const node = event.currentTarget;
-          if (!node.hasPointerCapture(event.pointerId)) {
-            if (Math.abs(distance) < 6 || !event.buttons) return;
-            node.setPointerCapture(event.pointerId);
-          }
-          move(start.from + distance / stride, false);
-        }}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
-        onPointerLeave={() => (drag.current = null)}
-        onKeyDown={(event) => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    <div
+      ref={strip}
+      className="skin-strip"
+      data-square={square || undefined}
+      role="group"
+      aria-label={t('皮肤预览', 'Skin previews')}
+      onDragStart={(event) => event.preventDefault()}
+      onPointerDown={(event) => {
+        drag.current = null;
+        const node = event.currentTarget;
+        if (
+          event.pointerType !== 'mouse' ||
+          event.button !== 0 ||
+          node.scrollWidth <= node.clientWidth ||
+          event.clientY - node.getBoundingClientRect().top >= node.clientHeight
+        )
+          return;
+        drag.current = { x: event.clientX, from: node.scrollLeft, moved: false };
+      }}
+      onPointerMove={(event) => {
+        const start = drag.current;
+        if (!start || event.pointerType !== 'mouse' || !event.buttons) return;
+        const distance = start.x - event.clientX;
+        const node = event.currentTarget;
+        if (!start.moved) {
+          if (Math.abs(distance) < 6) return;
+          start.moved = true;
+          node.setPointerCapture(event.pointerId);
+          node.style.scrollSnapType = 'none';
+        }
+        node.scrollLeft = start.from + distance;
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
+      onClickCapture={(event) => {
+        if (event.detail && drag.current?.moved) {
           event.preventDefault();
           event.stopPropagation();
-          const target = event.target as HTMLElement;
-          const index = Number(target.closest<HTMLElement>('[data-strip-index]')!.dataset.stripIndex);
-          const next =
-            event.key === 'Home'
-              ? 0
-              : event.key === 'End'
-                ? count - 1
-                : clamp(index + (event.key === 'ArrowLeft' ? -1 : 1), count - 1);
-          if (next === index) return;
-          pendingFocus.current = { index: next, control: target.matches('input') ? 'input' : '.skin-thumb' };
-          reveal(next);
-          focusPending();
-          onActive(next);
-        }}
-      >
-        <div
-          className="skin-strip-line"
-          style={{ gap, transform: `translate3d(${(first - position) * stride}px, 0, 0)` }}
-        >
-          {cards.map((card, i) => {
-            const index = first + i;
-            return (
-              <div
-                className="skin-strip-slot"
-                key={index}
-                data-strip-index={index}
-                style={{ width: stride - gap }}
-                inert={index + 1 <= position || index >= position + columns}
-                onClick={() => reveal(index)}
-                onFocus={(event) => {
-                  if (event.target.matches(':focus-visible')) reveal(index);
-                }}
-              >
-                {card}
-              </div>
-            );
-          })}
+        }
+      }}
+      onKeyDown={(event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        const target = event.target as HTMLElement;
+        const slot = target.closest<HTMLElement>('[data-strip-index]');
+        if (!slot) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const i = Number(slot.dataset.stripIndex);
+        const next =
+          event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? keys.length - 1
+              : Math.max(0, Math.min(keys.length - 1, i + (event.key === 'ArrowLeft' ? -1 : 1)));
+        if (next === i) return;
+        event.currentTarget.children[next]
+          .querySelector<HTMLElement>(target.matches('input') ? 'input' : '.skin-thumb')
+          ?.focus({ preventScroll: true });
+        onActive(next);
+      }}
+    >
+      {keys.map((key, i) => (
+        <div className="skin-strip-slot" key={key} data-strip-index={i}>
+          {renderCard(i, i >= range[0] && i <= range[1])}
         </div>
-      </div>
-      {!!limit && (
-        <input
-          className="skin-strip-bar"
-          type="range"
-          min={0}
-          max={limit}
-          step="any"
-          value={position}
-          aria-label={t('横向滚动皮肤列表', 'Scroll skin previews')}
-          aria-valuetext={Math.round((100 * position) / limit) + '%'}
-          style={
-            {
-              '--skin-thumb': Math.max(32, (width * width) / (stride * count - gap)) + 'px',
-            } as React.CSSProperties
-          }
-          onChange={(event) => move(event.currentTarget.valueAsNumber, false)}
-          onKeyDown={(event) => {
-            const delta: Record<string, number> = {
-              ArrowLeft: -1,
-              ArrowRight: 1,
-              ArrowUp: 1,
-              ArrowDown: -1,
-              PageUp: columns,
-              PageDown: -columns,
-              Home: -limit,
-              End: limit,
-            };
-            if (!Object.hasOwn(delta, event.key)) return;
-            event.preventDefault();
-            event.stopPropagation();
-            move(scroll.current.target + delta[event.key]);
-          }}
-        />
-      )}
+      ))}
     </div>
   );
 }

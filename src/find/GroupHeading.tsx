@@ -8,6 +8,8 @@ import { describeEvent } from './catalog';
 import { groupSelection } from './sound-selection';
 import { capabilities } from '../shared/runtime';
 import { SoundType, type SoundKind } from './SoundType';
+import { skinLabels } from './skin-use';
+import './skin-use.css';
 
 type Props = {
   head: Group;
@@ -40,6 +42,7 @@ export function GroupHeading({ head, kind, index, view }: Props) {
     );
   }
   const { e, section } = head;
+  const usage = view.multi && e && skinLabels(e.skinUse);
   const note = e ? describeEvent(e) : '';
   // 只省去紧邻标签的同名首段，播放器、检索和收藏仍使用完整标题。
   const title = e ? e.label || e.category : label(section.tag);
@@ -72,11 +75,10 @@ export function GroupHeading({ head, kind, index, view }: Props) {
             </>
           )}
         </span>
-        {view.multi && e?.skins?.length ? (
-          <small title={e.skins.join(t('、', ', '))}>
-            {t('皮肤 ', e.skins.length === 1 ? 'Skin ' : 'Skins ')}
-            {e.skins.slice(0, 3).join(t('、', ', '))}
-            {e.skins.length > 3 ? t(` 等 ${e.skins.length} 款`, ` + ${e.skins.length - 3} more`) : ''}
+        {usage ? (
+          <small className="event-skins" title={usage.detail}>
+            <span className="skin-credit">{usage.short}</span>
+            {usage.suffix && <span className="shared-skins">{usage.suffix}</span>}
           </small>
         ) : null}
         {total && capabilities.delivery.multiple ? (

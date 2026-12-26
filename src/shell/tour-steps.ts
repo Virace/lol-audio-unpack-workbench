@@ -1,6 +1,7 @@
 import { t } from '../shared/i18n';
 import type { Mode } from '../shared/navigation';
 import { capabilities, has } from '../shared/runtime';
+import { phone } from '../shared/phone';
 import { webSelectionLimit } from '../find/sound-selection';
 
 export type Chapter = Exclude<Mode, 'welcome'>;
@@ -23,7 +24,8 @@ type Step = {
 export function tourSteps(request: TourRequest) {
   const steps: Step[] = [];
   const add = (chapter: Chapter, selector: string, title: string, body: string, offline = false) => {
-    if (request === 'all' || request === chapter) steps.push({ chapter, selector, title, body, offline });
+    if (request === chapter || (request === 'all' && !(phone && offline)))
+      steps.push({ chapter, selector, title, body, offline });
   };
   const limit = webSelectionLimit();
   add(

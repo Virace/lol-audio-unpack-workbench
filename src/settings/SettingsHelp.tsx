@@ -3,6 +3,7 @@ import { Icon } from '../shared/Icon';
 import { t } from '../shared/i18n';
 import { mode } from '../shared/navigation';
 import { has } from '../shared/runtime';
+import { phone } from '../shared/phone';
 import { downloads, openAbout } from '../shell/Project';
 import { requestTour } from '../shell/Tour';
 import { ReadingHistory } from './ReadingHistory';
@@ -41,23 +42,25 @@ export function SettingsHelp() {
         </small>
       )}
       <div className="tour-chapters">
-        {chapters.map(([id, icon, label, available]) => (
-          <button key={id} data-tour={id} aria-haspopup="dialog" disabled={welcome} onClick={() => start(id)}>
-            <Icon name={icon} />
-            <span>
-              {label}
-              {!available && <strong>{t('离线版专属功能', 'Offline app only')}</strong>}
-            </span>
-            <Icon name="chevronRight" size={14} />
-          </button>
-        ))}
+        {chapters
+          .filter(([, , , available]) => !phone || available)
+          .map(([id, icon, label, available]) => (
+            <button key={id} data-tour={id} aria-haspopup="dialog" disabled={welcome} onClick={() => start(id)}>
+              <Icon name={icon} />
+              <span>
+                {label}
+                {!available && <strong>{t('离线版专属功能', 'Offline app only')}</strong>}
+              </span>
+              <Icon name="chevronRight" size={14} />
+            </button>
+          ))}
       </div>
       <div className="line wrap help-links">
         <button className="btn btn-sec" aria-haspopup="dialog" onClick={openAbout}>
           <Icon name="info" />
           {t('关于 LoL Audio Unpack', 'About LoL Audio Unpack')}
         </button>
-        {!has('setup') && (
+        {!phone && !has('setup') && (
           <a className="btn btn-sec" href={downloads} target="_blank" rel="noopener noreferrer">
             <Icon name="download" />
             {t('下载离线版', 'Download offline app')}

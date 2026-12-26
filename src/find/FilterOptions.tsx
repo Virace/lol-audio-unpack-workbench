@@ -31,7 +31,7 @@ export function Options({
 }
 
 export function scopeOptions(m: Model) {
-  const division = m.numbers.length > 1;
+  const division = (m.skinCount ?? m.numbers.length) > 1;
   const shared = m.inherited || m.ordinary || m.hasBase;
   const empty = m.view === 'events' && m.type === 'ALL' && m.events.some((e) => !e.tracks.length);
   const sources: Option[] = [

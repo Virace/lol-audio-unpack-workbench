@@ -15,6 +15,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .sound-row [data-duration][aria-busy='true'] > span { animation: parameter-in .15s ease-out; }
+}
+@keyframes parameter-in { from { opacity: .35; } }
 .parameter-progress, .parameter-issue, .parameter-notice {
   display: flex;
   align-items: center;

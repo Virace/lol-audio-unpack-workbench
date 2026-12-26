@@ -34,6 +34,20 @@ type Props = {
   onView(view: string): void;
 };
 
+function MobileChoice({ caption, name }: { caption: string; name: string }) {
+  return (
+    <>
+      <span className="object-title">
+        <small title={caption}>{caption}</small>
+        <b title={name}>
+          <span key={name}>{name}</span>
+        </b>
+      </span>
+      <Icon name="chevronDown" />
+    </>
+  );
+}
+
 function Header({
   filters,
   entry,
@@ -56,7 +70,7 @@ function Header({
   const suffix = ' · ' + label('classic');
   const shortName = mobile && entry.special && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
   const subtitle = rosterSubtitle(entry, lang);
-  const { numbers, tracks, lobbyTracks, q, view, type } = filters.m;
+  const { numbers, skinCount = numbers.length, tracks, lobbyTracks, q, view, type } = filters.m;
   const skin = skins.find((s) => s.skin === numbers[0]);
   const locales = gameLocales();
   const partial =
@@ -67,10 +81,8 @@ function Header({
     (skins.some((s) => s.skin && !s.localized?.[lang]?.name) ||
       Object.keys(abilities).some((key) => !ability_names?.[lang]?.[key]));
   const text =
-    numbers.length > 1
-      ? !selection && numbers.length === skins.length
-        ? t('全部皮肤', 'All skins')
-        : t(`已选 ${numbers.length} 款`, `${numbers.length} skins selected`)
+    skinCount > 1
+      ? t(`合并浏览 · ${skinCount} 款`, `Merged · ${skinCount} skins`)
       : skin
         ? skin.skin + ' · ' + nameOf(skin)
         : '';
@@ -79,8 +91,16 @@ function Header({
     : mixed
       ? t('普通 + 经典', 'Both modes')
       : label(selection.has(entry.id) ? 'ordinary' : 'classic');
-  const skinDetail =
-    mode || (mobile ? undefined : classic ? t('含经典', 'Incl. Classic') : '(' + skins.length + ')');
+  const objectKind = entry.special
+    ? label('classic')
+    : entry.group === 'map'
+      ? t('地图', 'Map')
+      : entry.group === 'item'
+        ? t('装备', 'Item')
+        : t('英雄', 'Champion');
+  const skinCaption = mixed ? mode : [t('皮肤', 'Skin'), mode].filter(Boolean).join(' · ');
+  const skinValue = skinCount > 1 ? t(`合并 ${skinCount} 款`, `${skinCount} merged`) : skin && nameOf(skin);
+  const chooseSkins = t('选择皮肤', 'Choose skins');
   const placeholder =
     entry.group === 'item'
       ? t('搜装备名称、装备 ID、事件或媒体 ID', 'Item name, ID, event or media ID')
@@ -103,7 +123,9 @@ function Header({
       />
     </div>
   );
-  const audioTypes = (
+  const audioTypes = pending ? (
+    <span className="types-loading" aria-hidden="true" />
+  ) : (
     <div className="seg" id="types" hidden={present.length < 3 && !present.includes('MUS')}>
       <Segments
         options={present.map((key) => [key, typeLabel(key)] as const)}
@@ -117,21 +139,12 @@ function Header({
   );
   const panel = (
     <div id="filters" inert={pending}>
-      <Filters {...filters} mobile={mobile} apply={onApply} />
+      {pending ? (
+        <span className="filters-loading" aria-hidden="true" />
+      ) : (
+        <Filters {...filters} mobile={mobile} apply={onApply} />
+      )}
     </div>
-  );
-  const identity = (
-    <>
-      <Portrait entry={entry} size={mobile ? 28 : 36} />
-      <span className="object-title">
-        <b title={name}>{mobile ? <span key={shortName}>{shortName}</span> : shortName}</b>
-        {mobile && entry.special ? (
-          <small className="classic-mode">{label('classic')}</small>
-        ) : (
-          subtitle && <small title={subtitle}>{subtitle}</small>
-        )}
-      </span>
-    </>
   );
   return (
     <>
@@ -140,31 +153,49 @@ function Header({
           {mobile ? (
             <button
               id="open-roster"
+              className="mobile-choice"
               aria-label={t('切换对象', 'Choose an entry') + ' · ' + name}
               aria-haspopup="dialog"
               aria-controls="roster-dialog"
               onClick={() => openPanel('roster-dialog')}
             >
-              {identity}
-              <Icon name="chevronDown" />
+              <Portrait entry={entry} size={28} />
+              <MobileChoice caption={objectKind} name={shortName} />
             </button>
           ) : (
-            identity
+            <>
+              <Portrait entry={entry} size={36} />
+              <span className="object-title">
+                <b title={name}>{name}</b>
+                {subtitle && <small title={subtitle}>{subtitle}</small>}
+              </span>
+            </>
           )}
           {skin || classic ? (
             <button
-              className="skin-inline-btn dropdown-button"
+              className={mobile ? 'mobile-choice' : 'skin-inline-btn dropdown-button'}
               id="skin"
-              data-tip={t('选择皮肤', 'Choose skins')}
-              aria-label={[t('选择皮肤', 'Choose skins'), text, mode].filter(Boolean).join(' · ')}
+              data-tip={chooseSkins}
+              aria-haspopup="dialog"
+              aria-label={[chooseSkins, text, mode].filter(Boolean).join(' · ')}
               onClick={onSkins}
             >
-              <DropdownLabel title={text} detail={skinDetail}>
-                {mobile && skin && numbers.length === 1 ? nameOf(skin) : text || t('选择皮肤', 'Choose skins')}
-              </DropdownLabel>
+              {mobile ? (
+                <>
+                  <Icon name="layers" />
+                  <MobileChoice caption={skinCaption} name={skinValue || chooseSkins} />
+                </>
+              ) : (
+                <DropdownLabel
+                  title={text}
+                  detail={mode || (classic ? t('含经典', 'Incl. Classic') : '(' + skins.length + ')')}
+                >
+                  {text || chooseSkins}
+                </DropdownLabel>
+              )}
             </button>
           ) : entry.group === 'champion' && busy ? (
-            <span className="skin-loading" />
+            <span className="skin-loading" aria-hidden="true" />
           ) : null}
         </div>
         {!mobile && views}

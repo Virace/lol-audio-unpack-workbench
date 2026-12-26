@@ -18,6 +18,7 @@ import { NativeSources, type NativeProps } from './NativeSources';
 import { displayVersion, manifestLabel } from '../shared/manifests';
 import type { Source } from '../shared/game-source';
 import { has } from '../shared/runtime';
+import { phone } from '../shared/phone';
 
 function gameLabel(source: Source) {
   if (source.manifest) {
@@ -60,8 +61,8 @@ function Header({
   const connected = useOnline();
   const web = !has('setup');
   const preview = offlinePage(mode);
-  const showBatch = has('batch') || web;
-  const showLibrary = has('library') || web;
+  const showBatch = has('batch') || !!offlinePage('batch');
+  const showLibrary = has('library') || !!offlinePage('favorites');
   const local = mode === 'favorites',
     batch = mode === 'batch',
     welcome = mode === 'welcome';
@@ -120,8 +121,10 @@ function Header({
         </div>
         <div id="library-filters" hidden={!local || !!preview}></div>
         <button
-          className="src-btn"
+          className={phone ? 'btn btn-ghost btn-sm phone-source' : 'src-btn'}
           id="source"
+          aria-haspopup="dialog"
+          data-tip={phone ? t('切换游戏来源', 'Switch game source') : undefined}
           aria-label={t('切换游戏来源', 'Switch game source') + (source ? ' · ' + gameLabel(source) : '')}
           hidden={local || welcome || !!preview}
           disabled={blocked}
@@ -136,10 +139,16 @@ function Header({
                 : ''
           }
         >
-          <span className="dot"></span>
-          <span className="short-source">{t('来源', 'Source')}</span>
-          <span id="source-label">{source ? gameLabel(source) : t('选择客户端', 'Choose client')}</span>
-          <Icon name="chevronDown" />
+          {phone ? (
+            <Icon name={source?.manifest ? 'cloud' : 'folder'} size={19} />
+          ) : (
+            <>
+              <span className="dot"></span>
+              <span className="short-source">{t('来源', 'Source')}</span>
+              <span id="source-label">{source ? gameLabel(source) : t('选择客户端', 'Choose client')}</span>
+              <Icon name="chevronDown" />
+            </>
+          )}
         </button>
         <LanguagePicker id="language" />
         <button

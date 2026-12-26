@@ -1,11 +1,7 @@
 import { directoryHandles } from '../shared/runtime';
 import type { Source } from '../shared/game-source';
 import { saveFolderStartup } from './recent-source';
-
-// 浏览器会在小窗口和分屏中改变可用宽度。缩放时不能丢失已选的目录。
-export const phone =
-  !!(navigator as Navigator & { userAgentData?: { mobile: boolean } }).userAgentData?.mobile ||
-  /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent);
+import { phone } from '../shared/phone';
 
 export type Directory = FileSystemDirectoryHandle & {
   queryPermission(options: { mode: 'read' }): Promise<PermissionState>;

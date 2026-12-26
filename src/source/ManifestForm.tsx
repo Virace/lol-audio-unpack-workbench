@@ -253,19 +253,6 @@ export default function ManifestForm({
         </>
       )}
       <div className="manifest-actions" ref={actions}>
-        {checking && !result && (
-          <div className="line wrap">
-            <span role="status">
-              {preferred
-                ? t('正在重新检测上次的清单', 'Checking previous manifests')
-                : t('正在检测清单', 'Checking manifests')}
-            </span>
-            <ReadFeedback signal={checking.signal} />
-            <button className="link" type="button" onClick={cancelCheck}>
-              {t('取消检测', 'Cancel check')}
-            </button>
-          </div>
-        )}
         <Expand
           open={!!result || !!error || !supported}
           onOpened={() => {
@@ -352,7 +339,22 @@ export default function ManifestForm({
             </div>
           )}
         </Expand>
-        {!supported ? (
+        {checking && !result ? (
+          <div className="manifest-check">
+            <div>
+              <span role="status">
+                <Icon name="spinner" size={15} />
+                {preferred
+                  ? t('正在重新检测清单', 'Rechecking manifests')
+                  : t('正在检测清单', 'Checking manifests')}
+              </span>
+              <ReadFeedback signal={checking.signal} />
+            </div>
+            <button className="link" type="button" onClick={cancelCheck}>
+              {t('取消检测', 'Cancel check')}
+            </button>
+          </div>
+        ) : !supported ? (
           <Locked
             className="cta"
             label={checkLabel}
@@ -371,9 +373,7 @@ export default function ManifestForm({
             disabled={disabled}
           >
             {busy
-              ? result
-                ? t('正在打开…', 'Opening…')
-                : t('检测中…', 'Checking…')
+              ? t('正在打开…', 'Opening…')
               : !result
                 ? checkLabel
                 : current
@@ -387,8 +387,10 @@ export default function ManifestForm({
                         : t('进入工作台', 'Open workbench')}
           </ActionButton>
         )}
-        <Expand open={!managed && !busy && !result && !!history.ids.length}>
-          <ManifestHistory {...history} choose={restore} />
+        <Expand open={!managed && !result && !!history.ids.length}>
+          <div inert={busy}>
+            <ManifestHistory {...history} choose={restore} />
+          </div>
         </Expand>
       </div>
     </form>
