@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
 import { buildPath } from './site-state.mjs';
 
+// Workers 会把作用域包名中的 @ 重定向到 %40。只编码请求路径，保留清单和落盘文件名。
+export function encodePath(path) {
+  return path.split('/').map(encodeURIComponent).join('/');
+}
+
 export function siteReader(origin) {
   const get = (path) =>
     fetch(origin + path, { redirect: 'error', signal: AbortSignal.timeout(15000), cache: 'no-store' });
@@ -15,7 +20,7 @@ export function siteReader(origin) {
   }
   async function read(path, info, verify = false) {
     // Workers 会将目录首页规范化为带斜杠的地址，其他资源不跟随跳转。
-    const r = await get(path.replace(/\/index\.html$/, '/'));
+    const r = await get(encodePath(path).replace(/\/index\.html$/, '/'));
     assert(r.ok, path + ' ' + r.status);
     if (verify) assert.match(r.headers.get('cache-control') ?? '', /\bimmutable\b/i);
     if (path.endsWith('.wasm')) assert.match(r.headers.get('content-type') ?? '', /^application\/wasm\b/);
