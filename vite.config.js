@@ -18,10 +18,12 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'es2022',
     rolldownOptions: {
+      input: { main: 'index.html', 'audio-history': 'src/audio-history/index.ts' },
+      preserveEntrySignatures: 'strict',
       // 单机浏览器运行，依赖中的 React Server Components 指令不参与构建。
       checks: { moduleLevelDirective: false },
       output: {
-        entryFileNames: 'main.js',
+        entryFileNames: '[name].js',
         chunkFileNames: '[name].js',
         assetFileNames: '[name][extname]',
         codeSplitting: {
