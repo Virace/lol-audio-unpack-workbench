@@ -26,6 +26,7 @@ import {
 } from './batch-model';
 import { contentRange, groupEntries, type Music } from './batch-range';
 import { chooseBatchSkins } from './batch-skins';
+import { useClassicSelection } from './use-classic-selection';
 import type { Task } from '../tasks/task-types';
 
 export type BatchPage = {
@@ -113,7 +114,9 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
   const [panel, setPanel] = useState('targets');
   const lang = useLanguage();
   const revision = useTextRevision();
-  const groups = useMemo(() => groupEntries(source.entries), [source]);
+  const classics = useClassicSelection(source, draft, state, patch, signal);
+  const { entries } = classics;
+  const groups = useMemo(() => groupEntries(entries), [entries]);
   const range = useMemo(
     () => contentRange(state, groups, music, lang),
     [state, groups, music, lang, musicRevision, retryKey, revision],
@@ -171,9 +174,9 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
     patch(defaultOutput(ctx.settings.output));
   }
   function start() {
-    if (ctx.blocked() || range.waiting) return;
+    if (ctx.blocked() || range.waiting || classics.pending) return;
     try {
-      setDialog({ payload: buildPayload(source, state, range), range });
+      setDialog({ payload: buildPayload(source, state, range), range, classicWarning: classics.warning });
     } catch (error) {
       report(error);
     }
@@ -226,14 +229,15 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
         state={state}
         range={range}
         groups={groups}
-        entries={source.entries}
+        entries={entries}
+        selection={classics}
         music={music}
         patch={patch}
         resetKey={resetKey}
         historyLink={historyLink}
         retry={retry}
         paste={paste}
-        chooseSkins={chooseSkins}
+        chooseSkins={(group) => classics.fine(group, chooseSkins)}
       />
       <aside className="col col-right">
         <div className="right-hd">
@@ -256,7 +260,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
             range={range}
             patch={patch}
             library={ctx.settings.library}
-            busy={busy}
+            busy={busy || classics.pending}
             browse={browse}
             reset={reset}
             start={start}
@@ -271,7 +275,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
         }}
       />
       {dialog === 'paste' ? (
-        <PasteTargets entries={source.entries} add={add} dismiss={dismiss} />
+        <PasteTargets selection={classics} add={add} dismiss={dismiss} />
       ) : (
         dialog && (
           <ConfirmTask

@@ -9,6 +9,7 @@ import { cleanPath } from '../shared/paths';
 import { t } from '../shared/i18n';
 import { has, hasLobby } from '../shared/runtime';
 import type { Entry, Source } from '../shared/game-source';
+import type { ClassicWarning } from '../shared/classic-champions';
 export type { Entry, Source } from '../shared/game-source';
 export type BatchContext = Omit<TaskContext, 'source'> & {
   source: Source | null;
@@ -23,6 +24,7 @@ type Target = Required<Pick<BatchTarget, 'id' | 'skins'>>;
 export type ObjectRange = { group: Entry[]; targets: Target[] };
 export type BatchState = {
   selected: SkinSelection;
+  classicWarning?: ClassicWarning;
   preset: string;
   tab: string;
   search: string;
