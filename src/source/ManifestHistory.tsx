@@ -3,7 +3,15 @@ import { capabilities, has } from '../shared/runtime';
 import { Icon } from '../shared/Icon';
 import { toast } from '../shared/dialog';
 import { t } from '../shared/i18n';
-import { displayVersion, identity, manifestKey, manifestLabel, manifestRows, validId } from '../shared/manifests';
+import {
+  displayVersion,
+  identity,
+  manifestKey,
+  manifestLabel,
+  manifestRows,
+  validId,
+  validPairKey,
+} from '../shared/manifests';
 import { opened, ManifestIds } from './manifest-session';
 import { forgetManifestStartup, saveManifestStartup } from './recent-source';
 import type { CheckedManifest } from '../shared/game-source';
@@ -36,10 +44,7 @@ function historyIds(): string[] {
     if (!capabilities.riotCdn.pairs) return [...singles];
     // v1 仍是单 GAME 记录的依据。v2 另存配对和排序，旧工作台写 v1 时不会丢失配对。
     const entries = read(pairedKey).filter((value): value is string => {
-      if (typeof value !== 'string') return false;
-      if (singles.has(value)) return true;
-      const parts = value.split(':');
-      return parts.length === 2 && parts.every(validId) && parts[0] !== parts[1];
+      return (validId(value) && singles.has(value)) || validPairKey(value);
     });
     return [...new Set([...entries, ...singles])];
   } catch {

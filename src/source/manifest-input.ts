@@ -1,14 +1,13 @@
 import type { CallContext, ManifestInput, ManifestPart } from '../../contract/v1';
 import { t } from '../shared/i18n';
-import { identity, manifestKey, validChoice, validId } from '../shared/manifests';
+import { manifestKey, validChoice, validId, type ManifestIdentity } from '../shared/manifests';
 import { openedManifests, type CheckedManifest } from '../shared/game-source';
 import { backend, capabilities } from '../shared/runtime';
 
 export type ManifestDraft = { game: string | File; lcu: string | File };
 export type Role = keyof ManifestDraft;
 
-export function draftFromKey(key: string): ManifestDraft {
-  const row = identity(key);
+export function manifestDraft(row: ManifestIdentity): ManifestDraft {
   return { game: row.manifest_id, lcu: row.lcu?.manifest_id ?? '' };
 }
 
@@ -64,11 +63,12 @@ export async function inspectDraft(
 ): Promise<CheckedManifest> {
   ctx.signal.throwIfAborted();
   const cdn = capabilities.riotCdn;
-  if (!cdn || !backend.inspectManifest || (hasLcu(draft) && !cdn.pairs))
+  const paired = hasLcu(draft);
+  if (!cdn || !backend.inspectManifest || (paired && !cdn.pairs))
     throw new Error(t('当前后端不支持此清单输入。', 'This backend cannot inspect these manifests.'));
   const bundle_url = bundleUrl(bundle);
   const game = validate(draft.game, 'GAME');
-  const lcu = hasLcu(draft) ? validate(draft.lcu, 'LCU') : undefined;
+  const lcu = paired ? validate(draft.lcu, 'LCU') : undefined;
   if (game === lcu)
     throw new Error(t('GAME 和 LCU 不能使用同一份清单。', 'GAME and LCU must use different manifests.'));
 

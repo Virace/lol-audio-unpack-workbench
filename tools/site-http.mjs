@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
-import { buildPath, checkTable } from './site-state.mjs';
+import { buildPath } from './site-state.mjs';
 
-// 共用站点核验，只在本地预览声明了选版表时检查其缓存和内容。
 export function siteReader(origin) {
-  const get = (path, headers) =>
-    fetch(origin + path, { redirect: 'error', signal: AbortSignal.timeout(15000), cache: 'no-store', headers });
+  const get = (path) =>
+    fetch(origin + path, { redirect: 'error', signal: AbortSignal.timeout(15000), cache: 'no-store' });
   async function current() {
     const r = await get('versions.json');
     if (r.status === 404) return null;
@@ -25,26 +24,11 @@ export function siteReader(origin) {
     return bytes;
   }
 
-  async function checkVersions(next) {
+  async function check(next, index) {
     const root = await get('versions.json');
     assert.equal(root.status, 200);
     assert.match(root.headers.get('cache-control') ?? '', /\bno-store\b/i);
     assert.deepEqual(await root.json(), next);
-    if (!next.gameVersions) return;
-    const path = next.gameVersions.path.slice(1);
-    const response = await get(path);
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get('content-type') ?? '', /^application\/json\b/i);
-    assert.match(response.headers.get('cache-control') ?? '', /\bno-cache\b/i);
-    const etag = response.headers.get('etag');
-    assert(etag, '游戏版本表缺少 ETag');
-    assert.deepEqual(checkTable(Buffer.from(await response.arrayBuffer())), next.gameVersions);
-    const cached = await get(path, { 'If-None-Match': etag });
-    assert.equal(cached.status, 304, '游戏版本表未按 ETag 重验证');
-  }
-
-  async function check(next, index) {
-    await checkVersions(next);
     const page = await get('');
     assert.equal(page.status, 200);
     assert.match(page.headers.get('cache-control') ?? '', /\bno-store\b/i);
@@ -62,7 +46,7 @@ export function siteReader(origin) {
       if (prior.backend === next.backend)
         assert.equal(prior.wasm.manifest, next.wasm.manifest, '同版后端清单已变更');
       // 换包时保留上一版的延迟模块。
-      if ((prior.build ?? prior.id) !== next.build) {
+      if (prior.build !== next.build) {
         assert(prior.files.length <= 2048);
         for (const item of prior.files) {
           const path = buildPath(prior, item.path);

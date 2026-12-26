@@ -1,6 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { displayVersion, gameVersion, manifestKey, manifestRows } from '../shared/manifests';
-import { draftFromKey, inspectDraft, type ManifestDraft } from './manifest-input';
+import {
+  displayVersion,
+  gameVersion,
+  identity,
+  manifestKey,
+  manifestRows,
+  type ManifestRow,
+} from '../shared/manifests';
+import { manifestDraft, inspectDraft, type ManifestDraft } from './manifest-input';
 import { capabilities, context, has } from '../shared/runtime';
 import { expired, opened, sameVersion, ManifestIds, type EntryProps } from './manifest-session';
 import { cancelRead, readCall } from '../shared/read-progress';
@@ -15,7 +22,6 @@ import { t, useLanguage } from '../shared/i18n';
 import { permissionError } from '../shared/permission';
 import { useTaskBlocked } from '../tasks/ExportButton';
 import { ManifestPicker, MissingLcu } from './ManifestPicker';
-import type { VersionRow } from './version-table';
 import { AudioLocales } from './AudioLocales';
 import { ManifestHistory, rememberManifest, useManifestHistory } from './ManifestHistory';
 import { Preparing, usePreparation } from './Preparation';
@@ -34,12 +40,12 @@ export default function ManifestForm({
   useLanguage();
   const supported = capabilities.riotCdn;
   const blocked = useTaskBlocked();
-  const rows = supported ? manifestRows(supported) : [];
+  const [rows] = useState(() => (supported ? manifestRows(supported) : []));
   const history = useManifestHistory();
   const [manual, setManual] = useState<ManifestDraft | undefined>(() =>
-    initialKey ? draftFromKey(initialKey) : rows.length ? undefined : { game: '', lcu: '' },
+    initialKey ? manifestDraft(identity(initialKey)) : rows.length ? undefined : { game: '', lcu: '' },
   );
-  const [selected, setSelected] = useState<VersionRow | undefined>(() => rows[0]);
+  const [selected, setSelected] = useState<ManifestRow | undefined>(rows[0]);
   const [bundle, setBundle] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState<{ signal: AbortSignal; restoreStart?: number }>();
@@ -80,11 +86,11 @@ export default function ManifestForm({
     setError(error);
   }
   function restore(key: string) {
-    edit(draftFromKey(key));
+    edit(manifestDraft(identity(key)));
     setBundle('');
   }
   async function inspect(ctx: ReturnType<typeof context>) {
-    const input = manual ?? (selected && draftFromKey(manifestKey(selected)));
+    const input = manual ?? (selected && manifestDraft(selected));
     if (!input) return;
     const entry = await readCall(ctx, () => inspectDraft(input, bundle, ctx));
     if (ctx.signal.aborted) return;
@@ -149,7 +155,7 @@ export default function ManifestForm({
       if (!signal.aborted) {
         if (manifest && expired(reason)) {
           if (manifest === existing) {
-            setManual(draftFromKey(manifestKey(manifest)));
+            setManual(manifestDraft(manifest));
             setConfirm(!manifest.fromDefaultIds);
           }
           expireManifest(manifest);
@@ -217,16 +223,12 @@ export default function ManifestForm({
           <ManifestPicker
             rows={rows}
             selected={selected}
-            managed={managed}
             manual={manual}
             paired={!supported || !!supported.pairs}
             supported={!!supported}
             edit={edit}
             select={(row) => {
-              if (!manual && row && selected && manifestKey(row) === manifestKey(selected)) {
-                if (row.channel !== selected.channel) setSelected(row);
-                return;
-              }
+              if (!manual && row === selected) return;
               reset();
               setSelected(row);
               setManual(undefined);

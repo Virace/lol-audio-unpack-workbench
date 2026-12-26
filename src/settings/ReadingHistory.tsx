@@ -8,7 +8,6 @@ import { Icon } from '../shared/Icon';
 
 const actionName = (action: string) =>
   ({
-    versions: t('选版表', 'Version list'),
     inspectManifest: t('清单检测', 'Check manifests'),
     open: t('打开来源', 'Open source'),
     prepareSource: t('准备名单', 'Prepare roster'),

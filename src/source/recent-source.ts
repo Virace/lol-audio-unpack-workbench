@@ -1,7 +1,7 @@
 import { has } from '../shared/runtime';
 import { t } from '../shared/i18n';
 import { toast } from '../shared/dialog';
-import { manifestKey, validId } from '../shared/manifests';
+import { manifestKey, validId, validPairKey } from '../shared/manifests';
 import type { CheckedManifest } from '../shared/game-source';
 
 const name = 'lau.startup.v1';
@@ -28,14 +28,12 @@ export function startupSource(): Startup | undefined {
       return { kind: 'folder', revision: data.revision };
     if (
       data?.kind === 'cdn' &&
-      typeof data.key === 'string' &&
+      (validId(data.key) || validPairKey(data.key)) &&
       typeof data.locale === 'string' &&
       /^[a-zA-Z0-9_-]{1,32}$/.test(data.locale) &&
       ['auto', 'confirm', 'manual'].includes(data.mode)
     ) {
-      const ids = data.key.split(':');
-      if (ids.length <= 2 && ids.every(validId) && ids[0] !== ids[1])
-        return { kind: 'cdn', key: data.key, locale: data.locale, mode: data.mode };
+      return { kind: 'cdn', key: data.key, locale: data.locale, mode: data.mode };
     }
   } catch {
     return manual;

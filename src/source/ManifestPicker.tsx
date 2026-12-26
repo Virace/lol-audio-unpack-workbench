@@ -5,7 +5,8 @@ import { t } from '../shared/i18n';
 import { ManifestMenu, type ManifestMenuProps } from './ManifestMenu';
 import { fileError, hasLcu, type ManifestDraft, type Role } from './manifest-input';
 
-type Props = ManifestMenuProps & {
+type Props = Omit<ManifestMenuProps, 'selected'> & {
+  selected?: ManifestMenuProps['selected'];
   manual?: ManifestDraft;
   paired: boolean;
   supported: boolean;
@@ -29,8 +30,7 @@ export function MissingLcu({ paired }: { paired: boolean }) {
   );
 }
 
-export function ManifestPicker({ manual, paired, supported, edit, ...menu }: Props) {
-  const { rows, selected, select } = menu;
+export function ManifestPicker({ manual, paired, supported, edit, rows, selected, select }: Props) {
   const upload = useRef<HTMLInputElement>(null);
   const gameInput = useRef<HTMLInputElement>(null);
   const target = useRef<Role>('game');
@@ -116,7 +116,7 @@ export function ManifestPicker({ manual, paired, supported, edit, ...menu }: Pro
     <div>
       <div className="label modes">
         <b>{manual ? t('游戏清单', 'Manifests') : t('游戏版本', 'Game version')}</b>
-        {rows.length > 0 && (
+        {selected && (
           <div>
             {manual ? (
               <button
@@ -166,7 +166,7 @@ export function ManifestPicker({ manual, paired, supported, edit, ...menu }: Pro
           {paired && field('lcu', manual.lcu)}
         </div>
       ) : (
-        <ManifestMenu {...menu} />
+        selected && <ManifestMenu rows={rows} selected={selected} select={select} />
       )}
       <Expand open={supported && (manual ? !hasLcu(manual) : !!selected && !selected.lcu)}>
         <MissingLcu paired={paired} />

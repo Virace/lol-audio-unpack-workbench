@@ -6,7 +6,7 @@
 
 向接入方提供同一构建的发行清单和 `-contract.zip`。从包内 [contract/v1/README.md](contract/v1/README.md#后端接入与兼容性) 查看握手要求、接口类型、兼容范围和通用示例。LAU 本机安装另需 `-static.zip`。
 
-下游按发行清单筛选兼容包。Web 1.2.0 要求 API 1.3 或更高的 1.x 次版本，旧版 LAU 继续使用随包页面。[在线工作台](#在线工作台)另需随站交付的 WASM、可用的双清单候选和资源格式 1。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
+下游按发行清单筛选兼容包。Web 1.2.0 要求 API 1.3 或更高的 1.x 次版本，旧版 LAU 继续使用随包页面。[在线工作台](#在线工作台)要求随站交付的 WASM 支持双清单输入和资源格式 1，候选列表允许为空。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
 
 ## 协议变更与定版
 
@@ -27,7 +27,7 @@ aube run package
 
 `aube run package` 会重新构建 `dist/`，再运行 [打包器](tools/package.mjs)。使用 `aube run watch` 时，等本轮构建完成后也可以在另一终端直接运行 `aube run package:dist`，复用当前 `dist/`。保留旧版本以备回退时，将同一版本的三个文件一起留存。再次构建相同版本会更新本地同名文件。
 
-离线版和部署版只使用后端候选，不读取外部版本表。网站根目录的 `/versions.json` 记录装配版本，与游戏清单无关。
+随包页面使用 LAU 本机后端候选。本地站点预览和部署都使用随站点交付的 WASM 候选。网站根目录的 `/versions.json` 记录装配版本，与游戏清单无关。
 
 以 Web 1.2.0 为例，三个文件都在 `release/` 下。
 
@@ -74,18 +74,18 @@ uv run --locked lau-web
 
 ~~~sh
 aube run package --out-dir .temp/site-review
-aube run site .temp/site-review/lol-audio-unpack-workbench-1.2.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json --out-dir .temp/site-review --serve --backend-only
+aube run site .temp/site-review/lol-audio-unpack-workbench-1.2.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json --out-dir .temp/site-review --serve
 ~~~
 
 [装配器](tools/site.mjs)默认写入 `release/site-<id>/`。`--out-dir` 可改用其他本地输出目录。加 `--serve` 后只监听 `127.0.0.1`，默认由系统分配端口，可另加 `--port 43120`。终端打印地址、组合 ID 和 PID，按 Ctrl+C 停止。重启已核验的组合用 `node tools/site-preview.mjs .temp/site-review/site-<id> 43120`。端口占用时选另一端口。预览只提供启动时读入的公开文件，重新装配不会改变运行中的快照。
 
-[附件核验](tools/site-assets.mjs)比较两份工作台 ZIP 的页面和许可，核对 Web 清单、包内各项、模块引用、WASM、资源内容和修订。在独立 Node 进程中调用包内入口握手，核对 API、资源、`riotCdn.pairs`、选源及浏览器下载能力。声明 ZIP 时还需导出预览。当前脚本允许空候选，装配通过后仍要确认网站可选版本。当前脚本还检查预览标记，该标记无法证明候选来自后端。接入文档和类型不随站点发布。构建目录的 `dependencies.json` 来自 Web 发行清单，许可见 `backend/dist/NOTICE.txt` 与 `workbench/licenses/THIRD-PARTY.txt`。
+[附件核验](tools/site-assets.mjs)比较两份工作台 ZIP 的页面和许可，核对 Web 清单、包内各项、模块引用、WASM、资源内容和修订。在独立 Node 进程中调用包内入口握手，核对 API、资源、`riotCdn.pairs`、选源及浏览器下载能力。声明 ZIP 时还需导出预览。`pairs` 可为空数组，此时直接显示手填和文件输入。接入文档和类型不随站点发布。构建目录的 `dependencies.json` 来自 Web 发行清单，许可见 `backend/dist/NOTICE.txt` 与 `workbench/licenses/THIRD-PARTY.txt`。
 
 ### 站点功能核对
 
-用 `aube run site` 加 `--backend-only` 对照部署行为，避开当前工具默认附带的预览样本。工作台直接展示 WASM 返回的候选，不需要前端单独维护游戏版本表。
+对照 WASM 握手中的 `riotCdn.pairs` 检查版本顺序和双 ID。展开菜单不应发起额外请求。空候选时不显示菜单或列表切换按钮。
 
-从空会话选择 16.24 和 10.11，核实双 ID、配音、名单与检索。对照手填、文件和错误 LCU，失败后可继续使用原来源。用厄加特原皮 `en_US` 的 `id:4516205` 验证实际试听和下载。检查根清单、静态资源缓存和 WASM 加载。分片请求要核实实际字节，单看 206 不足以判断内容完整。
+用 WASM 0.0.1-pre.1 从空会话选择 16.24 和 10.11，核实双 ID、配音、名单与检索。对照手填、文件和错误 LCU，失败后可继续使用原来源。用厄加特原皮 `en_US` 的 `id:4516205` 验证实际试听和下载。检查根清单、静态资源缓存和 WASM 加载。分片请求要核实实际字节，单看 206 不足以判断内容完整。
 
 排查性能时，在同一设备和输入下区分网络等待、首次加载、检索和首次播放，按实际问题记录耗时或内存。手机操作和实听在对应设备上确认。
 
@@ -103,9 +103,9 @@ Identify development builds by revision, commit and artifact digest. Compare the
 
 Both local and production builds require WASM API 1.3 or a later 1.x release. Verify [download progress and partial delivery](contract/v1/delivery.md#provider-checklist) against the files received and the failure report.
 
-For the website, keep both the static and contract ZIPs beside the workbench manifest. Keep the backend ZIP and resource JSON beside the Web manifest. Run `aube run site <workbench-manifest> <backend-manifest> --serve --backend-only`. Open the printed loopback URL and stop with Ctrl+C. Restart with `node tools/site-preview.mjs <site-directory> [port]`. The site requires selectable versions from the WASM backend via `riotCdn.pairs`, resource format 1, source selection, and browser downloads. A backend advertising ZIP delivery must also provide export previews.
+For the website, keep both the static and contract ZIPs beside the workbench manifest. Keep the backend ZIP and resource JSON beside the Web manifest. Run `aube run site <workbench-manifest> <backend-manifest> --serve`. Open the printed loopback URL and stop with Ctrl+C. Restart with `node tools/site-preview.mjs <site-directory> [port]`. The site requires a WASM backend declaring `riotCdn.pairs`, resource format 1, source selection, and browser downloads. A backend advertising ZIP delivery must also provide export previews.
 
-Use `--backend-only` with the current preview tool to match the deployed site. Check the versions supplied by WASM and try a manual entry. The root `/versions.json` identifies the deployment.
+Preview and deployment use the same WASM candidates. Check both manifest IDs and their order against the handshake. An empty array shows ID and file inputs directly. The root `/versions.json` identifies the deployment.
 
 The [site workflow](.github/workflows/deploy-site.yml) runs on main. Both repositories can trigger a sync when a release is published. Preview mode includes prereleases. Set the repository variable `SITE_CHANNEL` to `stable` to exclude them. Use `verify` for read-only Cloudflare checks, `build` for an artifact, `sync` for automatic deployment, or `deploy` for two explicit tags. Restore the previous Worker version to roll back the entire site.
 
