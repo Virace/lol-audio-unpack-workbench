@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { hash } from 'node:crypto';
 import { checkSite } from './site-state.mjs';
-import { siteReader } from './site-http.mjs';
+import { encodePath, siteReader } from './site-http.mjs';
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -49,6 +49,7 @@ function snapshot(root) {
     };
     const entry = { bytes, meta };
     paths.set(path, entry);
+    paths.set(encodePath(path), entry);
     if (path.endsWith('/index.html')) paths.set(path.slice(0, -10), entry);
   }
   add('/index.html', index);
