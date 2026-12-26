@@ -1,5 +1,12 @@
 /** API 1.3 的消息示例。ID 和版本为候选快照，引用仅供说明。 */
-import type { Capabilities, ManifestChoice, ManifestInput, ManifestPair, OpenInput } from '../index';
+import type {
+  Capabilities,
+  ManifestChoice,
+  ManifestInput,
+  ManifestPair,
+  ManifestVersions,
+  OpenInput,
+} from '../index';
 
 const pair: ManifestPair = {
   game: { manifest_id: '71598DE0893FA296', version: '16.24.8469498' },
@@ -7,9 +14,20 @@ const pair: ManifestPair = {
 };
 
 export const riotCdn = {
-  manifests: [pair.game],
-  pairs: [pair],
+  manifests: [],
+  pairs: [],
+  versions: true,
 } satisfies NonNullable<Capabilities['riotCdn']>;
+
+export const versions = {
+  pairs: [
+    {
+      channel: 'live',
+      game: { manifest_id: pair.game.manifest_id, version: '16.24' },
+      lcu: { manifest_id: pair.lcu.manifest_id, version: '16.24' },
+    },
+  ],
+} satisfies ManifestVersions;
 
 const game = { manifest_id: pair.game.manifest_id };
 const lcu = { manifest_id: pair.lcu.manifest_id };

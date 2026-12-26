@@ -6,7 +6,7 @@
 
 向接入方提供同一构建的发行清单和 `-contract.zip`。从包内 [contract/v1/README.md](contract/v1/README.md#后端接入与兼容性) 查看握手要求、接口类型、兼容范围和通用示例。LAU 本机安装另需 `-static.zip`。
 
-下游按发行清单筛选兼容包。Web 1.2.0 要求 API 1.3 或更高的 1.x 次版本，旧版 LAU 继续使用随包页面。[在线工作台](#在线工作台)要求随站交付的 WASM 支持双清单输入和资源格式 1，候选列表允许为空。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
+下游按发行清单筛选兼容包。Web 1.3.0 要求 API 1.3 或更高的 1.x 次版本，旧版 LAU 继续使用随包页面。[在线工作台](#在线工作台)要求随站交付的 WASM 支持双清单输入和资源格式 1，候选列表允许为空。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
 
 ## 协议变更与定版
 
@@ -29,18 +29,18 @@ aube run package
 
 随包页面使用 LAU 本机后端候选。本地站点预览和部署都使用随站点交付的 WASM 候选。网站根目录的 `/versions.json` 记录装配版本，与游戏清单无关。
 
-以 Web 1.2.0 为例，三个文件都在 `release/` 下。
+以 Web 1.3.0 为例，三个文件都在 `release/` 下。
 
 | 文件 | 用途 |
 | --- | --- |
-| `lol-audio-unpack-workbench-1.2.0-static.zip` | 供 LAU 开发环境和 full 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
-| `lol-audio-unpack-workbench-1.2.0-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
-| `lol-audio-unpack-workbench-1.2.0-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
+| `lol-audio-unpack-workbench-1.3.0-static.zip` | 供 LAU 开发环境和 full 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
+| `lol-audio-unpack-workbench-1.3.0-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
+| `lol-audio-unpack-workbench-1.3.0-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
 
 将同次构建的清单与静态包放在一起。先确认 [LAU 主仓](https://github.com/Virace/lol-audio-unpack)的本地源码包含 `tools/workbench.py`，并支持清单指定的 API 和资源格式。早期 V4 版本自带页面，无法直接安装独立工作台。以下命令在支持独立安装的 LAU 源码根目录执行。先停止本机服务，再将示例路径替换为实际清单路径。
 
 ```sh
-uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.2.0-manifest.json
+uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.3.0-manifest.json
 uv run --locked python -B tools/workbench.py verify
 uv run --locked lau-web
 ```
@@ -74,7 +74,7 @@ uv run --locked lau-web
 
 ~~~sh
 aube run package --out-dir .temp/site-review
-aube run site .temp/site-review/lol-audio-unpack-workbench-1.2.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json --out-dir .temp/site-review --serve
+aube run site .temp/site-review/lol-audio-unpack-workbench-1.3.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json --out-dir .temp/site-review --serve
 ~~~
 
 [装配器](tools/site.mjs)默认写入 `release/site-<id>/`。`--out-dir` 可改用其他本地输出目录。加 `--serve` 后只监听 `127.0.0.1`，默认由系统分配端口，可另加 `--port 43120`。终端打印地址、组合 ID 和 PID，按 Ctrl+C 停止。重启已核验的组合用 `node tools/site-preview.mjs .temp/site-review/site-<id> 43120`。端口占用时选另一端口。预览只提供启动时读入的公开文件，重新装配不会改变运行中的快照。
@@ -83,7 +83,7 @@ aube run site .temp/site-review/lol-audio-unpack-workbench-1.2.0-manifest.json /
 
 ### 站点功能核对
 
-启用[按需选版](contract/v1/riot-cdn.md#按需选版)时，展开菜单才请求同源 `/audio-data/v1/versions.json`。用同源代理将该路径转给版本服务可核对更新、顺序和双 ID。默认预览未接入版本服务，可核对失败提示、随包候选和手填入口。使用旧工作台或后端未声明该能力时，对照握手中的 `riotCdn.pairs` 核对候选，展开菜单不请求版本表，空候选时直接手填。
+启用[按需选版](contract/v1/riot-cdn.md#按需选版)时，进入新增清单表单才调用 WASM 的 `manifestVersions(ctx)`，恢复历史时不读表。用同源代理将 `/audio-data/v1/versions.json` 转给版本服务可核对候选顺序和双 ID。默认预览未接入版本服务。无可用候选、读取失败或响应无效时，表单直接显示手填和文件输入，不提示列表错误。使用旧工作台或后端未声明该能力时，对照握手中的 `riotCdn.pairs` 核对候选。
 
 用 WASM 0.0.1-pre.1 从空会话选择 16.24 和 10.11，核实双 ID、配音、名单与检索。对照手填、文件和错误 LCU，失败后可继续使用原来源。用厄加特原皮 `en_US` 的 `id:4516205` 验证实际试听和下载。检查根清单、静态资源缓存和 WASM 加载。分片请求要核实实际字节，单看 206 不足以判断内容完整。
 
@@ -105,7 +105,7 @@ Both local and production builds require WASM API 1.3 or a later 1.x release. Ve
 
 For the website, keep both the static and contract ZIPs beside the workbench manifest. Keep the backend ZIP and resource JSON beside the Web manifest. Run `aube run site <workbench-manifest> <backend-manifest> --serve`. Open the printed loopback URL and stop with Ctrl+C. Restart with `node tools/site-preview.mjs <site-directory> [port]`. The site requires a WASM backend declaring `riotCdn.pairs`, resource format 1, source selection, and browser downloads. A backend advertising ZIP delivery must also provide export previews.
 
-With on-demand versions enabled, opening the menu requests `/audio-data/v1/versions.json` from the same origin. Proxy that path to the version service to check updates locally. Without the service, check the retry notice and fallback candidates. Older combinations use the handshake list directly. The root `/versions.json` identifies the deployment.
+With on-demand versions enabled, opening the form to add a manifest calls the WASM backend's `manifestVersions(ctx)`. Restoring a saved source skips this request. Proxy `/audio-data/v1/versions.json` to the version service to check updates locally. An empty list, failed request or invalid response opens manual input without a list error. Older combinations use the handshake list directly. The root `/versions.json` identifies the deployment.
 
 The [site workflow](.github/workflows/deploy-site.yml) runs on main. Both repositories can trigger a sync when a release is published. Preview mode includes prereleases. Set the repository variable `SITE_CHANNEL` to `stable` to exclude them. Use `verify` for read-only Cloudflare checks, `build` for an artifact, `sync` for automatic deployment, or `deploy` for two explicit tags. Restore the previous Worker version to roll back the entire site.
 

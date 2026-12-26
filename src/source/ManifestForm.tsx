@@ -1,14 +1,15 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   displayVersion,
   gameVersion,
   identity,
   manifestKey,
   manifestRows,
+  versionRows,
   type ManifestRow,
 } from '../shared/manifests';
 import { manifestDraft, inspectDraft, type ManifestDraft } from './manifest-input';
-import { capabilities, context, has } from '../shared/runtime';
+import { backend, capabilities, context, has } from '../shared/runtime';
 import { expired, opened, sameVersion, ManifestIds, type EntryProps } from './manifest-session';
 import { cancelRead, readCall } from '../shared/read-progress';
 import { CacheNotice, ReadFeedback } from '../shared/ReadFeedback';
@@ -27,6 +28,29 @@ import { ManifestHistory, rememberManifest, useManifestHistory } from './Manifes
 import { Preparing, usePreparation } from './Preparation';
 import { startupSource } from './recent-source';
 
+function useManifestRows(load: boolean, managed?: boolean) {
+  const cdn = capabilities.riotCdn;
+  const [rows, setRows] = useState(() => (load ? undefined : cdn ? manifestRows(cdn) : []));
+  useEffect(() => {
+    if (!load) return;
+    const controller = new AbortController();
+    const ctx = context(managed ? AbortSignal.any([controller.signal, dialogSignal()]) : controller.signal);
+    async function read() {
+      try {
+        const versions = await backend.manifestVersions!(ctx);
+        if (!ctx.signal.aborted) setRows(versionRows(versions));
+      } catch (error) {
+        if (ctx.signal.aborted) return;
+        console.warn('Riot CDN version list unavailable', error instanceof Error ? error.name : 'Unknown error');
+        setRows([]);
+      }
+    }
+    void read();
+    return () => controller.abort();
+  }, [load, managed]);
+  return rows;
+}
+
 export default function ManifestForm({
   attach,
   managed,
@@ -40,12 +64,14 @@ export default function ManifestForm({
   useLanguage();
   const supported = capabilities.riotCdn;
   const blocked = useTaskBlocked();
-  const [rows] = useState(() => (supported ? manifestRows(supported) : []));
+  const rows = useManifestRows(!!supported?.versions && !initialKey && !existing, managed);
   const history = useManifestHistory();
-  const [manual, setManual] = useState<ManifestDraft | undefined>(() =>
-    initialKey ? manifestDraft(identity(initialKey)) : rows.length ? undefined : { game: '', lcu: '' },
+  const [draft, setDraft] = useState<ManifestDraft | undefined>(() =>
+    initialKey ? manifestDraft(identity(initialKey)) : undefined,
   );
-  const [selected, setSelected] = useState<ManifestRow | undefined>(rows[0]);
+  // 版本表只决定未操作过的表单用哪种输入方式，不能替换已填 ID 或选中的文件。
+  const manual = draft ?? (rows?.length === 0 ? { game: '', lcu: '' } : undefined);
+  const [selected, setSelected] = useState<ManifestRow | undefined>(rows?.[0]);
   const [bundle, setBundle] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState<{ signal: AbortSignal; restoreStart?: number }>();
@@ -82,7 +108,7 @@ export default function ManifestForm({
   }
   function edit(draft: ManifestDraft, error = '') {
     reset();
-    setManual(draft);
+    setDraft(draft);
     setError(error);
   }
   function restore(key: string) {
@@ -155,7 +181,7 @@ export default function ManifestForm({
       if (!signal.aborted) {
         if (manifest && expired(reason)) {
           if (manifest === existing) {
-            setManual(manifestDraft(manifest));
+            setDraft(manifestDraft(manifest));
             setConfirm(!manifest.fromDefaultIds);
           }
           expireManifest(manifest);
@@ -221,7 +247,8 @@ export default function ManifestForm({
             </p>
           )}
           <ManifestPicker
-            rows={rows}
+            rows={rows ?? []}
+            loading={rows === undefined}
             selected={selected}
             manual={manual}
             paired={!supported || !!supported.pairs}
@@ -231,7 +258,7 @@ export default function ManifestForm({
               if (!manual && row === selected) return;
               reset();
               setSelected(row);
-              setManual(undefined);
+              setDraft(undefined);
             }}
           />
           <div>

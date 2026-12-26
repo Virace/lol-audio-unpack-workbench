@@ -1,6 +1,14 @@
-import type { Capabilities, ManifestChoice, ManifestEntry, ManifestInput, ManifestPart } from '../../contract/v1';
+import type {
+  Capabilities,
+  ManifestChoice,
+  ManifestEntry,
+  ManifestInput,
+  ManifestPair,
+  ManifestPart,
+  ManifestVersions,
+} from '../../contract/v1';
 
-export type ManifestRow = ManifestEntry & { lcu?: ManifestEntry };
+export type ManifestRow = ManifestEntry & { lcu?: ManifestEntry; channel?: 'live' | 'pbe' };
 type Id = Pick<ManifestEntry, 'manifest_id'>;
 export type ManifestIdentity = Id & { lcu?: Id };
 type Catalog = NonNullable<Capabilities['riotCdn']>;
@@ -54,16 +62,26 @@ export function validCatalog(cdn: Catalog) {
     new Set(cdn.manifests.map((row) => row.manifest_id)).size !== cdn.manifests.length
   )
     return false;
-  if (cdn.pairs === undefined) return true;
-  if (!Array.isArray(cdn.pairs)) return false;
+  if (cdn.versions !== undefined && (cdn.versions !== true || !cdn.pairs)) return false;
+  return cdn.pairs === undefined || validPairs(cdn.pairs);
+}
+
+function validPairs(pairs: ManifestPair[]) {
+  if (!Array.isArray(pairs)) return false;
   const keys = new Set<string>();
-  for (const pair of cdn.pairs) {
+  for (const pair of pairs) {
     if (!pair || !validPair(pair.game, pair.lcu)) return false;
     const key = manifestKey({ ...pair.game, lcu: pair.lcu });
     if (keys.has(key)) return false;
     keys.add(key);
   }
   return true;
+}
+
+export function versionRows({ pairs }: ManifestVersions): ManifestRow[] {
+  if (!validPairs(pairs) || pairs.some(({ channel }, i) => channel !== 'live' && !(channel === 'pbe' && i === 0)))
+    throw new Error('Invalid manifest versions');
+  return pairs.map(({ game, lcu, channel }) => ({ ...game, lcu, channel }));
 }
 
 export function manifestRows(cdn: Catalog): ManifestRow[] {

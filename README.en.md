@@ -31,7 +31,7 @@ Standalone frontend workbench for [LoL Audio Unpack](https://github.com/Virace/l
 
 ## Compatibility
 
-**Web 1.2.0** requires **API 1.3** or a later `1.x` minor release and resource format `1`.
+**Web 1.3.0** requires **API 1.3** or a later `1.x` minor release and resource format `1`.
 
 - Older LAU builds continue using their bundled UI; the static workbench archive cannot read game files without a compatible backend.
 - Optional features (paired Riot CDN manifests, skin art, localized game names, download progress, partial ZIP delivery, etc.) are negotiated independently during the startup handshake. See [contract/v1/README.md](contract/v1/README.md#english-quick-start).

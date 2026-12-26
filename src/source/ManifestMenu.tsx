@@ -6,14 +6,18 @@ import { ManifestIds } from './manifest-session';
 
 export type ManifestMenuProps = {
   rows: ManifestRow[];
-  selected: ManifestRow;
-  select: (row: ManifestRow) => void;
+  selected?: ManifestRow;
+  select: (row?: ManifestRow) => void;
 };
+
+function title(row: ManifestRow) {
+  return (row.channel === 'pbe' ? 'PBE ' : '') + displayVersion(row);
+}
 
 function Entry({ row }: { row: ManifestRow }) {
   return (
     <>
-      <b>{displayVersion(row)}</b>
+      <b>{title(row)}</b>
       <ManifestIds entry={row} />
     </>
   );
@@ -36,7 +40,7 @@ export function ManifestMenu({ rows, selected, select }: ManifestMenuProps) {
     };
   }, [open]);
   const label = t('选择游戏版本', 'Select game version');
-  const name = [label, displayVersion(selected), manifestLabel(selected)].join(' · ');
+  const name = selected ? [label, title(selected), manifestLabel(selected)].join(' · ') : label;
   return (
     <div
       className="menu manifest-select"
@@ -71,7 +75,7 @@ export function ManifestMenu({ rows, selected, select }: ManifestMenuProps) {
     >
       <button ref={toggle} type="button" aria-expanded={open} aria-label={name} onClick={() => set(!open)}>
         <Icon name="file" />
-        <Entry row={selected} />
+        {selected ? <Entry row={selected} /> : <span>{label}</span>}
         <Icon name="chevronDown" />
       </button>
       {open && (

@@ -5,8 +5,8 @@ import { t } from '../shared/i18n';
 import { ManifestMenu, type ManifestMenuProps } from './ManifestMenu';
 import { fileError, hasLcu, type ManifestDraft, type Role } from './manifest-input';
 
-type Props = Omit<ManifestMenuProps, 'selected'> & {
-  selected?: ManifestMenuProps['selected'];
+type Props = ManifestMenuProps & {
+  loading: boolean;
   manual?: ManifestDraft;
   paired: boolean;
   supported: boolean;
@@ -30,7 +30,7 @@ export function MissingLcu({ paired }: { paired: boolean }) {
   );
 }
 
-export function ManifestPicker({ manual, paired, supported, edit, rows, selected, select }: Props) {
+export function ManifestPicker({ manual, paired, supported, edit, rows, selected, select, loading }: Props) {
   const upload = useRef<HTMLInputElement>(null);
   const gameInput = useRef<HTMLInputElement>(null);
   const target = useRef<Role>('game');
@@ -116,7 +116,7 @@ export function ManifestPicker({ manual, paired, supported, edit, rows, selected
     <div>
       <div className="label modes">
         <b>{manual ? t('游戏清单', 'Manifests') : t('游戏版本', 'Game version')}</b>
-        {selected && (
+        {(rows.length > 0 || (loading && !manual)) && (
           <div>
             {manual ? (
               <button
@@ -165,8 +165,15 @@ export function ManifestPicker({ manual, paired, supported, edit, rows, selected
           {field('game', manual.game)}
           {paired && field('lcu', manual.lcu)}
         </div>
+      ) : loading ? (
+        <div className="manifest-check">
+          <div role="status">
+            <Icon name="spinner" size={15} />
+            {t('正在读取版本列表…', 'Loading versions…')}
+          </div>
+        </div>
       ) : (
-        selected && <ManifestMenu rows={rows} selected={selected} select={select} />
+        <ManifestMenu rows={rows} selected={selected} select={select} />
       )}
       <Expand open={supported && (manual ? !hasLcu(manual) : !!selected && !selected.lcu)}>
         <MissingLcu paired={paired} />

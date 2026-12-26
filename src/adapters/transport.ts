@@ -5,6 +5,7 @@ import type {
   Resources,
   Operation,
   ManifestChoice,
+  ManifestVersions,
   Opened,
 } from '../../contract/v1';
 import { connection, failure, RequestFailure, ServiceDisconnected } from '../shared/http';
@@ -14,6 +15,7 @@ import { expireManifest } from '../shared/game-source';
 type Id = { manifest_id: string };
 type ManifestJson = (Id | { game: Id; lcu: Id }) & { bundle_url?: string };
 interface Wire extends Operations<Blob> {
+  'manifest-versions': Operation<Record<string, never>, ManifestVersions>;
   'inspect-manifest': Operation<ManifestJson | FormData, ManifestChoice>;
   'open-manifest': Operation<{ source_ref: string; locale?: string }, Opened>;
   describe: Operation<Record<string, never>, Description>;
