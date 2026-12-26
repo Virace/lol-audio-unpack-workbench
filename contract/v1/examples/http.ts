@@ -15,6 +15,7 @@ import type {
   PreviewStreamRequest,
   PreviewStreamResponse,
 } from '../operations';
+import { updates } from './lau-update';
 
 type ImageDescription = { mime: 'image/png' | 'image/jpeg'; length: number };
 type Examples = Operations<ImageDescription>;
@@ -151,6 +152,7 @@ const summary: TaskSummary = {
 };
 
 export const http = {
+  ...updates,
   init: {
     input: { discover: false },
     output: {
