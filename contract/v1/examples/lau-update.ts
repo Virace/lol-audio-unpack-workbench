@@ -30,11 +30,11 @@ export const available = {
     notes_available: true,
   },
   asset: {
-    filename: 'lol-audio-unpack-4.1.0-win-amd64-full.zip',
+    filename: 'lol-audio-unpack-4.1.0-win-amd64.zip',
     bytes: 34183577,
     sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     download_url:
-      'https://github.com/Virace/lol-audio-unpack/releases/download/v4.1.0/lol-audio-unpack-4.1.0-win-amd64-full.zip',
+      'https://github.com/Virace/lol-audio-unpack/releases/download/v4.1.0/lol-audio-unpack-4.1.0-win-amd64.zip',
   },
   error: null,
 } satisfies LauUpdateStatus;

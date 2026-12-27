@@ -41,7 +41,8 @@ export type LauUpdateStatus = UpdateResult & {
   auto_check: boolean;
   channel: 'stable' | 'preview';
   platform: 'win-amd64' | 'linux-x86_64' | 'macos-arm64';
-  package: 'cli' | 'full';
+  /** 便携包同时提供 lau 与 lau-web。此值表示完整能力，不拼入文件名。 */
+  package: 'full';
   route: {
     selected: LauRoute;
     prefix: string | null;

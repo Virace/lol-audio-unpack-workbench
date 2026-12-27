@@ -1,6 +1,6 @@
 # 交付 LAU 工作台
 
-工作台的 Web 版本由 [package.json](package.json) 管理。[兼容声明](contract/v1/compatibility.json) 指定业务 API 主版本、最低次版本和业务资源格式。LAU Server 有自己的版本和发版节奏。更新工作台不会触发 LAU 构建，已安装的完整版仍使用随包提供的页面。
+工作台的 Web 版本由 [package.json](package.json) 管理。[兼容声明](contract/v1/compatibility.json) 指定业务 API 主版本、最低次版本和业务资源格式。LAU Server 有自己的版本和发版节奏。更新工作台不会触发 LAU 构建，已安装的 LAU 仍使用随包提供的页面。
 
 首次交付基线为 Web 1.0.0、API 1.0、资源格式 1。应用版本、业务协议和资源修订分别判断。
 
@@ -33,11 +33,11 @@ aube run package
 
 | 文件 | 用途 |
 | --- | --- |
-| `lol-audio-unpack-workbench-1.4.0-static.zip` | 供 LAU 开发环境和 full 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
+| `lol-audio-unpack-workbench-1.4.0-static.zip` | 供 LAU 开发环境和 V4 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
 | `lol-audio-unpack-workbench-1.4.0-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
 | `lol-audio-unpack-workbench-1.4.0-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
 
-将同次构建的清单与静态包放在一起。先确认 [LAU 主仓](https://github.com/Virace/lol-audio-unpack)的本地源码包含 `tools/workbench.py`，并支持清单指定的 API 和资源格式。早期 V4 版本自带页面，无法直接安装独立工作台。以下命令在支持独立安装的 LAU 源码根目录执行。先停止本机服务，再将示例路径替换为实际清单路径。
+将同次构建的清单与静态包放在一起。接入[统一便携包更新](contract/v1/lau-update.md#线路和包)时，核对清单中的两包摘要。同号的已发行 Web 1.4.0 会拒绝新文件名。先确认 [LAU 主仓](https://github.com/Virace/lol-audio-unpack)的本地源码包含 `tools/workbench.py`，并支持清单指定的 API 和资源格式。早期 V4 版本自带页面，无法直接安装独立工作台。以下命令在支持独立安装的 LAU 源码根目录执行。先停止本机服务，再将示例路径替换为实际清单路径。
 
 ```sh
 uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.4.0-manifest.json
