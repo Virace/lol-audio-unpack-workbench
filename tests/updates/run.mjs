@@ -65,13 +65,13 @@ function api(path, body, page) {
         reminder: { skipped_version: release.version, remind_after: null },
       });
     case 'lau-update-settings':
-      assert.deepEqual(body, { revision, route: { id: 'preset-test' } });
+      assert.deepEqual(body, { revision, route: { id: 'preset-ghproxy' } });
       return (status = {
         ...checking,
         phase: 'idle',
         revision: 'changed',
         channel: status.channel,
-        route: { ...route, selected: 'preset-test' },
+        route: { ...route, selected: 'preset-ghproxy' },
       });
     case 'check-lau-update':
       assert.deepEqual(body, {});
@@ -129,7 +129,7 @@ try {
       const result = await visit(origin, done.promise);
       console.log(result);
       assert.deepEqual(result.errors, []);
-      assert.equal(result.downloads, 5);
+      assert.equal(result.downloads, 7);
       assert.equal(calls.size, 5);
     } finally {
       clearTimeout(timer);

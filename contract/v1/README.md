@@ -8,7 +8,7 @@
 
 Web 1.4.0 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。握手接受同一主版本内更高的次版本。API 1.0 至 1.2 的提供方须升级后才能挂载，旧版 LAU 可继续使用随包页面。可选能力仍按声明独立启用。
 
-本机安装包可在 `features` 中声明 [lauUpdate](lau-update.md)，同时提供状态、手查、日志、设置和提醒五个具名扩展。使用 `backend.version` 和服务端选定的附件。4.0.0-pre.1 和未声明该能力的后端无更新入口、查询或写入。后续 V4 每个平台一份便携包，保留 `package: "full"`，按[统一文件名](lau-update.md#线路和包)返回附件。已发行的 Web 1.4.0 仍要求包型后缀，无法显示新版下载。接入时核对配套静态包与契约的清单摘要，最低 API 和资源格式不变。见[类型示例](examples/lau-update.ts)。
+本机安装包可在 `features` 中声明 [lauUpdate](lau-update.md)，同时提供状态、手查、日志、设置和提醒五个具名扩展。使用 `backend.version` 和服务端选定的附件。4.0.0-pre.1 和未声明该能力的后端无更新入口、查询或写入。后续 V4 每个平台一份便携包，保留 `package: "full"`。GitHub 检查地址指向 `lau-updates` 分支的渠道清单，附件指向对应版本的 Release，按[线路和包](lau-update.md#线路和包)使用同一代理前缀。已发行的 Web 1.4.0 仍要求包型后缀，无法显示新版下载。接入时核对配套静态包与契约的清单摘要，最低 API 和资源格式不变。见[类型示例](examples/lau-update.ts)。
 
 v1 可按名称独立协商 [prepareSource 与 readProgress](reading.md)。前者依赖头像能力，以独立的候选句柄预备可复用名单和图标，正式 `open` 只通过上下文绑定候选，失败不替换来源。后者在调用上下文接收读取进度和脱敏诊断，与下载进度分开。共享读取只取消退出的订阅，允许在取消后补报既有物理尝试的诊断。两项均缺省关闭，不改变本机 HTTP 正文和最低 API 版本。见[类型示例](examples/reading.ts)。
 
@@ -139,7 +139,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 CDN providers may advertise `classicChampions` in `features` and implement `extensions.classicChampions(input, ctx)` (local POST `/api/classic-champions`). See the [single and full queries](examples/riot-cdn.ts). Return only verified Classic entries, list unresolved aliases in `missing`, and return `metadata: false` with two empty arrays for GAME alone. Honor cancellation and source expiry. Existing providers can omit this feature. It changes neither permissions nor confirmed selections.
 
-Installed LAU builds can advertise [lauUpdate](lau-update.md#provider-checklist) with all five extensions. Without this feature, including in 4.0.0-pre.1, the workbench makes no update requests. Later V4 builds use one portable archive per platform and keep `package: "full"`. The published Web 1.4.0 expects a filename suffix and cannot offer these downloads. Check the static and contract ZIP hashes against the same manifest. API and resource requirements are unchanged. See the [typed example](examples/lau-update.ts).
+Installed LAU builds can advertise [lauUpdate](lau-update.md#provider-checklist) with all five extensions. Without this feature, including in 4.0.0-pre.1, the workbench makes no update requests. Later V4 builds use one portable archive per platform and keep `package: "full"`. Use the channel manifest on the GitHub `lau-updates` branch and the versioned Release asset through the same route. The published Web 1.4.0 expects a filename suffix and cannot offer these downloads. Check the static and contract ZIP hashes against the same manifest. API and resource requirements are unchanged. See the [typed example](examples/lau-update.ts).
 
 The optional v1 [source preparation and read feedback features](reading.md#provider-checklist) are negotiated independently by name. With `prepareSource`, keep the current session active until a successful commit. With `readProgress`, send per-call snapshots and sanitized traces via optional context callbacks. Cancellation detaches one consumer. Late worker traces can complete the diagnostic record of an existing attempt. Existing open payloads and delivery callbacks remain valid. See the [typed example](examples/reading.ts).
 

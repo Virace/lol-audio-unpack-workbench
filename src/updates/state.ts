@@ -55,25 +55,26 @@ function isUpgrade(version: string, channel: Available['channel']) {
 }
 
 // 用同一线路的检查地址核对完整代理前缀。只比主机或地址首尾会漏掉中间插入的路径。
-function matchesRoute({ route, asset, release }: Available) {
+function matchesRoute({ route, asset, release, channel }: Available) {
   const selected = route.options.find((option) => option.id === route.selected)?.preview;
   const preview = https(selected);
   const url = https(asset.download_url);
   if (!preview || !url || url.href !== asset.download_url) return false;
   const path = `/releases/download/v${release.version}/${asset.filename}`;
-  const github = 'https://github.com/Virace/lol-audio-unpack' + path;
   if (route.selected === 'cnb') {
     const start = preview.pathname.indexOf('/releases/');
     return url.origin === preview.origin && start > 0 && url.pathname === preview.pathname.slice(0, start) + path;
   }
-  const direct = route.options.find((option) => option.id === 'github')?.preview;
-  const host = https(direct)?.host;
-  if (!direct || (host !== 'github.com' && host !== 'api.github.com')) return false;
+  // 清单跟随安装渠道，附件固定在本次发行的标签下。两者只共用代理前缀。
+  const manifest = `https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/${channel}.json`;
+  const github = 'https://github.com/Virace/lol-audio-unpack' + path;
+  if (route.options.find((option) => option.id === 'github')?.preview !== manifest) return false;
   if (route.selected === 'github') return url.href === github;
-  if (url.origin !== preview.origin || !selected?.endsWith(direct)) return false;
-  const prefix = selected.slice(0, -direct.length);
+  if (url.origin !== preview.origin || !selected?.endsWith(manifest)) return false;
+  const prefix = selected.slice(0, -manifest.length);
   if (route.selected === 'custom' ? prefix !== route.prefix : !/^preset-.+$/.test(route.selected)) return false;
-  return !!https(prefix) && url.href === prefix + github;
+  const proxy = https(prefix);
+  return proxy?.href === prefix && proxy.origin === preview.origin && url.href === prefix + github;
 }
 
 // 签名与选包由 LAU 负责。页面复核同一快照，不推测浏览器系统。

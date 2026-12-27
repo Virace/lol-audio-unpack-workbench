@@ -45,11 +45,22 @@ LAU 负责验证签名、清单修订及版本下限。同渠道跨线路防止�
 | linux-x86_64 | `lol-audio-unpack-4.0.0-pre.2-linux-x86_64.tar.gz` |
 | macos-arm64 | `lol-audio-unpack-4.0.0-pre.2-macos-arm64.tar.gz` |
 
-GitHub 直连使用 `https://github.com/Virace/lol-audio-unpack/releases/download/v{release.version}/{asset.filename}`。代理使用与检查地址相同的完整前缀拼接该地址，custom 还要与保存的 prefix 一致。换线不得沿用原线路地址。页面仅在版本高于当前本体、渠道允许、平台与扩展名匹配、长度和摘要有效且下载地址吻合时提示更新。用户点击后先复读本机状态，修订、线路或附件有变则停止本次跳转。页面不自动安装或重启。
+GitHub 直连使用以下两个地址。使用代理时仍保留 `github` 选项的直连检查地址。
+
+| 字段 | 直连地址 |
+| --- | --- |
+| `route.options` 中 `github` 的 `preview` | `https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/{channel}.json` |
+| `asset.download_url` | `https://github.com/Virace/lol-audio-unpack/releases/download/v{release.version}/{asset.filename}` |
+
+清单由状态中的 `channel` 决定。稳定渠道取 `stable.json`，预览渠道取 `preview.json`。旧示例中的 `releases/latest/download/lau-update.json` 已停用。预设或自定义代理将同一个完整 HTTPS 前缀分别拼在两个直连地址前，作为该选项的 `preview` 和选中后的 `asset.download_url`。例如 `https://ghproxy.net/` 后分别接 `https://raw.githubusercontent.com/…` 与 `https://github.com/…`。custom 还须与保存的 `route.prefix` 完全一致。换线不得沿用原线路地址。
+
+页面仅在版本高于当前本体、渠道允许、平台与扩展名匹配、长度和摘要有效且检查与下载地址都吻合时提示更新。用户点击后先复读本机状态，修订、线路或附件有变，或复核失败时停止本次跳转。页面不自动安装或重启。
 
 4.0.0-pre.1 没有本体更新读端。其历史附件保留原名，用户从发行页手动获取新版。新状态不接受 `-cli` 或 `-full` 文件名。
 
 ## Provider checklist
+
+Set the GitHub option’s `preview` to `https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/{channel}.json` using the status channel (`stable` or `preview`). Keep the asset on the tagged GitHub Release. For a proxy, retain the direct GitHub option and prepend the same full HTTPS prefix to the selected check and download URLs. For `custom`, that prefix must equal `route.prefix`.
 
 After 4.0.0-pre.1, ship one portable archive per platform. Both executables use the same asset. Keep `package: "full"` for the complete feature set and omit the package suffix from the filename. Use the platform extensions above and the exact release tag and route. The 24-hour refresh window applies to the local cache. Signed manifests have no fixed expiry.
 

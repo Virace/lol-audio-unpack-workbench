@@ -17,7 +17,7 @@ export const available = {
     options: [
       {
         id: 'github',
-        preview: 'https://github.com/Virace/lol-audio-unpack/releases/latest/download/lau-update.json',
+        preview: 'https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/stable.json',
       },
       { id: 'custom', preview: null },
     ],
@@ -66,7 +66,7 @@ export const updates = {
           {
             id: 'custom',
             preview:
-              'https://proxy.example/https://github.com/Virace/lol-audio-unpack/releases/latest/download/lau-update.json',
+              'https://proxy.example/https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/stable.json',
           },
         ],
       },
