@@ -32,6 +32,10 @@ jobs:
       - run: aube install --frozen-lockfile
       - run: aube run check
       - run: aube run package
+      - name: 核对检索和下载的等待反馈
+        env:
+          WAITING_CHROME: google-chrome
+        run: aube run test:waiting
       - name: 回读两份 ZIP
         run: |
           for file in release/*.zip; do unzip -tq "$file"; done

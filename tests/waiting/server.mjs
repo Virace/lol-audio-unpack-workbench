@@ -1,8 +1,8 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname } from 'node:path';
+import { extname, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -30,6 +30,34 @@ async function testTab(session) {
   };
 }
 
+// 隔离运行器每组从空配置启动，只打开当前回环测试页，不连接已有浏览器。
+async function isolated(origin, result) {
+  const base = process.env.RUNNER_TEMP || '.temp';
+  mkdirSync(base, { recursive: true });
+  const profile = mkdtempSync(resolve(base, 'waiting-'));
+  const child = spawn(
+    process.env.WAITING_CHROME,
+    [
+      '--headless=new',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--window-size=1440,900',
+      '--user-data-dir=' + profile,
+      origin + '/',
+    ],
+    { windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] },
+  );
+  const stopped = new Promise((_, reject) => {
+    child.once('error', reject);
+    child.once('exit', (code, signal) => reject(Error('浏览器提前退出 ' + (signal ?? code))));
+  });
+  try {
+    return await Promise.race([result, stopped]);
+  } finally {
+    child.kill();
+  }
+}
+
 export async function runChecks({ files, session, trace, plan, fault, params = {}, timeout = 70000 }) {
   const types = {
     '.js': 'text/javascript',
@@ -52,7 +80,7 @@ export async function runChecks({ files, session, trace, plan, fault, params = {
     if (!files.has('/' + name)) files.set('/' + name, readFileSync(new URL(name, import.meta.url)));
   }
   const reports = [];
-  const navigate = await testTab(session);
+  const navigate = session && (await testTab(session));
   for (const scenario of plan) {
     const result = await run(scenario);
     reports.push(result);
@@ -76,6 +104,7 @@ export async function runChecks({ files, session, trace, plan, fault, params = {
     if (result.errors.length || !result.tests.length || result.scenario !== scenario) process.exitCode = 1;
   }
   if (trace) writeFileSync(trace, JSON.stringify(reports), { flag: 'wx' });
+  return reports;
 
   async function run(scenario) {
     const token = randomUUID();
@@ -110,7 +139,9 @@ export async function runChecks({ files, session, trace, plan, fault, params = {
     const origin = 'http://127.0.0.1:' + server.address().port;
     const timer = setTimeout(() => done.reject(Error('未收到浏览器测试结果')), timeout);
     try {
-      const [, data] = await Promise.all([navigate(origin + '/'), done.promise]);
+      const data = navigate
+        ? (await Promise.all([navigate(origin + '/'), done.promise]))[1]
+        : await isolated(origin, done.promise);
       return JSON.parse(data);
     } finally {
       clearTimeout(timer);

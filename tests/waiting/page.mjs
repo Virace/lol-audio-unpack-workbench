@@ -6,6 +6,11 @@ const scenario = opts.get('scenario');
 
 const fault = opts.get('fault');
 const report = { scenario, tests: [], errors: [], frames: {}, calls: [], agent: navigator.userAgent };
+function checkVisibility() {
+  if (document.hidden) report.errors.push('测试页进入后台');
+}
+document.addEventListener('visibilitychange', checkVisibility);
+checkVisibility();
 window.addEventListener('error', (event) => report.errors.push(event.message));
 window.addEventListener('unhandledrejection', (event) => report.errors.push(String(event.reason)));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -132,6 +137,7 @@ try {
   report.errors.push(error.stack || String(error));
   report.state = doc?.body.innerText.slice(-620);
 } finally {
+  checkVisibility();
   report.ms = Math.round(performance.now());
   instance?.close();
   await fetch('/' + opts.get('token'), { method: 'POST', body: JSON.stringify(report) });

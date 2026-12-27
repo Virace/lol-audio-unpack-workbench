@@ -50,7 +50,8 @@ aube run build
 
 - `aube run check`：校验页面、协议、示例和挂载入口的 TypeScript 类型，并检查脚本 Prettier 格式。
 - `aube run build` / `aube run watch`：构建或监听输出至 `dist/`。
-- 修改等待反馈、检索或下载后，先构建，再用 `aube run test:waiting --session <会话 ID>` 在专用的前台 BSK 浏览器会话中检查当前 `dist/`。命令会导航该标签页，挂载实际工作台并在本机控制后端回报。加 `--trace <新文件>` 保存逐帧记录。加 `--fault replay` 可验证重播会使检查失败。
+- 修改等待反馈、检索或下载后，先构建，再运行 `aube run test:waiting`。命令在 BSK 的 `default` 浏览器中新建专用会话，挂载当前 `dist/`，在本机控制后端回报，完成后关闭该会话。调试可传 `--session <会话 ID>` 复用专用前台空白页或等待检查页。加 `--trace <新文件>` 保存逐帧记录，加 `--fault replay` 验证重播会使检查失败。
+- [构建工作流](.github/workflows/release.yml)制包后、上传前自动运行同一命令。隔离运行器通过 `WAITING_CHROME` 指定 Chrome 可执行文件名或路径，每组使用独立的空配置。默认检查包括慢检索、跨阶段、交接和并发下载。新增 `*.case.mjs` 会自动执行，必测操作在 [run.mjs](tests/waiting/run.mjs) 登记，缺失或未完成会失败。
 - 用 `node tests/waiting/site.mjs --session <会话 ID> --site <站点 ZIP>` 在同样的专用会话中核对归档内两端成品。该命令访问真实 Riot CDN，用 16.24 双清单首进阿木木再切阿狸。默认在可提前进入时点击，加 `--full` 则等头像准备完成。可加 `--trace <新文件>`。
 - 保留 [aube-workspace.yaml](aube-workspace.yaml)（用于 React 类型解析与许可证收集）；变更依赖时同步提交 `aube-lock.yaml`。检索词、技能词、标签和业务错误均由后端在握手时提供，无需向本仓复制词表 JSON。
 
