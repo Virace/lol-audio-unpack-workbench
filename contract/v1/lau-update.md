@@ -35,7 +35,9 @@
 
 route.selected 取 options 中的 id。按 GitHub 直连、已核实的项目 CNB、预设代理、自定义代理排列。各项 preview 为检查地址预览，未设置自定义值时 route.prefix 和 custom 的 preview 均为 null。第三方显示真实主机、拼接预览及黄色风险提示。清单、日志、附件使用同一线路。仅接受公开 HTTPS 前缀，服务端拒绝凭据、查询、片段、内网、回环、降级，逐跳校验重定向与实际连接地址。
 
-LAU 负责验证签名、清单修订及版本下限。同渠道跨线路防止回退和同修订内容变化。稳定安装只选 stable，预览安装比较 stable 和 preview，数字按整数比较，同号正式优先。仅 Web 变化不升级。缺件不降级。
+当前 LAU 只检查安装渠道的清单。稳定版查 `stable.json`，预览版查 `preview.json`。工作台从状态读取 `channel`，切换下载线路不会切换渠道。当前设置接口只支持自动检查和线路，尚不支持用户切换渠道或主动退回较低版本。
+
+LAU 负责验证签名、清单修订及版本下限。同渠道跨线路防止回退和同修订内容变化。版本号各段按整数比较，同号正式版高于预览版。仅 Web 变化不升级。缺件不降级。
 
 从 4.0.0-pre.1 之后的下一次预览起，每个平台只提供一份便携包。完整解压后可分别运行 `lau` 与 `lau-web`，两者选用同一附件。`package: "full"` 表示完整能力，文件名只包含项目名、`release.version`、`platform` 与扩展名。
 
@@ -52,13 +54,15 @@ GitHub 直连使用以下两个地址。使用代理时仍保留 `github` 选项
 | `route.options` 中 `github` 的 `preview` | `https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/{channel}.json` |
 | `asset.download_url` | `https://github.com/Virace/lol-audio-unpack/releases/download/v{release.version}/{asset.filename}` |
 
-清单由状态中的 `channel` 决定。稳定渠道取 `stable.json`，预览渠道取 `preview.json`。旧示例中的 `releases/latest/download/lau-update.json` 已停用。预设或自定义代理将同一个完整 HTTPS 前缀分别拼在两个直连地址前，作为该选项的 `preview` 和选中后的 `asset.download_url`。例如 `https://ghproxy.net/` 后分别接 `https://raw.githubusercontent.com/…` 与 `https://github.com/…`。custom 还须与保存的 `route.prefix` 完全一致。换线不得沿用原线路地址。
+旧示例中的 `releases/latest/download/lau-update.json` 已停用。预设或自定义代理将同一个完整 HTTPS 前缀分别拼在两个直连地址前，作为该选项的 `preview` 和选中后的 `asset.download_url`。例如 `https://ghproxy.net/` 后分别接 `https://raw.githubusercontent.com/…` 与 `https://github.com/…`。custom 还须与保存的 `route.prefix` 完全一致。换线不得沿用原线路地址。
 
 页面仅在版本高于当前本体、渠道允许、平台与扩展名匹配、长度和摘要有效且检查与下载地址都吻合时提示更新。用户点击后先复读本机状态，修订、线路或附件有变，或复核失败时停止本次跳转。页面不自动安装或重启。
 
 4.0.0-pre.1 没有本体更新读端。其历史附件保留原名，用户从发行页手动获取新版。新状态不接受 `-cli` 或 `-full` 文件名。
 
 ## Provider checklist
+
+Current LAU builds check only the installed channel. The workbench reads `channel` from the status. Settings support automatic checks and route selection only. Switching routes keeps the same channel.
 
 Set the GitHub option’s `preview` to `https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/{channel}.json` using the status channel (`stable` or `preview`). Keep the asset on the tagged GitHub Release. For a proxy, retain the direct GitHub option and prepend the same full HTTPS prefix to the selected check and download URLs. For `custom`, that prefix must equal `route.prefix`.
 
