@@ -27,15 +27,18 @@ export function siteReader(origin, request = fetch) {
       ...Object.fromEntries(headers.map((key) => [key, r.headers.get(key)])),
     });
   }
-  async function missing(build, version) {
+  async function missing(build, version, previous) {
     // 首次迁移可能命中仍会长期缓存 404 的旧配置。每轮使用独立探针，先确认响应版本。
     const path = 'builds/' + build + '/missing-' + randomUUID() + '.js';
     const r = await get(path, true);
     const info = await describe(origin + path, r);
     console.log('缺件探测', info);
     assert.equal(r.status, 404);
-    assert.equal(r.headers.get('x-lau-version'), version);
+    const actual = r.headers.get('x-lau-version');
+    if (previous && (!actual || actual === previous)) return false;
+    assert.equal(actual, version);
     assert.match(r.headers.get('cache-control') ?? '', /^no-store$/i);
+    return true;
   }
   async function current() {
     const r = await get('versions.json');

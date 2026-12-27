@@ -113,7 +113,7 @@ node tools/site.mjs pair <工作台提交> <Web提交> --out-dir .temp/site-revi
 
 每个环境独立排队。已有工作台的站点先上传两个未分配流量的版本。准备版保留原入口、清单、历史和原有目录，另带新资源。准备版接流后核对旧入口和两套资源，等待 60 秒再核一遍，才切到新入口。两次切流前都重读现站和 Worker 部署，测试站还复核两端最新提交、运行尝试与产物。相同成品仅复核。尚无工作台清单的初始准备页直接首次部署。
 
-成功资源仍由静态服务长期缓存。未命中时由 [Worker](tools/site-missing.mjs) 返回不存储的 404 和响应版本。日志中的「缺件探测」主动请求随机不存在的文件，须返回本次 Worker 的 404。真实资源失败另记地址、UTC、状态、长度、摘要和缓存头。按 [Cloudflare 的版本传播说明](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/)，等待和单点复核不能证明所有节点同步。旧配置已经缓存的错误可能持续到地址变化。
+成功资源仍由静态服务长期缓存。未命中时由 [Worker](tools/site-missing.mjs) 返回不存储的 404 和响应版本。日志中的「缺件探测」主动请求随机不存在的文件，须返回本次 Worker 的 404。切流后每隔 5 秒观察一次，最多 13 次，连续两次探针和根清单都对应目标版本才开始完整核验。真实资源失败另记地址、UTC、状态、长度、摘要和缓存头。按 [Cloudflare 的版本传播说明](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/)，等待和单点复核不能证明所有节点同步。旧配置已经缓存的错误可能持续到地址变化。
 
 测试站切换后核对入口、清单、缓存、全部组件和站点归档。只有成功运行的 `lauw-site-<尝试次数>` 中的 `lauw-site.zip` 可供主站选用。记录运行编号、组合 ID 和运行摘要中**内层 ZIP** 的 SHA-256。通知受理不代表已切站。
 

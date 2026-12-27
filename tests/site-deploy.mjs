@@ -42,7 +42,7 @@ const previous = ['current', 'previous', 'oldest'].map(release);
 const next = release('candidate');
 const entryPath = (site) => site.read('index.html').toString();
 
-async function scenario({ candidate = next, fail, restore, environment = 'preview' } = {}) {
+async function scenario({ candidate = next, fail, restore, environment = 'preview', lag = 0 } = {}) {
   const current = previous[0];
   const before = new Map([
     ['index.html', current.read('index.html')],
@@ -59,9 +59,14 @@ async function scenario({ candidate = next, fail, restore, environment = 'previe
   const dirs = { before, stage: new Map(), final: new Map() };
   const calls = [];
   let live = 'before';
+  let probes = 0;
   const reader = siteReader(origin, async (url) => {
     const path = url.slice(origin.length) || 'index.html';
     calls.push([live, path]);
+    if (live === 'final' && lag) {
+      if (path.includes('/missing-') && ++probes <= lag) return miss('stage');
+      if (path === 'versions.json' && probes === lag + 1) return new Response(before.get(path));
+    }
     const body = dirs[live].get(path);
     if (!body || (live === fail && path === entryPath(next))) return miss(live);
     return new Response(body, { headers: { 'Cache-Control': path.includes('/') ? immutable : 'no-store' } });
@@ -91,11 +96,24 @@ async function scenario({ candidate = next, fail, restore, environment = 'previe
       plan,
       verify: (check) => check(),
       wait: async () => {},
+      pause: async () => {},
       confirm: async () => {},
       ...opts,
     });
   return { dirs, run, events, calls, worker };
 }
+
+test('IAD 先返回五次准备版，然后探针先于清单更新，收敛后仍须完整校验', async () => {
+  const slow = await scenario({ lag: 5 });
+  await slow.run();
+  assert.deepEqual(slow.events, ['stage', 'final']);
+  const paths = slow.calls.filter(([phase]) => phase === 'final').map(([, path]) => path);
+  assert(paths.slice(0, paths.indexOf(entryPath(next))).filter((path) => path.includes('/missing-')).length >= 8);
+  assert(paths.includes('archives/' + next.entry.sha256 + '.zip'));
+  const stuck = await scenario({ lag: Infinity });
+  await assert.rejects(stuck.run(), /传播/);
+  assert.deepEqual(stuck.events, ['stage', 'final', 'stage']);
+});
 
 test('跨版本取件：旧清单不能服务新 HTML，准备版与最终版能互相服务', async () => {
   const { dirs, run, events, calls } = await scenario();

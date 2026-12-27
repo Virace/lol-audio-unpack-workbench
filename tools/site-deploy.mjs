@@ -23,7 +23,17 @@ async function retry(check) {
 // 本次实测两种入口并存数十秒。给准备版留出传播时间，之后重新实读，单点不能证明全球就绪。
 const settle = () => delay(60_000);
 
-export async function deploy({ worker, reader, active, prior, plan, confirm, verify = retry, wait = settle }) {
+export async function deploy({
+  worker,
+  reader,
+  active,
+  prior,
+  plan,
+  confirm,
+  verify = retry,
+  wait = settle,
+  pause = delay,
+}) {
   const { candidate, changed, stage } = plan;
   const { id, sha256, build } = candidate.entry;
   async function guard(expected) {
@@ -43,12 +53,33 @@ export async function deploy({ worker, reader, active, prior, plan, confirm, ver
   const version = worker.upload(id);
   let fallback = active;
   let owned;
+  // 探针与根清单可能由不同版本处理。这里只判断传播，实际资源仍由后面的完整核验把关。
+  async function converge(next, previous, target, from) {
+    let consecutive = 0;
+    for (let sample = 0; sample <= 12; sample++) {
+      if (sample) await pause(5000);
+      const matches = await reader.missing(build, next, previous);
+      const root = matches && (await reader.current());
+      if (matches && root?.id === target.id) {
+        if (++consecutive === 2) return;
+      } else {
+        if (matches) assert.deepEqual(root, from, '出现非本次交接的清单');
+        console.log('等待传播', next, '根清单', matches ? root?.id : '探针尚未更新');
+        consecutive = 0;
+      }
+    }
+    throw new Error('Worker 和根清单传播未收敛 ' + next);
+  }
   async function activate(next, message, expected) {
     await guard(expected);
     fallback = expected;
     console.log('切换 Worker', message, next);
     owned = { version: next };
     await worker.activate(next, message);
+    const live = await worker.current();
+    assert.equal(live.version, next, '切流后 Worker 部署已变化');
+    owned = live;
+    await converge(next, expected.version, next === prepared ? prior : candidate.version, prior);
   }
   async function check(expected, target, extra) {
     return verify(async () => {
@@ -76,6 +107,7 @@ export async function deploy({ worker, reader, active, prior, plan, confirm, ver
     const live = await worker.current();
     if (owned && live.version === owned.version && (!owned.deployment || live.deployment === owned.deployment)) {
       await worker.activate(fallback.version, 'restore ' + fallback.version);
+      if (fallback.version === prepared) await converge(prepared, version, prior, candidate.version);
       await verify(async () => {
         assert.equal((await worker.current()).version, fallback.version);
         assert.deepEqual(await reader.current(), prior);
