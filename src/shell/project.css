@@ -14,6 +14,8 @@
 .topbar .identity .brand { width:auto; margin:0; letter-spacing:-.35px; line-height:1.3; }
 .identity .short-name { display:none; }
 .topbar .identity .versions { font-family:var(--font); color:var(--text-2); max-width: 185px; text-overflow: ellipsis; overflow:hidden; }
+.topbar .identity .versions:has(.site-build) { max-width: none; }
+.site-build { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .brand-about { gap:4px; font: 12px/1.4 var(--font); padding:4px 6px; color:var(--text-2); border-radius:var(--curve-sm); background:var(--hover); }
 .brand-about, .repo-row i, .repo-row b, .repo-row > svg {
   transition: var(--control-transition);
