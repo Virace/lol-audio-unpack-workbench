@@ -15,10 +15,27 @@ const root = host + repo;
 export const downloads = root + '/releases';
 const about = () => t('关于 LoL Audio Unpack', 'About LoL Audio Unpack');
 
+// 取已挂载页面的构建目录，避免换站后旧页读到新版根清单。
+const siteBuild = /^\/builds\/([a-f0-9]{24})\/workbench\/dist\/(?:index\.html)?$/.exec(location.pathname)?.[1];
+
 function versions() {
   const { backend } = description;
   const name = has('setup') ? 'LAU' : backend.name === 'LAU WASM' ? 'WASM' : backend.name;
-  return name + ' ' + backend.version + ' · Web ' + webVersion;
+  const components = name + ' ' + backend.version + ' · Web ' + webVersion;
+  if (!siteBuild || has('setup')) return components;
+  const channel =
+    location.origin === 'https://lauw-preview.oogoo.top'
+      ? t('测试版', 'Preview')
+      : location.origin === 'https://lauw.oogoo.top'
+        ? t('正式站', 'Live')
+        : undefined;
+  if (!channel) return components;
+  return (
+    <>
+      <span className="site-build">{channel + ' ' + siteBuild.slice(0, 8)}</span>
+      {' · ' + components}
+    </>
+  );
 }
 
 function External({
@@ -156,11 +173,10 @@ type Package = [name: string, version: string, license?: string];
 declare const __LAU_PACKAGES__: Package[];
 
 // 仅网站装配器提供同版本的后端许可。通用挂载和离线版不探测宿主路径。
-const site = /^\/builds\/[a-f0-9]{24}\/workbench\/dist\/(?:index\.html)?$/.test(location.pathname);
 function Dependencies() {
   const [backend, setBackend] = useState<Package[]>([]);
   useEffect(() => {
-    if (!site) return;
+    if (!siteBuild) return;
     const controller = new AbortController();
     void fetch('../../dependencies.json', { signal: controller.signal })
       .then(async (response) => {
@@ -199,14 +215,14 @@ function Dependencies() {
         <small>{backend.length + __LAU_PACKAGES__.length}</small>
       </summary>
       <div className="notice-list">
-        {site && (
+        {siteBuild && (
           <External url="../../backend/dist/NOTICE.txt">
             {t('查看浏览器后端许可声明', 'Browser backend notices')} <Icon name="external" size={13} />
           </External>
         )}
         {backend.length > 0 && packages(t('浏览器后端', 'Browser backend'), backend)}
         {packages(t('工作台', 'Workbench'), __LAU_PACKAGES__)}
-        {site && (
+        {siteBuild && (
           <External url="../licenses/THIRD-PARTY.txt">
             {t('查看工作台第三方许可清单', 'Workbench third-party notices')} <Icon name="external" size={13} />
           </External>
