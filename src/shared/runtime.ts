@@ -53,8 +53,8 @@ function incompatible(value?: Description, detail = '') {
   const server = value?.backend?.version ?? '?';
   const version = value?.api;
   const message = t(
-    '工作台与服务不兼容。请使用配套的完整版。',
-    'Incompatible workbench and server. Use a matching full package.',
+    '工作台与服务不兼容。请使用服务随附的工作台。',
+    'Incompatible workbench and server. Use the workbench bundled with the server.',
   );
   return new Error(
     [

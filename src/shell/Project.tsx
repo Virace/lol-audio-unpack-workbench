@@ -384,8 +384,8 @@ function Introduction() {
       {!phone && !has('setup') && (
         <small className="package-note">
           {t(
-            '请在发行页选择适合你系统的 V4 full 完整包。',
-            'Choose the V4 full package for your system on the releases page.',
+            '在发行页选择适合你系统的 V4 便携包，完整解压后运行 lau-web。使用 pre.1 时请选择 full 包。',
+            'Extract the V4 portable archive for your system and run lau-web. For pre.1, choose the full archive.',
           )}
         </small>
       )}

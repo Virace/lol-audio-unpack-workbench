@@ -36,6 +36,10 @@ jobs:
         env:
           WAITING_CHROME: google-chrome
         run: aube run test:waiting
+      - name: 核对本机更新提示和下载目标
+        env:
+          WAITING_CHROME: google-chrome
+        run: aube run test:updates
       - name: 回读两份 ZIP
         run: |
           for file in release/*.zip; do unzip -tq "$file"; done

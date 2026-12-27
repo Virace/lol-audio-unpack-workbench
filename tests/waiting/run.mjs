@@ -1,5 +1,3 @@
-import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { runChecks } from './server.mjs';
@@ -34,26 +32,14 @@ for (const name of Object.keys(required)) {
 const plan = group ? [group] : groups;
 if (!plan.length || (group && !groups.includes(group)) || (fault && !plan.includes('control')))
   throw Error('检查组无效');
-const bsk = (...args) =>
-  execFileSync('bsk', ['session', ...args], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
-let owned;
-if (!session && !process.env.WAITING_CHROME) {
-  const scope = 'waiting-' + randomUUID();
-  owned = JSON.parse(bsk('start', '--browser', 'default', '--scope', scope, '--json')).session_id;
-  if (!owned) throw Error('未取得专用 BSK 会话');
-}
-try {
-  const reports = await runChecks({ files, session: session ?? owned, trace, plan, fault });
-  for (const name of plan) {
-    const result = reports.find((r) => r.scenario === name);
-    const finished = new Set(
-      result.tests.filter((t) => t.elapsedMs > 0 && t.frames === result.frames[t.name]?.length).map((t) => t.name),
-    );
-    for (const test of required[name] ?? []) {
-      if (!finished.has(test)) throw Error(name + ' 未完成必测操作 ' + test);
-    }
-    if (finished.size !== result.tests.length) throw Error(name + ' 存在未完成或重复的用例');
+const reports = await runChecks({ files, session, trace, plan, fault });
+for (const name of plan) {
+  const result = reports.find((r) => r.scenario === name);
+  const finished = new Set(
+    result.tests.filter((t) => t.elapsedMs > 0 && t.frames === result.frames[t.name]?.length).map((t) => t.name),
+  );
+  for (const test of required[name] ?? []) {
+    if (!finished.has(test)) throw Error(name + ' 未完成必测操作 ' + test);
   }
-} finally {
-  if (owned) bsk('stop', owned);
+  if (finished.size !== result.tests.length) throw Error(name + ' 存在未完成或重复的用例');
 }

@@ -79,7 +79,10 @@ export function Release({ status }: { status: Available }) {
       signal.aborted ||
       fresh?.result !== 'available' ||
       fresh.revision !== revision ||
+      fresh.route.selected !== status.route.selected ||
       fresh.asset.download_url !== asset.download_url ||
+      fresh.asset.sha256 !== asset.sha256 ||
+      fresh.asset.bytes !== asset.bytes ||
       !matchesAsset(fresh)
     )
       return;
@@ -97,8 +100,8 @@ export function Release({ status }: { status: Available }) {
           LAU {description.backend.version} <Icon name="forward" size={17} /> {version}
         </strong>
         <small>
-          {status.channel === 'stable' ? t('稳定版', 'Stable') : t('预览版', 'Preview')} · {status.platform} ·{' '}
-          {status.package}
+          {version.includes('-pre.') ? t('预览版', 'Preview') : t('稳定版', 'Stable')} · {status.platform} ·{' '}
+          {t('便携包', 'Portable archive')}
         </small>
       </div>
       <p>{release.summary}</p>
