@@ -50,6 +50,7 @@ aube run build
 
 - `aube run check`：校验页面、协议、示例和挂载入口的 TypeScript 类型，并检查脚本 Prettier 格式。
 - `aube run build` / `aube run watch`：构建或监听输出至 `dist/`。
+- 修改等待反馈、检索或下载后，先构建，再用 `aube run test:waiting --session <会话 ID>` 在专用的前台 BSK 浏览器会话中检查当前 `dist/`。命令会导航该标签页，挂载实际工作台并在本机控制后端回报。加 `--trace <新文件>` 保存逐帧记录。加 `--fault replay` 可验证重播会使检查失败。
 - 保留 [aube-workspace.yaml](aube-workspace.yaml)（用于 React 类型解析与许可证收集）；变更依赖时同步提交 `aube-lock.yaml`。检索词、技能词、标签和业务错误均由后端在握手时提供，无需向本仓复制词表 JSON。
 
 ### 下一步文档

@@ -11,7 +11,8 @@
   },
   "type": "module",
   "scripts": {
-    "check": "tsc --noEmit && prettier --check \"src/**/*.{js,jsx,ts,tsx}\" \"contract/**/*.{js,ts}\" \"tools/*.mjs\" public/workbench.js vite.config.js",
+    "test:waiting": "node tests/waiting/run.mjs",
+    "check": "tsc --noEmit && prettier --check \"src/**/*.{js,jsx,ts,tsx}\" \"contract/**/*.{js,ts}\" \"tools/*.mjs\" \"tests/waiting/*.mjs\" public/workbench.js vite.config.js",
     "build": "tsc --noEmit && vite build",
     "package": "node tools/package.mjs --build",
     "package:dist": "node tools/package.mjs",
