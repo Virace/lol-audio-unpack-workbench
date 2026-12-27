@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from '../shared/Icon';
-import { DialogFooter, showDialog } from '../shared/dialog';
+import { copyText, DialogFooter, showDialog } from '../shared/dialog';
 import { t, useLanguage } from '../shared/i18n';
 import { description, has, webVersion } from '../shared/runtime';
 import { phone } from '../shared/phone';
@@ -18,23 +18,73 @@ const about = () => t('关于 LoL Audio Unpack', 'About LoL Audio Unpack');
 // 取已挂载页面的构建目录，避免换站后旧页读到新版根清单。
 const siteBuild = /^\/builds\/([a-f0-9]{24})\/workbench\/dist\/(?:index\.html)?$/.exec(location.pathname)?.[1];
 
-function versions() {
+// 同源宿主页在启动时已携带本次装配的来源。只认本帧所属的构建，不查询线上最新版本。
+const mount = window.frameElement?.parentElement?.dataset;
+const sources = siteBuild && mount?.build === siteBuild ? { ...mount } : undefined;
+
+function channel() {
+  if (!siteBuild || has('setup')) return;
+  if (location.origin === 'https://lauw-preview.oogoo.top') return t('测试版', 'Preview');
+  if (location.origin === 'https://lauw.oogoo.top') return t('网页版', 'Web');
+}
+
+function components() {
   const { backend } = description;
   const name = has('setup') ? 'LAU' : backend.name === 'LAU WASM' ? 'WASM' : backend.name;
-  const components = name + ' ' + backend.version + ' · Web ' + webVersion;
-  if (!siteBuild || has('setup')) return components;
-  const channel =
-    location.origin === 'https://lauw-preview.oogoo.top'
-      ? t('测试版', 'Preview')
-      : location.origin === 'https://lauw.oogoo.top'
-        ? t('正式站', 'Live')
-        : undefined;
-  if (!channel) return components;
+  return name + ' ' + backend.version + ' · Web ' + webVersion;
+}
+
+function component(label: string, version: string, repository: string, source?: string) {
+  const match = /^([a-f0-9]{40})(?: (main|v[0-9][\w.+-]*))?$/.exec(source ?? '');
+  const commit = match?.[1];
+  const ref = match?.[2] === 'main' || match?.[2] === 'v' + version ? match[2] : undefined;
+  const url = commit && root + repository + '/commit/' + commit;
+  return { label, version, ref, url, short: commit?.slice(0, 8) };
+}
+
+function SiteVersions({ name, build }: { name: string; build: string }) {
+  const { backend, api } = description;
+  const protocol = 'API ' + api.major + '.' + api.minor;
+  const revision = sources?.site && /^[a-f0-9]{24}$/.test(sources.site) ? sources.site : undefined;
+  const rows = [
+    component(t('工作台', 'Workbench'), webVersion, '-workbench', sources?.workbench),
+    component('WASM', backend.version, '-web', sources?.wasm),
+  ];
+  const caption = t('站点修订', 'Site revision');
+  const text = [
+    'LoL Audio Unpack · ' + name + ' · ' + build,
+    revision && caption + ' ' + revision,
+    protocol,
+    ...rows.map(({ label, version, ref, url }) => [label, version, ref, url].filter(Boolean).join(' ')),
+  ]
+    .filter(Boolean)
+    .join('\n');
   return (
-    <>
-      <span className="site-build">{channel + ' ' + siteBuild.slice(0, 8)}</span>
-      {' · ' + components}
-    </>
+    <div className="site-versions">
+      {rows.map(({ label, version, ref, url, short }) => (
+        <div key={label}>
+          <strong>{label}</strong>
+          <span className="component-version">{version}</span>
+          {ref && <span>{ref}</span>}
+          {url && (
+            <External url={url} tip={label + ' · ' + short}>
+              {short} <Icon name="external" size={12} />
+            </External>
+          )}
+        </div>
+      ))}
+      <div>
+        <span>{protocol}</span>
+        {revision && (
+          <span>
+            {caption} {revision}
+          </span>
+        )}
+      </div>
+      <button type="button" className="btn btn-sec btn-sm" onClick={() => void copyText(text)}>
+        <Icon name="copy" size={14} /> {t('复制版本信息', 'Copy version info')}
+      </button>
+    </div>
   );
 }
 
@@ -62,6 +112,7 @@ export function openAbout() {
 
 export function Brand({ theme }: { theme?: string }) {
   useLanguage();
+  const name = channel();
   const { status } = useUpdates();
   const update = status?.result === 'available' && matchesAsset(status) && !muted(status);
   const label = update ? about() + ' · ' + t('有新版本', 'Update available') : about();
@@ -78,7 +129,16 @@ export function Brand({ theme }: { theme?: string }) {
       {theme ? <img alt="" src={'./orbit-' + theme + '.svg'} /> : <span className="brand-logo" />}
       <b className="short-name">LAU</b>
       <b className={theme ? undefined : 'brand'}>
-        LoL Audio Unpack{!theme && <small className="versions">{versions()}</small>}
+        LoL Audio Unpack
+        {name && siteBuild ? (
+          <small className="versions site-build">
+            <span>{name}</span>
+            <span> · </span>
+            {siteBuild.slice(0, 8)}
+          </small>
+        ) : (
+          !theme && <small className="versions">{components()}</small>
+        )}
       </b>
       <span className="brand-about">
         <Icon name={update ? 'forward' : 'info'} size={14} />
@@ -234,6 +294,7 @@ function Dependencies() {
 
 function About() {
   useLanguage();
+  const name = channel();
   const { api } = description;
   const { status, pending } = useUpdates();
   const [intro, setIntro] = useState(false);
@@ -250,7 +311,9 @@ function About() {
           <div>
             <h2>LoL Audio Unpack</h2>
             <div className="versions-line">
-              {versions()} · API {api.major}.{api.minor}
+              {name && siteBuild
+                ? name + ' · ' + siteBuild
+                : components() + ' · API ' + api.major + '.' + api.minor}
             </div>
           </div>
           {available && (
@@ -259,6 +322,7 @@ function About() {
             </button>
           )}
         </div>
+        {name && siteBuild && <SiteVersions name={name} build={siteBuild} />}
         {has('lauUpdate') && <UpdatePanel />}
         {!details && <Introduction />}
       </section>

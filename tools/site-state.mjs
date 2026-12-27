@@ -11,6 +11,14 @@ export function siteId(version, index, headers) {
   // 旧站点没有把宿主提交计入组合 ID。保留原算法以核验迁移和整组恢复的旧成品。
   const { build, web, backend, api, resources, workbench, wasm } = version;
   assert(version.schema === undefined || version.schema === 2, '不支持的站点清单');
+  // 新入口回填自身的组合 ID。校验时只还原该字段，旧成品仍按原始字节计算。
+  if (version.id && index.includes('data-site="')) {
+    const marker = 'data-site="' + version.id + '"';
+    assert(index.includes(marker), '入口标注的站点组合不符');
+    index = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+      .decode(index)
+      .replace(marker, 'data-site="SITE_ID"');
+  }
   return sha(
     JSON.stringify({
       ...(version.schema === 2 ? { schema: 2, host: version.host } : {}),

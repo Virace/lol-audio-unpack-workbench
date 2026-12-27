@@ -9,6 +9,13 @@ import { workbench, webBackend } from './site-assets.mjs';
 import { actions, trigger } from './site-actions.mjs';
 import { zip } from './zip.mjs';
 
+// 来源只取自已核验的 main 推送或发行标签。本地清单只有提交时不推断分支。
+function source({ manifest, ref }) {
+  if (!manifest.commit) return '';
+  assert(!ref || ref === 'main' || ref === 'v' + (manifest.web ?? manifest.backend));
+  return [manifest.commit, ref].filter(Boolean).join(' ');
+}
+
 export function assemble(front, back, host) {
   const a = front.manifest,
     b = back.manifest;
@@ -30,6 +37,8 @@ export function assemble(front, back, host) {
     .join('\n  ');
   const page = readFileSync('site/index.html', 'utf8')
     .replaceAll('BUILD_ID', build)
+    .replace('WORKBENCH_SOURCE', source(front))
+    .replace('WASM_SOURCE', source(back))
     .replace('<!-- WORKER_HINTS -->', hints);
   const headers = readFileSync('site/_headers');
   const inputs = {
@@ -63,7 +72,7 @@ export function assemble(front, back, host) {
 
   const output = new Map();
   for (const [name, bytes] of assets) output.set(buildPath(version, name), bytes);
-  output.set('index.html', Buffer.from(page));
+  output.set('index.html', Buffer.from(page.replace('SITE_ID', id)));
   output.set('_headers', headers);
   output.set('versions.json', Buffer.from(JSON.stringify(version, null, 2) + '\n'));
   checkSite(version, (file) => output.get(file));
