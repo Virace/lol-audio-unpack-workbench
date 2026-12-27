@@ -1,8 +1,11 @@
 import { phases, verifyPhases } from './phases.mjs';
 import { directory } from './fixture.mjs';
 
+export const initial = { name: '阿木木慢目录', cycle: true };
+
 export async function run(env) {
   const {
+    first,
     until,
     click,
     text,
@@ -19,7 +22,6 @@ export async function run(env) {
     fault,
     doc,
   } = env;
-  const first = watchSearch('阿木木慢目录', { cycle: true, fault: fault === 'late' ? undefined : fault });
   const details = await call('details', 'Amumu');
   details.resolve();
   const old = await call('media', 'Amumu');
@@ -27,9 +29,11 @@ export async function run(env) {
   old.emit('processing');
   await until('新阶段', () => query('#result-progress [data-phase=processing]'));
   await sleep(1500);
-  verifyPhases(first(), check);
-  await choose('Ahri');
+  const a = first();
+  verifyPhases(a, check);
+  if (fault && fault !== 'late') check(a.injected === fault, '未注入指定故障');
   const second = watchSearch('阿狸并发经典', { cycle: true });
+  await choose('Ahri');
   const media = await call('media', 'Ahri');
   const classic = await call('classic', 'Ahri');
   check(old.ctx.signal.aborted, '未取消阿木木');
@@ -97,9 +101,9 @@ export async function run(env) {
     return { job, end };
   }
   const { job: cancelled, end: stopCancelled } = await submit(0);
-  stopCancelled();
   await click('#dialog button[aria-label="取消导出"],#dialog button[aria-label="Cancel export"]');
   await until('取消交付', () => cancelled.ctx.signal.aborted && !query('#dialog[open]'));
+  stopCancelled();
   check(query('#select-results').checked, '取消丢失勾选');
   const { job: final, end: stopFinal } = await submit(1);
   cancelled.ctx.onProgress({ stage: 'preparing', unit: 'positions', processed: 7, total: 99 });
@@ -109,9 +113,9 @@ export async function run(env) {
     query('#dialog[open] progress')?.position === 1 && !text('#dialog').includes('late-zip'),
     '已取消的回报覆盖 ZIP',
   );
-  stopFinal();
   final.resolve({ status: 'download_started', count: 1 });
   await until('真实回执退出', () => !query('#dialog[open]'));
+  stopFinal();
   check(calls.filter((c) => c.op === 'download').length === 2, '重复交付');
   const short = watchSearch('短请求', { short: true });
   await choose('Ashe');
@@ -145,9 +149,9 @@ export async function run(env) {
     () => query('#result-progress .progress-art svg') && text('#result-progress [role=status]'),
   );
   await sleep(360);
-  reduced();
   retry.resolve(directory('Annie'));
   await ready();
+  reduced();
   check(
     target('Annie') && !text('#warning').includes('test-unavailable') && !query('#select-results').disabled,
     '失败重试未恢复',

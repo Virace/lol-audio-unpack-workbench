@@ -47,7 +47,7 @@ export function directory(hero) {
     ],
   };
 }
-export function fixture(report) {
+export function fixture(report, { relations = false } = {}) {
   const calls = [];
   const hold = (op, input, ctx) => {
     const { promise, resolve, reject } = Promise.withResolvers();
@@ -82,7 +82,13 @@ export function fixture(report) {
           selection: 'session',
           preview: { seek: true },
           riotCdn: { manifests: [], pairs: [{ game, lcu }] },
-          features: ['readProgress', 'classicChampions', 'browserPreferences', 'exportPreview'],
+          features: [
+            'readProgress',
+            'classicChampions',
+            'browserPreferences',
+            'exportPreview',
+            ...(relations ? ['relations'] : []),
+          ],
           delivery: { targets: ['download'], formats: ['wem'], multiple: true, zip: true, progress: true },
         },
       };
@@ -116,6 +122,7 @@ export function fixture(report) {
       return hold('media', input, ctx);
     },
     extensions: {
+      ...(relations && { relations: (input, ctx) => hold('relations', input, ctx) }),
       classicChampions: (input, ctx) => hold('classic', input, ctx),
       async exportPreview() {
         return [];

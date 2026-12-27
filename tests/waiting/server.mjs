@@ -6,6 +6,30 @@ import { extname } from 'node:path';
 import { promisify } from 'node:util';
 
 export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+async function testTab(session) {
+  const bsk = (args) =>
+    promisify(execFile)('bsk', [...args, '--session', session], { windowsHide: true, timeout: 30000 });
+  const { stdout } = await bsk(['tab', 'list', '--scope', 'agent', '--json']);
+  const tab = JSON.parse(stdout).tabs.find((t) => t.active);
+  if (!tab) throw Error('未找到 BSK 专用会话的活动标签');
+  const target = ['--tab-id', String(tab.tab_id)];
+  // 初始空白页不能同步。导航后只在同一测试标签上更新控制上下文。
+  let blank = tab.url === 'about:blank';
+  return async (url) => {
+    const args = ['navigate', url, ...target];
+    if (!blank) {
+      const result = await bsk(['cooperate', 'sync', ...target, '--json']);
+      const { context_id, state } = JSON.parse(result.stdout);
+      if (!context_id || state.title !== 'LAU waiting test' || !/^http:\/\/127\.0\.0\.1:\d+\/$/.test(state.url))
+        throw Error('需要专用的 BSK 空白页或本地等待检查页');
+      args.push('--context', context_id);
+    }
+    await bsk(args);
+    blank = false;
+  };
+}
+
 export async function runChecks({ files, session, trace, plan, fault, params = {}, timeout = 70000 }) {
   const types = {
     '.js': 'text/javascript',
@@ -28,6 +52,7 @@ export async function runChecks({ files, session, trace, plan, fault, params = {
     if (!files.has('/' + name)) files.set('/' + name, readFileSync(new URL(name, import.meta.url)));
   }
   const reports = [];
+  const navigate = await testTab(session);
   for (const scenario of plan) {
     const result = await run(scenario);
     reports.push(result);
@@ -67,7 +92,7 @@ export async function runChecks({ files, session, trace, plan, fault, params = {
       if (req.url === '/') {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.end(
-          '<!doctype html><style>body{margin:0}main{width:1100px;height:720px}</style><main></main><script type="module" src="/page.mjs?' +
+          '<!doctype html><title>LAU waiting test</title><style>body{margin:0}main{width:1100px;height:720px}</style><main></main><script type="module" src="/page.mjs?' +
             new URLSearchParams({ token, scenario, fault: fault ?? '', ...params }) +
             '"></script>',
         );
@@ -85,13 +110,7 @@ export async function runChecks({ files, session, trace, plan, fault, params = {
     const origin = 'http://127.0.0.1:' + server.address().port;
     const timer = setTimeout(() => done.reject(Error('未收到浏览器测试结果')), timeout);
     try {
-      const [, data] = await Promise.all([
-        promisify(execFile)('bsk', ['navigate', origin + '/', '--session', session], {
-          windowsHide: true,
-          timeout: 30000,
-        }),
-        done.promise,
-      ]);
+      const [, data] = await Promise.all([navigate(origin + '/'), done.promise]);
       return JSON.parse(data);
     } finally {
       clearTimeout(timer);

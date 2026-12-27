@@ -31,6 +31,7 @@ async function click(selector, pattern) {
     [...doc.querySelectorAll(selector)].find(
       (e) =>
         !e.disabled &&
+        (!query('dialog:modal') || e.closest('dialog:modal')) &&
         !e.closest('[inert]') &&
         e.getClientRects().length &&
         (!pattern || pattern.test(e.textContent)),
@@ -39,8 +40,30 @@ async function click(selector, pattern) {
   el.click();
 }
 const choose = (hero) => click('.roster-item[data-entry="' + hero + '"]');
-const ready = () =>
-  until('检索退出等待', () => !busy() && !query('#result-progress .orbit-progress') && !query('#results').inert);
+function ready() {
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+    };
+    function inspect() {
+      if (busy() || query('#results').inert || query('#result-progress .orbit-progress')) return;
+      finish();
+      resolve();
+    }
+    const timer = setTimeout(
+      () => {
+        finish();
+        reject(Error('超时 检索退出等待'));
+      },
+      opts.has('network') ? 100000 : 3500,
+    );
+    const observer = new MutationObserver(inspect);
+    observer.observe(query('#results'), { attributeFilter: ['aria-busy', 'inert'] });
+    observer.observe(query('#result-progress'), { childList: true, subtree: true });
+    inspect();
+  });
+}
 const watchSearch = (name, options) => watch(doc, report, name, options);
 const target = (hero) => query('.roster-item.active')?.dataset.entry === hero;
 
@@ -61,12 +84,19 @@ async function run() {
   await test.setup?.({ query, click, doc, until, sleep });
   await click('.manifest .cta', /检测|Check/);
   await until('进入工作台', () => /进入工作台|Open workbench/.test(text('.manifest .cta')));
+  const first =
+    test.initial &&
+    watchSearch(test.initial.name, {
+      ...test.initial,
+      fault: scenario === 'control' && fault !== 'late' ? fault : undefined,
+    });
+  report.openAt = Math.round(performance.now());
   await click('.manifest .cta');
   await until('阿木木首进', () => {
     const early = [...doc.querySelectorAll('.portrait-progress button')].find((el) =>
       /先进入|Enter now/.test(el.textContent),
     );
-    if (test.backend && early && !report.early && !opts.has('full')) {
+    if (opts.has('network') && early && !report.early && !opts.has('full')) {
       report.early = Math.round(performance.now());
       early.click();
     }
@@ -76,6 +106,7 @@ async function run() {
   const call = (op, hero, index = 0) =>
     until(op + ' ' + hero, () => calls.filter((c) => c.op === op && c.input.champion === hero)[index]);
   await test.run({
+    first,
     doc,
     until,
     click,

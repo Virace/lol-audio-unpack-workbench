@@ -8,13 +8,20 @@ export function watch(
   const scope = zip ? '#dialog' : '#result-progress';
   const selector = scope + ' .orbit-progress';
   const started = performance.now();
+  // 切英雄前就挂监听，此时上一次等待可能还没卸载。
+  const outgoing = doc.querySelector(selector);
+  const pending = () =>
+    doc.querySelector(zip ? '#dialog[open] .direct-export[aria-busy=true]' : '#results[aria-busy=true]');
   const frames = (report.frames[name] = []);
   const row = {
     name,
+    armedAt: Math.round(started),
     entries: 0,
     appearances: 0,
     restarts: 0,
     backwards: 0,
+    angleErrors: 0,
+    maxAngleError: 0,
     blank: 0,
     maxShift: 0,
     clockShift: 0,
@@ -42,18 +49,25 @@ export function watch(
   row.rawShift = 0;
   row.rawClockShift = 0;
   const enter = (e) => {
-    if (!e.target.closest(selector)) return;
+    const node = e.target.closest(selector);
+    if (!node || node === outgoing) return;
     if (e.animationName === 'progress-in') row.entries++;
     if (['progress-in', 'record-turn', 'star-turn'].includes(e.animationName))
       row.events.push([Math.round(performance.now() - started), e.animationName]);
   };
   doc.addEventListener('animationstart', enter, true);
-  const scan = () => {
-    const node = doc.querySelector(selector);
-    if (node) nodes.add(node);
+  const scan = (mutations) => {
+    // 同一轮内挂载又移除的等待也要计入，不能只看轮询时留下的节点。
+    for (const mutation of mutations) {
+      for (const child of mutation.addedNodes) {
+        if (child.nodeType !== 1) continue;
+        const node = child.matches('.orbit-progress') ? child : child.querySelector('.orbit-progress');
+        if (node && node !== outgoing) nodes.add(node);
+      }
+    }
   };
   const observer = new MutationObserver(scan);
-  observer.observe(doc.querySelector(scope) ?? doc.body, { childList: true, subtree: true });
+  observer.observe(doc.querySelector(scope), { childList: true, subtree: true });
   const center = (node) => {
     const r = node.getBoundingClientRect();
     return [r.x + r.width / 2, r.y + r.height / 2];
@@ -76,8 +90,11 @@ export function watch(
       rate: read('.read-rate'),
       phase: node.querySelector('.read-label')?.dataset.phase,
       title: read('.progress-title'),
+      feedback: read('.read-feedback'),
+      quantity: read('.progress-quantity'),
       clocks: [],
     };
+    if (!pending()) frame.exiting = true;
     if (previous) {
       const gap = now - previous;
       row.maxFrame = Math.max(row.maxFrame, Math.round(gap));
@@ -104,7 +121,7 @@ export function watch(
     frame.localTime = local(frame.timer);
     frame.localTitle = local(center(node.querySelector('.progress-title')));
     if (record) {
-      const transform = new DOMMatrix(doc.defaultView.getComputedStyle(record).transform);
+      const transform = record.getScreenCTM();
       frame.angle = +((Math.atan2(transform.b, transform.a) * 180) / Math.PI).toFixed(2);
     }
     if (!first) {
@@ -150,6 +167,16 @@ export function watch(
       const turns = currentIteration + progress;
       const start = motion.startTime;
       frame.clocks.push({ start, ticks, turns });
+      if (layer === record) {
+        // 同一帧的实际方向与累计相位取最短圆周差，跨圈和漏帧无需猜测帧率。
+        const diff = (frame.angle - turns * 360) % 360;
+        const error = Math.abs(((diff + 540) % 360) - 180);
+        row.maxAngleError = Math.max(row.maxAngleError, error);
+        if (!Number.isFinite(error) || error > 0.05) {
+          frame.angleError = error;
+          row.angleErrors++;
+        }
+      }
       const prev = tracks.get(i);
       let origin = prev?.origin ?? turns;
       if (prev) {
@@ -174,6 +201,10 @@ export function watch(
       row.injected = fault;
       if (fault === 'replay') svg.replaceWith(svg.cloneNode(true));
       if (fault === 'clock') tracks.get(0).motion.currentTime = 0;
+      if (fault === 'visual') {
+        record.style.setProperty('transform', 'rotate(0deg)', 'important');
+        restore = () => record.style.removeProperty('transform');
+      }
       if (fault === 'move' || fault === 'hide') {
         const key = fault === 'move' ? 'translate' : 'visibility';
         svg.style[key] = fault === 'move' ? '0 11px' : 'hidden';
@@ -183,20 +214,23 @@ export function watch(
   };
   function sample() {
     const node = doc.querySelector(selector);
-    if (node) {
+    // 解锁和卸载可能跨帧。解锁后仍显示就继续量，整层退出后不把空白算进等待。
+    if (node && node !== outgoing && (pending() || visible(node))) {
       nodes.add(node);
       const reset = restore;
       restore = undefined;
       snap(node, performance.now());
       reset?.();
-    } else if (first) {
+    } else if (first && pending()) {
       row.blank++;
+      frames.push({ t: Math.round(performance.now() - started), blank: true, clocks: [] });
     }
     handle = requestAnimationFrame(sample);
   }
   sample();
   return () => {
     cancelAnimationFrame(handle);
+    scan(observer.takeRecords());
     observer.disconnect();
     doc.removeEventListener('animationstart', enter, true);
     row.appearances = nodes.size;
@@ -218,6 +252,7 @@ export function watch(
     )
       fail('动画重启');
     if (row.backwards) fail('累计时间倒退');
+    if (row.angleErrors) fail('盘面角度与累计相位不符');
     if (row.blank) fail('等待期间闪空');
     if (row.maxShift > 0.5 || row.clockShift > 0.5) fail('中心移动');
     if (cycle && (row.longestTurns.length !== 3 || row.longestTurns.some((n) => n < 1) || times.size < 5))
