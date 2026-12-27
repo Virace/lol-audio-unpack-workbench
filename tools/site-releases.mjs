@@ -109,7 +109,7 @@ function published(repo, tag, preview) {
             manifest.commit === JSON.parse(api(base + '/commits/' + row.tag_name)).sha,
           '标签提交不符',
         );
-        cached = { manifest, digest: sha(bytes), read };
+        cached = { manifest, ref: row.tag_name, digest: sha(bytes), read };
         return cached;
       };
     });

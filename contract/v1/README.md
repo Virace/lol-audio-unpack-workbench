@@ -6,7 +6,7 @@
 
 ## 后端接入与兼容性
 
-Web 1.3.0 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。握手接受同一主版本内更高的次版本。API 1.0 至 1.2 的提供方须升级后才能挂载，旧版 LAU 可继续使用随包页面。可选能力仍按声明独立启用。
+Web 1.4.0 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。握手接受同一主版本内更高的次版本。API 1.0 至 1.2 的提供方须升级后才能挂载，旧版 LAU 可继续使用随包页面。可选能力仍按声明独立启用。
 
 本机安装包可在 `features` 中声明 [lauUpdate](lau-update.md)，同时提供状态、手查、日志、设置和提醒五个具名扩展。使用 `backend.version` 和服务端选定的附件。未声明时工作台不显示入口、不查询、不写入。旧页面可忽略该能力，最低版本和资源格式不变。见[类型示例](examples/lau-update.ts)。
 
@@ -18,7 +18,7 @@ API 1.3 为浏览器下载增加两个独立的可选能力 [delivery.progress �
 
 Riot CDN 的地图条目可附带 [`wad_bytes`](riot-cdn.md#地图-wad-大小)，表示 GAME 清单中该地图基础包与当前配音包的文件大小之和，供界面判断资源大小。按条目读取，缺省表示未知。旧提供方可省略，旧工作台可忽略。请求、握手能力和最低 API 版本不变。见[名单示例](examples/riot-cdn.ts)。
 
-`riotCdn.pairs` 是可选能力。提供方同时支持单 GAME 和成对输入时才声明。只要启用 `riotCdn`，工作台 1.3.0 握手就会校验 `manifests`，即使同时提供 `pairs` 也须返回该字段，允许空数组。未声明 `pairs` 时只发送单 GAME 请求。声明后，`inspectManifest` 须接受两份 ID、文件及混合输入，核实 GAME 和 LCU 的角色、身份与游戏主次版本。响应在原 GAME 结果上增加 `lcu`，一个 `source_ref` 绑定整对。用户明确省略 LCU 时仍走单 GAME。不要在配对失败时自动降级。见[请求和状态](riot-cdn.md#请求和状态)及[类型示例](examples/riot-cdn.ts)。
+`riotCdn.pairs` 是可选能力。提供方同时支持单 GAME 和成对输入时才声明。只要启用 `riotCdn`，工作台自 1.3.0 起握手就会校验 `manifests`，即使同时提供 `pairs` 也须返回该字段，允许空数组。未声明 `pairs` 时只发送单 GAME 请求。声明后，`inspectManifest` 须接受两份 ID、文件及混合输入，核实 GAME 和 LCU 的角色、身份与游戏主次版本。响应在原 GAME 结果上增加 `lcu`，一个 `source_ref` 绑定整对。用户明确省略 LCU 时仍走单 GAME。不要在配对失败时自动降级。见[请求和状态](riot-cdn.md#请求和状态)及[类型示例](examples/riot-cdn.ts)。
 
 版本候选由当前后端提供。声明 `riotCdn.pairs` 的后端可另声明 [`riotCdn.versions: true`](riot-cdn.md#按需选版)，进入新增清单表单时调用 `manifestVersions(ctx)`。没有可用候选时直接手填，不显示版本菜单或读表错误。旧页面继续使用握手候选。最低 API 和资源格式不变。
 
@@ -145,9 +145,9 @@ The optional v1 [source preparation and read feedback features](reading.md#provi
 
 API 1.3 adds independent [progress and partial download capabilities](delivery.md#provider-checklist). Each requires `delivery.zip`. Send progress only through the optional call context callback. Keep all-or-nothing behavior unless a capable client explicitly requests `allowPartial: true` for preview and delivery. See the [typed sample](examples/delivery.ts). Local HTTP, directory writes and tasks are unchanged.
 
-Web 1.3.0 requires API 1.3 or a later 1.x release and resource format 1. Upgrade older providers before mounting this version. [Riot CDN](riot-cdn.md) is optional. Advertise `riotCdn` only when the provider supports manifest inspection and opening. Without it, directory access remains available and the workbench makes no CDN requests.
+Web 1.4.0 requires API 1.3 or a later 1.x release and resource format 1. Upgrade older providers before mounting this version. [Riot CDN](riot-cdn.md) is optional. Advertise `riotCdn` only when the provider supports manifest inspection and opening. Without it, directory access remains available and the workbench makes no CDN requests.
 
-Workbench 1.3.0 validates `manifests` whenever `riotCdn` is enabled. An empty array is valid. Advertise `riotCdn.pairs` only when both single GAME and paired inputs are supported. Each pair has a GAME and an LCU entry. Accept IDs and files independently for each role. Check the roles, IDs and numeric major/minor game versions. A paired result adds `lcu` to the existing GAME response. Bind both to one `source_ref` and keep the same `open` call. Reject a broken pair and preserve the active source. When the user leaves LCU blank, the workbench explicitly sends the single GAME request. See the [typed examples](examples/riot-cdn.ts).
+Since 1.3.0, the workbench validates `manifests` whenever `riotCdn` is enabled. An empty array is valid. Advertise `riotCdn.pairs` only when both single GAME and paired inputs are supported. Each pair has a GAME and an LCU entry. Accept IDs and files independently for each role. Check the roles, IDs and numeric major/minor game versions. A paired result adds `lcu` to the existing GAME response. Bind both to one `source_ref` and keep the same `open` call. Reject a broken pair and preserve the active source. When the user leaves LCU blank, the workbench explicitly sends the single GAME request. See the [typed examples](examples/riot-cdn.ts).
 
 The active backend supplies the version list. Providers with `riotCdn.pairs` can advertise `riotCdn.versions: true` and implement `manifestVersions(ctx)` to supply pairs when the user opens the form to add a manifest. If no pairs are available, the form shows manual input without a version menu or a list error. Older pages continue to use the handshake list.
 

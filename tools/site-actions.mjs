@@ -148,7 +148,7 @@ export function actions(get = request) {
         ? [prefix + '-static.zip', prefix + '-contract.zip']
         : [prefix + '-backend.zip', manifest.resources.name];
     assert.deepEqual(names.sort(), [file, ...files].sort(), '候选附件缺件或含无关文件 ' + repo);
-    return { manifest, digest: sha(archive[file]), read: (name) => archive[name] };
+    return { manifest, ref: 'main', digest: sha(archive[file]), read: (name) => archive[name] };
   }
 
   function verified(previewRun) {

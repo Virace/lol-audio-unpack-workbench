@@ -6,7 +6,7 @@
 
 向接入方提供同一构建的发行清单和 `-contract.zip`。从包内 [contract/v1/README.md](contract/v1/README.md#后端接入与兼容性) 查看握手要求、接口类型、兼容范围和通用示例。LAU 本机安装另需 `-static.zip`。
 
-下游按发行清单筛选兼容包。Web 1.3.0 要求 API 1.3 或更高的 1.x 次版本，旧版 LAU 继续使用随包页面。[在线工作台](#在线工作台)要求随站交付的 WASM 支持双清单输入和资源格式 1，候选列表允许为空。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
+下游按发行清单筛选兼容包。Web 1.4.0 要求 API 1.3 或更高的 1.x 次版本，旧版 LAU 继续使用随包页面。[在线工作台](#在线工作台)要求随站交付的 WASM 支持双清单输入和资源格式 1，候选列表允许为空。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
 
 ## 协议变更与定版
 
@@ -29,18 +29,18 @@ aube run package
 
 随包页面使用 LAU 本机后端候选。本地站点预览和部署都使用随站点交付的 WASM 候选。网站根目录的 `/versions.json` 记录装配版本，与游戏清单无关。
 
-以 Web 1.3.0 为例，三个文件都在 `release/` 下。
+以 Web 1.4.0 为例，三个文件都在 `release/` 下。
 
 | 文件 | 用途 |
 | --- | --- |
-| `lol-audio-unpack-workbench-1.3.0-static.zip` | 供 LAU 开发环境和 full 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
-| `lol-audio-unpack-workbench-1.3.0-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
-| `lol-audio-unpack-workbench-1.3.0-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
+| `lol-audio-unpack-workbench-1.4.0-static.zip` | 供 LAU 开发环境和 full 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
+| `lol-audio-unpack-workbench-1.4.0-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
+| `lol-audio-unpack-workbench-1.4.0-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
 
 将同次构建的清单与静态包放在一起。先确认 [LAU 主仓](https://github.com/Virace/lol-audio-unpack)的本地源码包含 `tools/workbench.py`，并支持清单指定的 API 和资源格式。早期 V4 版本自带页面，无法直接安装独立工作台。以下命令在支持独立安装的 LAU 源码根目录执行。先停止本机服务，再将示例路径替换为实际清单路径。
 
 ```sh
-uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.3.0-manifest.json
+uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.4.0-manifest.json
 uv run --locked python -B tools/workbench.py verify
 uv run --locked lau-web
 ```
@@ -74,7 +74,7 @@ uv run --locked lau-web
 
 ~~~sh
 aube run package --out-dir .temp/site-review
-aube run site .temp/site-review/lol-audio-unpack-workbench-1.3.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.1-manifest.json --out-dir .temp/site-review --serve
+aube run site .temp/site-review/lol-audio-unpack-workbench-1.4.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.2-manifest.json --out-dir .temp/site-review --serve
 ~~~
 
 [装配器](tools/site.mjs)默认写入 `release/site-<id>/`。`--out-dir` 可改用其他本地输出目录。加 `--serve` 后只监听 `127.0.0.1`，默认由系统分配端口，可另加 `--port 43120`。终端打印地址、组合 ID 和 PID，按 Ctrl+C 停止。重启已核验的组合用 `node tools/site-preview.mjs .temp/site-review/site-<id> 43120`。端口占用时选另一端口。预览只提供启动时读入的公开文件，重新装配不会改变运行中的快照。
@@ -91,7 +91,7 @@ node tools/site.mjs pair <工作台提交> <Web提交> --out-dir .temp/site-revi
 
 启用[按需选版](contract/v1/riot-cdn.md#按需选版)时，进入新增清单表单才调用 WASM 的 `manifestVersions(ctx)`，恢复历史时不读表。用同源代理将 `/audio-data/v1/versions.json` 转给版本服务可核对候选顺序和双 ID。默认预览未接入版本服务。无可用候选、读取失败或响应无效时，表单直接显示手填和文件输入，不提示列表错误。使用旧工作台或后端未声明该能力时，对照握手中的 `riotCdn.pairs` 核对候选。
 
-用 WASM 0.0.1-pre.1 从空会话选择 16.24 和 10.11，核实双 ID、配音、名单与检索。对照手填、文件和错误 LCU，失败后可继续使用原来源。用厄加特原皮 `en_US` 的 `id:4516205` 验证实际试听和下载。检查根清单、静态资源缓存和 WASM 加载。分片请求要核实实际字节，单看 206 不足以判断内容完整。
+用 WASM 0.0.1-pre.2 从空会话选择 16.24 和 10.11，核实双 ID、配音、名单与检索。对照手填、文件和错误 LCU，失败后可继续使用原来源。用厄加特原皮 `en_US` 的 `id:4516205` 验证实际试听和下载。检查根清单、静态资源缓存和 WASM 加载。分片请求要核实实际字节，单看 206 不足以判断内容完整。
 
 排查性能时，在同一设备和输入下区分网络等待、首次加载、检索和首次播放，按实际问题记录耗时或内存。手机操作和实听在对应设备上确认。
 
@@ -107,7 +107,11 @@ node tools/site.mjs pair <工作台提交> <Web提交> --out-dir .temp/site-revi
 
 工作台读取两个仓库当前提交、推送运行及附件元数据。核对两份 Actions 归档的来源、大小与 SHA-256，再检查组件清单和内容。工作台要求 `workbench-release` 中的静态包、接入包与清单。Web 要求 `web-release` 中的后端包、清单和实配资源。未成功、附件过期、配对不符或握手失败时保留原站，等对应推送成功再装配。不能用其他成功版本填补缺侧。
 
-`/versions.json` 的 `id` 绑定两端提交、清单与包摘要、宿主、入口、缓存规则、资源和文件清单。新版同号迭代按实际内容与提交区分。公开发行的同名附件仍须逐字节相同。`build` 只标识版本目录，宿主提交变化时可能仍复用原目录。每个环境独立排队。Wrangler 先上传未分配流量的版本，切流前重读现站和 Worker 部署。测试站还核对两端最新提交、运行尝试与产物，迟到或错配时不切换。相同成品仅复核。
+`/versions.json` 的 `id` 绑定两端提交、清单与包摘要、宿主、入口、缓存规则、资源和文件清单。新版同号迭代按实际内容与提交区分。公开发行的同名附件仍须逐字节相同。`build` 只标识版本目录，宿主提交变化时可能仍复用原目录。
+
+首页随包记录构建号、组合 ID 和两端来源。组合 ID 按回填前的 `data-site="SITE_ID"` 计算，回读时先核对回填值再还原占位。旧包仍按原始首页校验。只有已核实的主线推送或发行标签才标注分支或标签。本地清单不推断分支。
+
+每个环境独立排队。Wrangler 先上传未分配流量的版本，切流前重读现站和 Worker 部署。测试站还核对两端最新提交、运行尝试与产物，迟到或错配时不切换。相同成品仅复核。
 
 测试站切换后核对入口、清单、缓存、全部组件和站点归档。只有成功运行的 `lauw-site-<尝试次数>` 中的 `lauw-site.zip` 可供主站选用。记录运行编号、组合 ID 和运行摘要中**内层 ZIP** 的 SHA-256。通知受理不代表已切站。
 
