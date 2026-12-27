@@ -8,10 +8,10 @@ import type { FreshCatalog } from './source-cache';
 import { activateSkinSession, loadSkinSharing } from '../skins/skin-session';
 import { rosterName } from '../shared/roster';
 import { nameOf } from '../skins/skin-model';
-import { searchMode } from '../shared/navigation';
+import { mode, searchMode } from '../shared/navigation';
 import { renderHeader } from './FindHeader';
 import { trackActions, type TrackActionContext } from './track-actions';
-import { confirmMapLoad, startTransition } from './SearchTransition';
+import { confirmMapLoad, rememberMapLoad, startTransition } from './SearchTransition';
 import {
   prepareSearch,
   checkSource,
@@ -392,6 +392,9 @@ async function enter(
     if (signal.aborted) return;
     recentEntries();
     transition.present(refresh);
+    // 仅计当前地图交出的可用声音。复核勾选时的列表可能来自其他对象。
+    if (mode === 'find' && !current.review && current.available.length && isLargeCdnMap(catalog.source, entry))
+      rememberMapLoad();
   }
   const reading = readSource(current, catalog, {
     number: prepared.number,

@@ -222,8 +222,10 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
 }
 .map-size-hint {
   flex: none;
+  max-width: min(45%, 6em);
   font-size: 11px;
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
   margin-inline-start: 4px;
 }
 #dialog:has(.map-load-notice) { max-width: min(400px, 94vw); }

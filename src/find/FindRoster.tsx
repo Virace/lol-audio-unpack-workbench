@@ -183,7 +183,7 @@ const RosterItem = memo(function RosterItem({
       {large && (
         <span className="map-size-hint">
           <Icon name="cdn" size={14} />
-          {t('资源较大', 'Large')}
+          {t('可能消耗较多流量', 'May use a lot of data')}
         </span>
       )}
       {detail && <span className="muted">{detail}</span>}

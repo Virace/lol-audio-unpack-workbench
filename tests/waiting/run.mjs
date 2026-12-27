@@ -20,6 +20,7 @@ for (const name of readdirSync('dist', { withFileTypes: true })) {
 const required = {
   control: ['阿木木慢目录', '阿狸并发经典', 'ZIP 取消', 'ZIP 完成', '短请求', '检索失败', '减少动效下重试'],
   handoff: ['目录返回到等待层卸载', '错误返回到等待层卸载'],
+  maps: ['Web 大地图取消', 'LAU 大地图取消'],
   overlap: ['关联事件时下载', '改选后迟到的下载与关联回报'],
   stages: ['阿木木首进跨阶段'],
 };

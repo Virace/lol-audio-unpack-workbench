@@ -8,6 +8,7 @@ import { Icon } from '../shared/Icon';
 import { OrbitProgress } from '../shared/OrbitProgress';
 import { ReadFeedback, useDisplayStage } from '../shared/ReadFeedback';
 import { rosterName } from '../shared/roster';
+import { has } from '../shared/runtime';
 import { nameOf } from '../skins/skin-model';
 import type { ReadStage, Source, SourceModel } from './find-source';
 import { isLargeCdnMap, type CatalogEntry } from './roster-model';
@@ -52,7 +53,32 @@ function MapNotice({ load }: { load(): void }) {
   );
 }
 
+// 和清单历史一样按站点保存。本机与网页即使在同一宿主下也各自确认一次。
+let mapNoticeAccepted = false;
+function mapNoticeKey() {
+  if (has('setup')) return 'lau.mapNotice.native.v1';
+  if (has('browserPreferences')) return 'lau.mapNotice.web.v1';
+}
+
+export function rememberMapLoad() {
+  if (mapNoticeAccepted) return;
+  mapNoticeAccepted = true;
+  const key = mapNoticeKey();
+  try {
+    if (key) localStorage.setItem(key, 'done');
+  } catch {
+    // 偏好不可写时仍在这次挂载内生效。
+  }
+}
+
 export function confirmMapLoad(entry: CatalogEntry, load: () => void) {
+  const key = mapNoticeKey();
+  try {
+    if (!mapNoticeAccepted && key) mapNoticeAccepted = localStorage.getItem(key) === 'done';
+  } catch {
+    // 无法读到已有记录时仍保留首次确认。
+  }
+  if (mapNoticeAccepted) return load();
   showDialog(() => t(`加载「${rosterName(entry)}」？`, `Load ${rosterName(entry)}?`), <MapNotice load={load} />);
 }
 
