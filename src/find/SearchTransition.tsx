@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { $ } from '../shared/common';
 import { closeDialog, DialogFooter, showDialog } from '../shared/dialog';
@@ -118,6 +119,17 @@ export function startTransition(current: SourceModel, source: Source, cancel: ()
     stage = next;
     if (shown) render();
   }
+  function present(update: () => void) {
+    // 列表、错误和等待层分属不同的根。只在首次交出可见等待时一起提交，再解除交互锁。
+    if (shown && !closed) {
+      flushSync(() => {
+        update();
+        root.render(null);
+      });
+      shown = false;
+    } else update();
+    finish();
+  }
   // 媒体可以先于事件呈现。取消或首次呈现后不再接管后续检索的锁和动效。
   function finish() {
     if (closed) return;
@@ -132,5 +144,5 @@ export function startTransition(current: SourceModel, source: Source, cancel: ()
     if (opener && document.activeElement === document.body) opener.focus({ preventScroll: true });
   }
   signal.addEventListener('abort', finish, { once: true });
-  return { onStage, finish };
+  return { onStage, present };
 }

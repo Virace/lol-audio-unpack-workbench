@@ -51,6 +51,7 @@ aube run build
 - `aube run check`: Runs TypeScript checks across the UI, contract, examples, and public entry point, plus Prettier checks on scripts.
 - `aube run build` / `aube run watch`: Builds (or watches) static output into `dist/`.
 - After changes to waiting feedback, search, or downloads, build first and run `aube run test:waiting --session <session-id>` in a dedicated foreground BSK browser session. The command navigates that tab, mounts the current `dist/` output and controls backend responses locally. Add `--trace <new-file>` to save frame data or `--fault replay` to confirm a restart fails the check.
+- Run `node tests/waiting/site.mjs --session <session-id> --site <site-zip>` in a dedicated foreground session to test both archived components against the real Riot CDN. It opens Amumu with the 16.24 manifest pair and switches to Ahri. By default it enters as soon as the early entry button appears. Add `--full` to wait for portraits or `--trace <new-file>` to save frame data.
 - Keep [aube-workspace.yaml](aube-workspace.yaml) intact for React type resolution and third-party license collection, and commit `aube-lock.yaml` with dependency updates. Search terms, ability names, labels, and business messages are supplied by the backend at startup.
 
 ### Next Steps

@@ -391,8 +391,7 @@ async function enter(
   function present() {
     if (signal.aborted) return;
     recentEntries();
-    refresh();
-    transition.finish();
+    transition.present(refresh);
   }
   const reading = readSource(current, catalog, {
     number: prepared.number,

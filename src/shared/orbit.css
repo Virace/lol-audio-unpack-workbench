@@ -113,7 +113,8 @@ body[data-theme='light'] .orbit-theme {
   .orbit-progress .progress-art { width: 62px; }
   .progress-transfer { margin-top: 2px; }
 }
-@container waiting (height < 210px) {
+/* 重排时容器可能暂按零高度求值，此时 display:none 会取消 SVG 子层的旋转。 */
+@container waiting (0px < height < 210px) {
   #result-progress .progress-art { display: none; }
 }
 @container waiting (height < 145px) {
