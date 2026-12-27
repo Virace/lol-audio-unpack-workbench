@@ -15,7 +15,7 @@ try {
     import('./backend/dist/backend.js'),
     fetch(new URL('./lau-resources-v1.json', import.meta.url)),
   ]);
-  if (!response.ok) throw new Error('Resource bundle unavailable');
+  if (!response.ok) throw new Error('Resource bundle HTTP ' + response.status);
   const backend = createBackend(await response.json());
   instance = mountWorkbench(container, backend, { directoryHandles: true });
   window.addEventListener('pagehide', (event) => {
@@ -23,7 +23,8 @@ try {
   });
   await instance.ready;
   container.dataset.ready = 'true';
-} catch {
+} catch (error) {
+  console.error('LAU startup failed', container.dataset.build, error);
   instance?.close();
   container.setAttribute('role', 'alert');
   container.textContent = zh

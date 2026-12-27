@@ -103,34 +103,53 @@ export async function prepare({ reader, prior, environment, github, candidate, r
 
   const entries = [entry];
   const builds = new Set([entry.build]);
+  const staged = new Set();
+  const stage = (file, data) => write(file, data, 'stage');
+  const catalogFor = (entries) => ({ schema: 1, environment, entries });
+  const encode = (data) => Buffer.from(JSON.stringify(data, null, 2) + '\n');
+  let current;
   for (const file of ['index.html', '_headers', 'versions.json']) write(file, candidate.read(file));
   for (const [file, data] of assets) write(file, data);
   write(path(entry.sha256), candidate.bytes);
   for (const { load, ...old } of previous) {
-    if (old.id === entry.id) {
-      assert.deepEqual(old, entry, '相同组合的历史归档不一致');
-      continue;
-    }
+    if (old.id === entry.id) assert.deepEqual(old, entry, '相同组合的历史归档不一致');
     // 两次换版后，最早打开的页面仍能按原路径加载。只换宿主且资源不变时不占用一代。
     const retain = builds.size < 3 && !builds.has(old.build);
-    if (!production && !retain) continue;
-    const bytes = await load();
+    // 准备版要保留旧站的完整目录。不能在新入口生效前淘汰最早一代。
+    const keepOld = staged.size < 3 && !staged.has(old.build);
+    const bytes = old.id === entry.id ? candidate.bytes : await load();
     assert(sha(bytes) === old.sha256 && bytes.length === old.size, '无法保留原站归档');
-    if (retain || old.id === prior.id) {
+    stage(path(old.sha256), bytes);
+    if (retain || keepOld) {
       const site = openSite(bytes, old.sha256);
       assert.deepEqual(site.entry, old);
-      if (old.id === prior.id) assert.deepEqual(site.version, prior);
+      if (old.id === prior.id) {
+        assert.deepEqual(site.version, prior);
+        current = site;
+      }
+      if (keepOld) {
+        staged.add(old.build);
+        for (const [file, data] of site.assets) stage(file, data);
+      }
       if (retain) {
         builds.add(old.build);
         for (const [file, data] of site.assets) write(file, data);
       }
     }
+    if (old.id === entry.id || (!production && !retain)) continue;
     entries.push(old);
     write(path(old.sha256), bytes);
   }
-  const catalog = { schema: 1, environment, entries };
-  write('site-history.json', Buffer.from(JSON.stringify(catalog, null, 2) + '\n'));
-  return { candidate, changed: true, catalog };
+  const catalog = catalogFor(entries);
+  write('site-history.json', encode(catalog));
+  if (!prior) return { candidate, changed: true, catalog };
+  const original = catalogFor(previous.map(({ load, ...item }) => item));
+  for (const file of ['index.html', '_headers', 'versions.json']) stage(file, current.read(file));
+  stage('site-history.json', encode(original));
+  if (!staged.has(entry.build)) {
+    for (const [file, data] of assets) stage(file, data);
+  }
+  return { candidate, changed: true, catalog, stage: { candidate: current, catalog: original } };
 }
 
 export async function checkDeployment(reader, { candidate, catalog }) {

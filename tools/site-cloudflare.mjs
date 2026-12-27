@@ -47,12 +47,22 @@ export function cloudflare({ name }) {
     return { deployment: active.id, version };
   }
 
-  function upload(siteId) {
+  function upload(siteId, stage = false) {
     const output = join(RUNNER_TEMP, 'version-' + siteId + '.jsonl');
     const { WEB_ACTIONS_TOKEN, GH_TOKEN, GITHUB_TOKEN, ...env } = process.env;
     execFileSync(
       join(RUNNER_TEMP, 'node_modules/.bin/wrangler'),
-      ['versions', 'upload', '--config', 'wrangler.jsonc', '--name', name, '--message', 'LAUW ' + siteId],
+      [
+        'versions',
+        'upload',
+        '--config',
+        'wrangler.jsonc',
+        '--name',
+        name,
+        '--message',
+        'LAUW ' + siteId,
+        ...(stage ? ['--assets', 'site-stage'] : []),
+      ],
       {
         env: { ...env, WRANGLER_OUTPUT_FILE_PATH: output, WRANGLER_SEND_METRICS: 'false' },
         stdio: 'inherit',

@@ -1,5 +1,7 @@
 {
   "name": "lauw",
+  "main": "tools/site-missing.mjs",
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,

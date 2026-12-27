@@ -9,55 +9,90 @@ import { siteReader } from './site-http.mjs';
 import { ui } from './site-releases.mjs';
 
 async function retry(check) {
-  for (let attempt = 0; ; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     try {
       return await check();
     } catch (error) {
-      if (attempt >= 5) throw error;
+      console.error(new Date().toISOString(), '核验失败，第', attempt, '轮', error.message.slice(0, 300));
+      if (attempt >= 6) throw error;
       await delay(5000);
     }
   }
 }
 
-export async function deploy({ worker, reader, active, prior, plan, confirm, verify = retry }) {
-  const { candidate, changed } = plan;
-  const { id, sha256 } = candidate.entry;
-  if (!changed) {
+// 本次实测两种入口并存数十秒。给准备版留出传播时间，之后重新实读，单点不能证明全球就绪。
+const settle = () => delay(60_000);
+
+export async function deploy({ worker, reader, active, prior, plan, confirm, verify = retry, wait = settle }) {
+  const { candidate, changed, stage } = plan;
+  const { id, sha256, build } = candidate.entry;
+  async function guard(expected) {
     await confirm();
+    assert.deepEqual(await reader.current(), prior, '站点已切换');
+    assert.deepEqual(await worker.current(), expected, 'Worker 部署已变化');
+  }
+  if (!changed) {
+    await guard(active);
     await checkDeployment(reader, plan);
+    await reader.missing(build, active.version);
     console.log('当前组合已上线，跳过上传', id);
     return;
   }
-  console.log('准备切换', prior?.id, '→', id, sha256, '原 Worker 版本', active.version);
+  console.log('准备切换', prior?.id, '→', id, sha256, '构建', build, '原 Worker 版本', active.version);
+  const prepared = stage && worker.upload('stage-' + id, true);
   const version = worker.upload(id);
-  // 上传版本不分配流量。慢操作结束后，在环境锁内再核对目标和现有部署。
-  assert.deepEqual(await worker.current(), active, 'Worker 部署已变化');
-  assert.deepEqual(await reader.current(), prior, '站点已切换');
-  await confirm();
-  try {
-    await worker.activate(version, id);
-    await verify(async () => {
-      assert.equal((await worker.current()).version, version);
-      await checkDeployment(reader, plan);
+  let fallback = active;
+  let owned;
+  async function activate(next, message, expected) {
+    await guard(expected);
+    fallback = expected;
+    console.log('切换 Worker', message, next);
+    owned = { version: next };
+    await worker.activate(next, message);
+  }
+  async function check(expected, target, extra) {
+    return verify(async () => {
+      const live = await worker.current();
+      assert.equal(live.version, expected);
+      if (owned?.deployment) assert.deepEqual(live, owned);
+      owned = live;
+      await reader.missing(build, expected);
+      await checkDeployment(reader, target);
+      if (extra && extra.build !== target.candidate.version.build) await reader.checkAssets(extra);
     });
+  }
+  try {
+    if (stage) {
+      await activate(prepared, 'stage ' + id, active);
+      await check(prepared, stage, candidate.version);
+      console.log('旧入口与新旧资源核验通过，等待准备版传播', prepared);
+      await wait();
+      await check(prepared, stage, candidate.version);
+    }
+    await activate(version, id, owned ?? active);
+    await check(version, plan, prior);
   } catch (error) {
-    // 仅撤回这次失败的切换。若另有部署接管，禁止覆盖。
+    // 切入口后撤至已验证的准备版，两个入口打开的页面都能继续加载。
     const live = await worker.current();
-    if (live.version === version) {
-      await worker.activate(active.version, 'restore ' + active.version);
+    if (owned && live.version === owned.version && (!owned.deployment || live.deployment === owned.deployment)) {
+      await worker.activate(fallback.version, 'restore ' + fallback.version);
       await verify(async () => {
-        assert.equal((await worker.current()).version, active.version);
+        assert.equal((await worker.current()).version, fallback.version);
         assert.deepEqual(await reader.current(), prior);
+        if (stage && fallback.version === prepared) {
+          await checkDeployment(reader, stage);
+          await reader.checkAssets(candidate.version);
+        }
       });
-      console.error('上线核对失败，已恢复原 Worker 版本', active.version);
+      console.error('上线核对失败，已恢复原入口', fallback.version);
     }
     throw error;
   }
   console.log('已核对站点、缓存、全部组件和归档', id, version);
 }
 
-function write(file, bytes) {
-  const dest = join('site-dist', file);
+function write(file, bytes, phase) {
+  const dest = join(phase === 'stage' ? 'site-stage' : 'site-dist', file);
   mkdirSync(dirname(dest), { recursive: true });
   writeFileSync(dest, bytes, { flag: 'wx' });
 }
@@ -111,6 +146,7 @@ async function main() {
   }
   const restore = mode === 'restore' && event.inputs.site_sha256;
   mkdirSync('site-dist');
+  mkdirSync('site-stage');
   const plan = await prepare({ reader, prior, environment, github, candidate, restore }, write);
   await deploy({ worker, reader, active, prior, plan, confirm });
 }
