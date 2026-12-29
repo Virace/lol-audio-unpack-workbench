@@ -141,6 +141,7 @@ function editablePreferences() {
     open_after_export,
     save_visible,
     save_preview,
+    separate,
   } = settings;
   return {
     display_names,
@@ -160,6 +161,7 @@ function editablePreferences() {
     open_after_export,
     save_visible,
     save_preview,
+    separate,
   };
 }
 
@@ -515,6 +517,12 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             onChange={setDelivery}
             organized={!!boot || !!capabilities.delivery.zip}
           />
+          {has('batch') &&
+            toggle(
+              'separate',
+              'separate',
+              t('批量导出时按来源保留副本', 'Keep separate copies by source in batch exports'),
+            )}
           {boot &&
             has('folder') &&
             directories.desktop &&

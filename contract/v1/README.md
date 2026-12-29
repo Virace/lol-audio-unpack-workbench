@@ -8,6 +8,10 @@
 
 Web 1.4.0 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。握手接受同一主版本内更高的次版本。API 1.0 至 1.2 的提供方须升级后才能挂载，旧版 LAU 可继续使用随包页面。可选能力仍按声明独立启用。
 
+本机新页面按 [StartQuery](wire-tasks.ts) 提交精确导出、批量导出或仅保存到库。仅保存沿用 `archive`，不带格式、命名、路径、分组及硬链接。精确选择保留第一次勾选的事件。共用同一服务的旧包仍可按 `LegacyStartQuery` 提交 `audit`，任务、历史、报告仍能读出该值。新页面只展示旧诊断。已安装和可回退的旧页面仍需服务端旧分支。见[本机任务](operations.md#一次提交包括什么)及[样本](examples/http.ts)。浏览器下载的范围与回执不变。
+
+本机可独立声明 [`retainWem`](operations.md#试听参数及保存)。仅在当前游戏来源按请求保留已经取得的完整 WEM。旧服务、库内读取及浏览器不启用。未声明时沿用原有 `autoSave` 和显式偏好。提供方须区分未设置与明确关闭，单独报告保存失败。新旧页面按实际制品配对，最低 API 和资源格式不变。
+
 本机安装包可在 `features` 中声明 [lauUpdate](lau-update.md)，同时提供状态、手查、日志、设置和提醒五个具名扩展。使用 `backend.version` 和服务端选定的附件。4.0.0-pre.1 和未声明该能力的后端无更新入口、查询或写入。后续 V4 每个平台一份便携包，保留 `package: "full"`。GitHub 检查地址指向 `lau-updates` 分支的渠道清单，附件指向对应版本的 Release，按[线路和包](lau-update.md#线路和包)使用同一代理前缀。已发行的 Web 1.4.0 仍要求包型后缀，无法显示新版下载。接入时核对配套静态包与契约的清单摘要，最低 API 和资源格式不变。见[类型示例](examples/lau-update.ts)。
 
 v1 可按名称独立协商 [prepareSource 与 readProgress](reading.md)。前者依赖头像能力，以独立的候选句柄预备可复用名单和图标，正式 `open` 只通过上下文绑定候选，失败不替换来源。后者在调用上下文接收读取进度和脱敏诊断，与下载进度分开。共享读取只取消退出的订阅，允许在取消后补报既有物理尝试的诊断。两项均缺省关闭，不改变本机 HTTP 正文和最低 API 版本。见[类型示例](examples/reading.ts)。
@@ -106,6 +110,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 | 能力 | 需要同时满足 |
 | --- | --- |
 | `library`、`favorites`、`autoSave` | `library` 与 `sources` 内的同名值一致。收藏需要库和 `profile`。自动保存需要库及明确开启的用户偏好 |
+| `retainWem` | 本机 `setup`、`library`、`parameters`。参数与试听分别接受 `retain_wem:true`，不得为保存额外读取原件 |
 | `setup`、`migration`、`picker`、`folder` | 本机设置使用 `setup`，迁移依赖设置。工作台在当前站点记住首次教程已完成或跳过。选目录和打开文件夹分别声明，受当前系统可用性限制 |
 | `preselection` | 依赖 `setup`。同时声明 `riotCdn` 时提供 [`inspectPreselection`](riot-cdn.md#两个提供方的分工) |
 | `tasks`、`batch`、`saveSingle` | 交付到 `task` 需要任务查询，批量和任务旁路另存还需要 `task` 交付。任务优先于直接交付 |
@@ -139,6 +144,10 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 工作台也接受地图的 `name_en`（地图名）和 `title_en`（默认模式名）。检索和批量处理共用一份来源名单，媒体库复用相同的字段解释，详见[名单与界面语言](operations.md#英雄名单与界面语言)。
 
 ## English quick start
+
+New local tasks use [StartQuery](wire-tasks.ts) for selection exports, batch exports and library-only saves. An `archive` request carries the source, targets and audio filters without output options. Keep `audit` available to installed and rollback clients via `LegacyStartQuery` and preserve diagnostic history. See the [HTTP examples](examples/http.ts).
+
+Local providers with `setup`, `library` and `parameters` may advertise `retainWem`. For `save:false, retain_wem:true`, retain complete WEM data obtained during probing or playback. Never fetch it just to save a copy. Report per-position `retention` separately from audio parameters and use the existing playback save receipt. Older clients and browser downloads keep their existing behavior.
 
 CDN providers may advertise `classicChampions` in `features` and implement `extensions.classicChampions(input, ctx)` (local POST `/api/classic-champions`). See the [single and full queries](examples/riot-cdn.ts). Return only verified Classic entries, list unresolved aliases in `missing`, and return `metadata: false` with two empty arrays for GAME alone. Honor cancellation and source expiry. Existing providers can omit this feature. It changes neither permissions nor confirmed selections.
 

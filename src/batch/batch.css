@@ -152,7 +152,7 @@
 
 .batch .right-scroll { padding: 16px 16px 18px; scrollbar-gutter: stable; }
 #batch-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; font-size: 12px; }
-#batch-filter-options, #batch-action-options { display: contents; }
+#batch-filter-options { display: contents; }
 .batch .choice-strip > .fchip {
   background: transparent; font-weight: 600;
 }
@@ -168,8 +168,6 @@
 }
 #batch-options .seg { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #batch-options .seg button { height: 28px; padding-inline: 3px; }
-#batch-options .batch-actions { padding: 3px; background: var(--surface-2); }
-#batch-options .batch-actions button { height: 31px; }
 #batch-options .batch-contents { grid-template-columns: repeat(4, minmax(0, 1fr)) 1.25fr; }
 #batch-options:lang(en) .batch-contents { grid-template-columns: .75fr 1fr .85fr 1.05fr 1.15fr; }
 #batch-options:lang(en) .batch-contents button { padding-inline: 1px; }
@@ -193,12 +191,13 @@
   .batch-sample { gap: 6px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .batch-advanced[open] > .batch-fields, #batch-action-options > :not(button) { animation: reveal-content .16s ease-out; }
+  .batch-advanced[open] > .batch-fields { animation: reveal-content .16s ease-out; }
 }
 .batch .batch-grouping { gap: 8px 16px; }
 .batch-option { display: flex; align-items: center; gap: 7px; cursor: pointer; line-height: 20px; }
 #batch-hardlink .batch-hint { margin-top: 6px; }
-#batch-go { height: 36px; }
+.batch-submit { display: grid; gap: 6px; padding: 10px 16px; border-top: 1px solid var(--border); }
+#batch-go { min-height: 36px; }
 .batch-error { color: var(--err); font-size: 12px; overflow-wrap: anywhere; }
 .batch dialog,
 .batch-results {

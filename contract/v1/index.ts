@@ -72,6 +72,8 @@ export type Feature =
   | 'gameNames'
   | 'parameters'
   | 'autoSave'
+  /** 本机可在参数读取和试听时保留已经取到的完整 WEM。 */
+  | 'retainWem'
   | 'sharing'
   | 'family'
   | 'classicChampions'

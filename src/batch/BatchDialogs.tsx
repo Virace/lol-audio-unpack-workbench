@@ -213,7 +213,6 @@ export function ConfirmTask({
     {
       export: 'Confirm export',
       archive: 'Confirm archive',
-      audit: 'Confirm audit',
     }[payload.action],
   );
   // 只预览第一个目标，首项为空时仍可提交其余目标。确认与预览共用当次选择。
@@ -285,68 +284,66 @@ export function ConfirmTask({
       <div>
         <b>{versionLabel(label)}</b>
       </div>
-      {payload.action !== 'audit' && (
-        <>
-          <div>
-            {t('音频内容', 'Audio')} ·{' '}
-            {lobby
-              ? t('仅英雄选人阶段的', 'Lobby only · ') + lobbyLabel('all')
-              : filterLabels()[filter] + (payload.lobby ? t(' · 含', ' · Includes ') + lobbyLabel(filter) : '')}
+      <>
+        <div>
+          {t('音频内容', 'Audio')} ·{' '}
+          {lobby
+            ? t('仅英雄选人阶段的', 'Lobby only · ') + lobbyLabel('all')
+            : filterLabels()[filter] + (payload.lobby ? t(' · 含', ' · Includes ') + lobbyLabel(filter) : '')}
+        </div>
+        {uncertain && (
+          <label className="batch-option">
+            <input type="checkbox" checked={manual} onChange={(e) => setManual(e.currentTarget.checked)} />
+            {t('仅本次筛除共用音频（可能无结果）', 'Exclude shared audio this time (may be empty)')}
+          </label>
+        )}
+        {uncertain && (
+          <div className="batch-hint">
+            {t(
+              '共用范围尚未核实，本次请手动选择。',
+              'Sharing is unverified. Choose the scope manually for this batch.',
+            )}
           </div>
-          {uncertain && (
-            <label className="batch-option">
-              <input type="checkbox" checked={manual} onChange={(e) => setManual(e.currentTarget.checked)} />
-              {t('仅本次筛除共用音频（可能无结果）', 'Exclude shared audio this time (may be empty)')}
-            </label>
-          )}
-          {uncertain && (
-            <div className="batch-hint">
-              {t(
-                '共用范围尚未核实，本次请手动选择。',
-                'Sharing is unverified. Choose the scope manually for this batch.',
+        )}
+        {empty ? (
+          <div role="status">{t('当前范围没有匹配的音频。', 'No audio matches this selection.')}</div>
+        ) : shared ? (
+          <div role="status">
+            {t(
+              '所选音频全部共用，仅独有将没有结果。此次导出不会更改偏好。',
+              'All audio is shared. Unique only would export nothing. This exception won’t change your preference.',
+            )}
+          </div>
+        ) : (
+          has('sharing') &&
+          range.hasHero && (
+            <>
+              {audio && !ask && !uncertain && audio.kind !== 'same' && (
+                <strong>
+                  {uniqueOnly
+                    ? t('仅导出独有音频', 'Unique audio only')
+                    : t('包含共用音频', 'Include shared audio')}
+                  {count(uniqueOnly ? audio.unique : audio.total)}
+                </strong>
               )}
-            </div>
-          )}
-          {empty ? (
-            <div role="status">{t('当前范围没有匹配的音频。', 'No audio matches this selection.')}</div>
-          ) : shared ? (
-            <div role="status">
-              {t(
-                '所选音频全部共用，仅独有将没有结果。此次导出不会更改偏好。',
-                'All audio is shared. Unique only would export nothing. This exception won’t change your preference.',
+              <div className="batch-hint">
+                {scopeHint(ask || (exporting?.unique_only ?? payload.unique_only), lobby, range.includesMap)}
+              </div>
+              {ask && (
+                <label className="batch-option">
+                  <input
+                    id="remember-batch"
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(e) => setRemember(e.currentTarget.checked)}
+                  />
+                  {t('记住我的选择，下次不再询问', 'Remember my choice and don’t ask again')}
+                </label>
               )}
-            </div>
-          ) : (
-            has('sharing') &&
-            range.hasHero && (
-              <>
-                {audio && !ask && !uncertain && audio.kind !== 'same' && (
-                  <strong>
-                    {uniqueOnly
-                      ? t('仅导出独有音频', 'Unique audio only')
-                      : t('包含共用音频', 'Include shared audio')}
-                    {count(uniqueOnly ? audio.unique : audio.total)}
-                  </strong>
-                )}
-                <div className="batch-hint">
-                  {scopeHint(ask || (exporting?.unique_only ?? payload.unique_only), lobby, range.includesMap)}
-                </div>
-                {ask && (
-                  <label className="batch-option">
-                    <input
-                      id="remember-batch"
-                      type="checkbox"
-                      checked={remember}
-                      onChange={(e) => setRemember(e.currentTarget.checked)}
-                    />
-                    {t('记住我的选择，下次不再询问', 'Remember my choice and don’t ask again')}
-                  </label>
-                )}
-              </>
-            )
-          )}
-        </>
-      )}
+            </>
+          )
+        )}
+      </>
       {classicWarning && range.hasHero && <div className="batch-error">{classicWarning()}</div>}
       {range.failures
         .filter((f) => f.checked)
@@ -388,7 +385,7 @@ export function ConfirmTask({
         <>
           <div>
             {formats[payload.format]}
-            {payload.format !== 'wem' && ' · ' + samples[payload.sample_format]}
+            {payload.sample_format && ' · ' + samples[payload.sample_format]}
             {payload.group_type && t(' · 按类型', ' · By type')}
             {payload.group_event && t(' · 按事件', ' · By event')}
             {!payload.separate && (
@@ -400,40 +397,31 @@ export function ConfirmTask({
           <CopyWarning options={payload} />
         </>
       )}
-      {payload.action === 'audit' ? (
-        <div className="batch-hint">
-          {t(
-            '只检查对应关系，不写入媒体库或导出文件。',
-            'Checks event links without writing to the library or exporting files.',
-          )}
-        </div>
-      ) : (
-        has('library') && (
-          <>
-            <div>
-              {isExport
-                ? t('原件同时保留在媒体库', 'Originals also saved to the library')
-                : batchActionLabel('archive')}
-              <div className="mono">{library}</div>
-            </div>
-            <div className="batch-hint">
-              {isExport && payload.hardlink
+      {has('library') && (
+        <>
+          <div>
+            {isExport
+              ? t('原件同时保留在媒体库', 'Originals also saved to the library')
+              : batchActionLabel('archive')}
+            <div className="mono">{library}</div>
+          </div>
+          <div className="batch-hint">
+            {isExport && payload.hardlink
+              ? t(
+                  '原始文件与库内原件须在同一卷，共用一份数据。原地修改会影响原件。WAV 单独保存。',
+                  'Hard links require the same drive as the library. In-place edits affect the original. WAV files are saved separately.',
+                )
+              : isExport
                 ? t(
-                    '原始文件与库内原件须在同一卷，共用一份数据。原地修改会影响原件。WAV 单独保存。',
-                    'Hard links require the same drive as the library. In-place edits affect the original. WAV files are saved separately.',
+                    '媒体库保留原件，导出文件另占空间。',
+                    'The library keeps the originals. Exports use additional space.',
                   )
-                : isExport
-                  ? t(
-                      '媒体库保留原件，导出文件另占空间。',
-                      'The library keeps the originals. Exports use additional space.',
-                    )
-                  : t(
-                      '相同内容只保存一份。可离线试听，之后按需导出。',
-                      'Identical files are stored once. Listen offline or export them later.',
-                    )}
-            </div>
-          </>
-        )
+                : t(
+                    '相同内容只保存一份。可离线试听，之后按需导出。',
+                    'Identical files are stored once. Listen offline or export them later.',
+                  )}
+          </div>
+        </>
       )}
     </Dialog>
   );

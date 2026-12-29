@@ -117,6 +117,15 @@ type Action = 'repeat' | 'retryFailed' | 'retry';
 
 function Actions({ record, task, ctx, blocked }: Omit<Props, 'names'>) {
   const [error, setError] = useState<{ cause: unknown; requestId?: string }>();
+  if (record.action === 'audit')
+    return (
+      <p className="batch-hint">
+        {t(
+          '旧版事件检查按目标核对事件与音频的关联，未生成导出文件。',
+          'This earlier audit checked event links for each target. It produced no exported files.',
+        )}
+      </p>
+    );
   const { output, folder, reveal_file } = task?.result ?? {};
   const retry = task && ['cancelled', 'failed', 'partial'].includes(record.status);
   async function send(action: Action) {
@@ -147,7 +156,7 @@ function Actions({ record, task, ctx, blocked }: Omit<Props, 'names'>) {
   return (
     <>
       <div className="record-actions">
-        {record.repeatable && button('repeat', t('重新执行', 'Repeat export'))}
+        {record.action === 'export' && record.repeatable && button('repeat', t('重新执行', 'Repeat export'))}
         {has('retry') && task?.retryable && button('retryFailed', t('仅重试失败项', 'Retry failed items only'))}
         {has('retry') && retry && button('retry', t('按原范围重试', 'Retry original selection'))}
         {has('folder') && directories.desktop && output && (

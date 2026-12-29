@@ -113,7 +113,7 @@ export interface Operations<Binary = Uint8Array> extends LauUpdateOperations {
   cover: Operation<CoverQuery, Binary>;
   'item-icon': Operation<TrackScope & { id: number }, Binary>;
   parameters: Operation<ProbeQuery, Probe[]>;
-  pcm: Operation<Omit<PreviewQuery, 'save'>, PcmInfo>;
+  pcm: Operation<Omit<PreviewQuery, 'save' | 'retain_wem'>, PcmInfo>;
   preview: Operation<PreviewQuery, string>;
   waveform: Operation<Key, Waveform | null>;
   'preview-save': Operation<Key, PreviewSave>;

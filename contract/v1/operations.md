@@ -61,7 +61,7 @@
 
 **首次确认存储位置。** 当 `init.onboarding` 为真且本次挂载尚未确认存储位置时，先打开清单或临时预选的游戏，成功后调用 `setup({action:'output',root,onboarding:true,previous_root})`。`previous_root` 沿用 `init.custom` 的原值。服务在设置锁内校验，原位置已变或需迁移时拒绝。成功时只保存存储位置，不设置默认客户端。保存失败不切换来源。
 
-统一偏好服务在 `profile.settings` 提供已生效的 `format`、`sample_format` 和 `open_browser`，缺省分别为 `wem`、`pcm16` 和 `false`。导出时以本次选择为准。
+统一偏好服务在 `profile.settings` 提供已保存的 `format`、`sample_format` 和 `open_browser`。缺省时页面优先用 `wav`、`pcm16` 和 `false`。导出时以[本次选择](#一次提交包括什么)为准。
 
 **偏好和收藏。** `Preferences` 枚举全部可写键。未写入的值由页面使用默认值，主题和颜色模式会从旧配置转换。开关必须为布尔值。`volume` 为 0 至 1，`speed` 为 0.5、0.75、1 或 1.5 倍，`left/right` 为正有限宽度（CSS 像素）或 `null`，`device` 是设备标识。`ui_language` 与声音语言互不影响。收藏的 `key/stamp/source` 是非空字符串。目录来源的 `scope` 保留 `client` 和 `locale`，即使已有 `library` 也要保留。清单收藏提交 `source_ref + source_stamp + locale`。服务入库后返回含 `library` 和 `locale` 的离线位置、原 `origin` 和稳定的 `key`，不持久化会话引用。取消收藏用服务返回的键。`id/asset_id` 是无符号 32 位编号，`bytes` 非负。`owner/context/title/object` 等只用于展示，`preferred` 记录选中的原始事件名。收藏和偏好采用白名单，未列出的字段不要提交。
 
@@ -154,7 +154,11 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 
 ## 试听、参数及保存
 
-业务层的 [PreviewSession](./playback.ts) 由 `openPreview` 创建，接入流程见[播放会话说明](./playback.md)。以下是 LAU 适配器的内部调用，基础端可以直接供给自己的播放实现。自动入库受 `autoSave`、游戏来源和用户偏好共同控制。仅打开页面不能默认为用户开通保存。
+业务层的 [PreviewSession](./playback.ts) 由 `openPreview` 创建，接入流程见[播放会话说明](./playback.md)。以下是 LAU 适配器的内部调用，基础端可以直接供给自己的播放实现。旧页面的额外保存受 `autoSave`、游戏来源和显式偏好共同控制。旧工具省略保存意图时仍为只读。
+
+本机声明 `retainWem` 后，游戏目录与 CDN 的参数和试听可传 `save:false, retain_wem:true`。服务端仍须复核原会话、范围、凭据、位置和当前库。新页面对未设置的浏览、试听偏好默认请求保留，明确关闭的对应操作不请求。缺能力、库内位置、大厅 OGG 和旧只读请求不附加该字段。命中参数、只读头部、局部获取、失败和取消均不能为了保存补取正文。完整 WEM 已取得才允许登记，内容与来源关系一起提交后才报已存。切库或换源后丢弃迟到回报。不得把旧 `save:true` 当作相同语义。
+
+参数结果按位置另附 `retention:{status:"saved"|"skipped"|"failed"}`，失败附公开错误与可选请求号。保存失败仍可返回时长、声道与采样率。无回执不能推断已保存。试听沿用 `preview-save`，已受理的保存独立于播放结束。见[示例](examples/http.ts)。
 
 | POST | 归属与能力 | 输入、返回和边界 |
 | --- | --- | --- |
@@ -162,7 +166,7 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 | `pcm` | 仅保留旧入口 · 读 | 给单个完整位置，探测首块，不启动播放。返回格式、采样率、声道数、总帧数 `play_samples`、首块帧数 `first_frames`（最多 4096）、`ready_ms`、`ignore_loop:true`、`played:false`，响应为 JSON。 |
 | `preview` | 本机实现 · `openPreview` · 登记 | 给单个完整位置和可选 `save`（默认 false）。返回 JSON 字符串 `key`，仅当前进程有效。最多 32 个在册，满时淘汰最早一项。缺来源、凭据变化或服务关闭时不得继续播放旧选择。 |
 | `waveform` | 本机实现 · `preview.waveform` · 读 | `{key}` 得 `null`（已失效）或 `{peaks:[]}`（尚未开始）。解码后有时长、采样率、声道及最多 64 段按时间排列的峰值。发生错误时保留请求号和错误。 |
-| `preview-save` | 本机实现 · `autoSave` · 读 | `{key}` 得 `waiting/saving/saved/failed/skipped` 中的 `status`。失败有错误和可选请求号。播放结束或切条不代表入库结束。 |
+| `preview-save` | 本机实现 · `autoSave` 或 `retainWem` · 读 | `{key}` 得 `waiting/saving/saved/failed/skipped` 中的 `status`。失败有错误和可选请求号。播放结束或切条不代表入库结束。 |
 | `release` | 本机实现 · `openPreview` · 释放 | `{key}` 使后续读取失效并释放对应缓存，返回 JSON `null`。重复释放无害，已排队的保存仍会继续。 |
 
 ### GET `/preview/{key}`
@@ -191,7 +195,7 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 | `library-usage` | 可选扩展 · `library` · 读 | `{}` 统计自动入库原件的 `bytes/count`，按内容摘要和是否大厅原件去重。只读索引，有警告时标明不完整，不替代文件校验。 |
 | `batch-music` | 可选扩展 · `batch` · 读 | 传 `BatchSource`，仅接受英雄。按目标 ID 返回 `{skins}` 或单目标错误。查询每位英雄全部含音乐的款式，再与皮肤选择取交集。空数组和查询失败分开。 |
 | `export-preview` | 可选扩展 · `exportPreview` · 读 | 指定 `item`、`format` 和布局选项，或给出 `kind:"batch",action:"export"` 的完整批量导出选项。返回 `{folder,stem,suffix}[]`。不创建目录或交付文件。 |
-| `start` | 公共能力 · `delivery.targets` 含 task · 写 | 提交 `StartQuery`，选择型导出、批量导出、批量入库或审计。返回 `Task` 快照，表示已受理，结果以终态为准。批量另需 `batch`，跟踪需 `tasks`。 |
+| `start` | 公共能力 · `delivery.targets` 含 task · 写 | 提交 `StartQuery`，精确导出、批量导出或仅保存到媒体库。返回 `Task` 快照，表示已受理，结果以终态为准。批量另需 `batch`，仅保存还需 `library`，跟踪需 `tasks`。 |
 | `save-single` | 可选扩展 · `saveSingle` · 写 | 运行中的主批次允许一次独立另存。传 `alongside` 为当前主任务字符串 ID，提交恰好一项、`save_as:true`，禁止硬链接、按事件分组或重试字段。成功直接返回 `SingleResult`。 |
 
 ### 分页和全选
@@ -207,10 +211,14 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 
 1. `kind:"selection"` 必须使用 `action:"export"`。给非空 `items` 或 `library_groups`，二选一。允许跨已授权范围，按首次出现的范围与 `stamp` 分组。组内同一 `id + source` 只处理一次，以第一次勾选的 `preferred` 命名，同号不同来源都保留。可选 `filename` 仅供单位置另存。
 2. 工作台在超过 1000 条且全为库内选择时使用 `library_groups`。每组为 `[scope,source,numbers,events,stamp?]`，其中 `scope.library` 必需。`numbers` 保留组内顺序，元素为 `[id,eventIndex]`。下标从 0 开始，指向该组 `events` 内的事件名或 `null`。`stamp` 省略时取 `scope.library`，两者不同必须单列。压缩后仍受请求体上限约束。
-3. `kind:"batch"` 要求 `batch`。`action` 可为 export（交付）、archive（入库）或 audit（只检查，仍产生任务记录）。`scope` 指向游戏客户端及音频语言，带回打开时的 `source_stamp`。旧调用漏传时 LAU 在首次受理时固定，后续重试沿用。`builds` 可保留版本信息，不能代替来源凭据。
+3. `kind:"batch"` 要求 `batch`。`action` 为 `export` 或 `archive`。`scope` 指向游戏客户端或已打开的清单及配音，带回打开时的 `source_stamp`。旧调用漏传时 LAU 在首次受理时固定，后续重试沿用。`builds` 可保留版本信息，不能代替来源凭据。
 4. `targets` 必须非空，`id` 使用英雄别名或 `map:N`，不得重复。英雄的 `skins` 省略或为 `null` 表示全部，显式数组必须非空。地图不能附皮肤列表。`object/name/mode` 供汇总同一对象及区分模式。服务按目标键排序，使同一英雄的普通版在经典版之前。`filter` 默认 all，另可选 VO、SFX、MUS 或 category，最后一种需要非空 `category`。审计只接受 all 或 category。大厅限定类别 Lobby 不能含地图。`lobby` 控制附带英雄大厅声音，`unique_only` 只处理独立内容，默认均关闭，分别受 `lobby`、`sharing` 限制。
 
-**导出选项。** 本机 `output` 是明确的本机输出目录。`format` 取 wem（保留完整原件，大厅为 OGG）、wav 或 both。`sample_format` 默认 pcm16，还可用 pcm24、pcm32、float 或 auto。`save_as` 标明另存，`hardlink` 控制硬链接，`organized` 切换目录组织方式，`include_version` 控制版本目录，`ignore_revision` 控制是否忽略修订号。`group_type/group_event/separate` 仅在组织目录时生效，分别按类型、事件分组及保留独立副本。按事件分组或分别输出时会保留不同路径。以上开关默认为 false。`start`、`save-single` 和 `export-preview` 按请求的界面语言固定动作标签，游戏名称按[本次选择](#游戏资料与导出名称)生成。切语言只更新显示和后续新选择。
+仅保存沿用 `archive` 的原件和来源登记，沿用 `archive_errors`。只发送任务标识、来源、目标和最终范围，不带任何 `OutputOptions`，不生成导出文件、链接或 WAV，不改收藏。旧页面与直接回退包仍可通过同一 `start` 发 `LegacyStartQuery` 的 `audit`，只检查关系。新页面不创建、重试或重跑诊断。保留原任务、事件关系、日志和报告的读取。CLI 和脚本的诊断不由此接口变更。
+
+**导出选项。** 本机 `output` 是明确的本机输出目录。`format` 取 wem（保留完整原件，大厅为 OGG）、wav 或 both。纯原件省略 `sample_format`，其余显式发送 pcm16、pcm24、pcm32、float 或 auto。`save_as` 标明另存，`hardlink` 仅用于原件输出，纯 WAV 省略。`organized` 切换目录组织方式，`include_version` 控制版本目录，`ignore_revision` 控制是否忽略修订号。`group_type/group_event/separate` 仅在组织目录时生效，分别按类型、事件分组及保留独立副本。按事件分组或分别输出时会保留不同路径。以上开关默认为 false。`start`、`save-single` 和 `export-preview` 按请求的界面语言固定动作标签，游戏名称按[本次选择](#游戏资料与导出名称)生成。切语言只更新显示和后续新选择。
+
+本机 `profile.settings` 中未设格式时可省略 `format`，工作台优先选 WAV。已显式保存原件时，配置的 `original` 或历史 `wem` 在页面上均以 `wem` 表达。旧服务若一律返回 `wem`，工作台保留该值。仅本次草稿不写全局配置，CLI 的无偏好默认值独立。
 
 声明 `delivery.keepOgg:true` 时，目录导出的 wav 只转换 WEM，both 额外保留 WEM 原件。OGG 在三种模式下均只写一份原件，预览也只列 `.ogg`。这适用于新提交的导出，历史任务沿用原记录。
 

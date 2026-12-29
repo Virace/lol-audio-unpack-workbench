@@ -119,7 +119,7 @@ export function DeliveryFields({
       {!has('setup') && !capabilities.delivery.targets.includes('task') && (
         <Locked label={t('原件使用硬链接', 'Use hard links for originals')} />
       )}
-      {capabilities.delivery.targets.includes('task') && (
+      {capabilities.delivery.targets.includes('task') && has('library') && (
         <div id="link-option" hidden={values.format === 'wav' || alongside}>
           <label>
             <input

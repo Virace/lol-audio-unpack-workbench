@@ -19,6 +19,7 @@ for (const name of readdirSync('dist', { withFileTypes: true })) {
 // 继续发现新增用例，同时防止缺少文件或提前返回时，剩余用例全部通过。
 const required = {
   choices: ['装备按需读取'],
+  delivery: ['导出前读取艾希'],
   control: ['阿木木慢目录', '阿狸并发经典', 'ZIP 取消', 'ZIP 完成', '短请求', '检索失败', '减少动效下重试'],
   handoff: ['目录返回到等待层卸载', '错误返回到等待层卸载'],
   maps: ['Web 大地图取消', 'LAU 大地图取消'],
@@ -37,6 +38,7 @@ if (!plan.length || (group && !groups.includes(group)) || (fault && !plan.includ
 const reports = await runChecks({ files, session, trace, plan, fault });
 for (const name of plan) {
   const result = reports.find((r) => r.scenario === name);
+  if (name === 'delivery' && !result.deliveryDone) throw Error('未完成批量导出与仅保存检查');
   if (name === 'choices' && result.choices?.steps.at(-1)?.[0] !== 'source')
     throw Error('未完成批量确认与历史重试');
   const finished = new Set(

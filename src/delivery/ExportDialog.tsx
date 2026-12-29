@@ -9,7 +9,7 @@ import { DeliveryFields, deliveryPreferences } from './DeliveryFields';
 import { clearProblem, closeDialog, DialogFooter, PathField, problem, showDialog, toast } from '../shared/dialog';
 import { useExportAvailability } from '../tasks/ExportButton';
 import { formats, type ExportFormat, type SampleFormat } from './formats';
-import { persist, settings } from '../settings/preferences';
+import { settings } from '../settings/preferences';
 import type { Task } from '../tasks/task-types';
 import { canSaveOne, organizedOptions, selectionLabel } from '../tasks/task-view';
 import { CopyWarning, copyWarnings } from '../tasks/TaskWarnings';
@@ -18,7 +18,7 @@ import type { SelectionItem as Item } from '../shared/track-types';
 type Layout = ReturnType<typeof organizedOptions> &
   ReturnType<typeof exportNameOptions> & { format: ExportFormat };
 type ExportOptions = Layout & {
-  sample_format: SampleFormat;
+  sample_format?: SampleFormat;
   save_as?: boolean;
   hardlink?: boolean;
   filename?: string;
@@ -180,7 +180,7 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
   const checking = has('exportPreview') && !!request && !files;
   const disabled =
     submitting || !allowed || !root || checking || (single && has('exportPreview') && !files?.length);
-  const hardlink = !alongside && format !== 'wav' && preferences.hardlink;
+  const hardlink = has('library') && !alongside && format !== 'wav' && preferences.hardlink;
   const merge = !single && !layout.group_event;
 
   async function send() {
@@ -188,8 +188,8 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
     clearProblem();
     const payload = selectionPayload(items, root, {
       ...layout,
-      sample_format,
-      hardlink,
+      ...(format !== 'wem' && { sample_format }),
+      ...(hardlink && { hardlink }),
       save_as: alternate,
       filename: single ? filename.trim() : undefined,
     });
@@ -197,7 +197,6 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
     try {
       if (alongside) await ctx.independent(payload, alongside);
       else await ctx.start(payload);
-      void persist(preferences);
       if (submit.current) closeDialog();
     } catch (error) {
       problem(error);
@@ -261,8 +260,8 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
         />
         <small>
           {t(
-            '导出后记住格式设置。另存目录和路径选项仅本次有效。',
-            'Format settings are saved after export. The alternate folder and path options apply only to this task.',
+            '以上选项仅本次有效。可在「设置 → 存储与导出」修改默认值。',
+            'These options apply once. Change defaults in Settings → Storage & export.',
           )}
         </small>
       </details>

@@ -13,10 +13,11 @@ import { ConfirmTask, PasteTargets, type Confirmation } from './BatchDialogs';
 import { TaskHistory } from '../tasks/TaskHistory';
 import { TaskProgress } from '../tasks/TaskProgress';
 import { active, batchTaskLabel } from '../tasks/task-view';
-import { persist, versionLabel } from '../settings/preferences';
+import { versionLabel } from '../settings/preferences';
 import {
   buildPayload,
   defaultOutput,
+  deliveryDefaults,
   onlyLobby,
   onlyMusic,
   type BatchContext,
@@ -44,8 +45,6 @@ export type BatchPage = {
   finished?: { message: () => string; open?: (() => void) | null };
 };
 
-const preferences = ['hardlink', 'format', 'sample_format', 'group_type', 'group_event', 'separate'] as const;
-
 function useDraft(draft: BatchDraft, closeHistory: () => void) {
   const [state, setState] = useState(draft.state);
   const [resetKey, setResetKey] = useState(0);
@@ -70,13 +69,6 @@ function useDraft(draft: BatchDraft, closeHistory: () => void) {
       }
       if (changes.preset) closeHistory();
       setState(next);
-      if (!has('profile')) return;
-      for (const key of preferences) {
-        if (changes[key] !== undefined && next[key] !== previous[key]) {
-          // persist 已向用户报告保存失败。表单仍保留本次选择。
-          void persist({ [key]: next[key] }).catch(() => {});
-        }
-      }
     },
     [draft, closeHistory],
   );
@@ -208,7 +200,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
     ctx
       .start({ ...payload, label })
       .then(() => {
-        if (payload.action === 'export' && !signal.aborted) reset();
+        if (!signal.aborted && dialog.state === draft.state) patch(deliveryDefaults(ctx.settings));
       })
       .catch(report);
   }
@@ -258,7 +250,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
       />
       <aside className="col col-right">
         <div className="right-hd">
-          <b>{t('批量任务', 'Batch task')}</b>
+          <b>{t('音频导出', 'Audio export')}</b>
           <span className="batch-hint" data-tip={sourceTitle}>
             {versionLabel(sourceTitle)}
           </span>
@@ -270,19 +262,17 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
           {finished?.message()}
           {finished?.open && <button onClick={finished.open}>{t('打开目录', 'Open folder')}</button>}
         </div>
-        <div className="right-scroll">
-          <BatchDelivery
-            source={source}
-            state={state}
-            range={range}
-            patch={patch}
-            library={ctx.settings.library}
-            busy={busy || classics.pending}
-            browse={browse}
-            reset={reset}
-            start={start}
-          />
-        </div>
+        <BatchDelivery
+          source={source}
+          state={state}
+          range={range}
+          patch={patch}
+          library={ctx.settings.library}
+          busy={busy || classics.pending}
+          browse={browse}
+          reset={reset}
+          start={start}
+        />
       </aside>
       <History
         {...page}

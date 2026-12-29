@@ -225,7 +225,12 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
   }
 
   async function retry(record: TaskRecord, failedOnly: boolean) {
-    if (!has('retry') || ctx.task?.id !== record.task_id)
+    if (
+      !has('retry') ||
+      ctx.task?.id !== record.task_id ||
+      record.action === 'audit' ||
+      ctx.task.action === 'audit'
+    )
       throw new Error(
         t('当前任务已变化，请重新选择任务记录', 'The task has changed. Select it again in Task history.'),
       );
@@ -271,7 +276,7 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
   }
 
   async function repeat(record: TaskRecord) {
-    if (blocked() || !has('history') || !record.repeatable) return;
+    if (blocked() || !has('history') || !record.repeatable || record.action !== 'export') return;
     const { id } = record;
     if (!id)
       throw new Error(t('这条任务记录已不存在，请刷新列表', 'This record no longer exists. Refresh the list.'));

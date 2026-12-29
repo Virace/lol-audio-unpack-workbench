@@ -12,6 +12,7 @@ import type {
   Skin,
   Task,
   TaskSummary,
+  LegacyStartQuery,
   PreviewStreamRequest,
   PreviewStreamResponse,
 } from '../operations';
@@ -432,15 +433,55 @@ export const compact = {
   library_groups: [[saved, track.source, [[track.id, 0]], [event.name]]],
 } satisfies Examples['start']['input'];
 
+const range = {
+  kind: 'batch',
+  scope,
+  source_stamp: source.source_stamp,
+  filter: 'all',
+  lobby: true,
+  unique_only: false,
+} as const;
 export const batch = {
+  ...range,
+  targets: [{ id: entry.id, skins: [0] }, { id: 'map:0' }],
+  action: 'export',
+  label: '导出两个目标',
+  submission: 'submission-f',
+  output,
+  format: 'wav',
+  sample_format: 'pcm16',
+  organized: true,
+  group_type: true,
+} satisfies Examples['start']['input'];
+
+export const libraryOnly = {
+  ...range,
+  targets: [{ id: entry.id, skins: [0] }],
+  action: 'archive',
+  label: '仅保存英雄原件',
+  submission: 'submission-g',
+} satisfies Examples['start']['input'];
+
+/** 旧包与报告仍可能包含诊断。 */
+export const audit = {
   kind: 'batch',
   action: 'audit',
   label: '检查两个目标',
   scope,
   source_stamp: source.source_stamp,
-  submission: 'submission-f',
+  submission: 'legacy-h',
   targets: [{ id: entry.id, skins: [0] }, { id: 'map:0' }],
-} satisfies Examples['start']['input'];
+} satisfies LegacyStartQuery;
+
+export const probeWem = {
+  input: { scope: base, stamp, items: [location], save: false, retain_wem: true },
+  output: [{ ...audio, retention: { status: 'failed', error: '媒体库不可写' } }],
+} satisfies Examples['parameters'];
+
+export const previewWem = {
+  input: { ...item, save: false, retain_wem: true },
+  output: key.key,
+} satisfies Examples['preview'];
 
 export const unchanged = {
   input: { ...base, with_events: true, known_stamp: stamp },
