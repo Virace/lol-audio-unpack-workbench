@@ -105,14 +105,33 @@ export async function runSources(env) {
     );
     const stop = watchSearch(side + ' 大地图取消');
     const cancelled = await request(22, true);
-    await until('等待出现', () => query('.map-load-actions button'));
-    await sleep(330);
+    const waiting = await until('等待出现', () =>
+      query('#result-progress .orbit-progress:has(.map-load-actions .btn)'),
+    );
+    await until('唱片入场', () => waiting.querySelector('.spinning-record'));
+    await sleep(170);
+    // 同一帧内模拟重排的零高度求值。若误收起唱片，恢复布局后原 SVG 上的动画会从头开始。
+    waiting.style.height = '0px';
+    check(waiting.querySelector('.progress-art').getClientRects().length > 0, side + ' 重排时误隐藏唱片');
+    waiting.style.removeProperty('height');
+    cancelled.emit('processing', 32768);
+    await sleep(160);
     await click('.map-load-actions button');
     await ready();
     stop();
     check(cancelled.ctx.signal.aborted, side + ' 未取消读取');
     cancelled.resolve(directory(22));
     const stale = await request(30, true);
+    const short = await until('小高度地图等待', () =>
+      query('#result-progress .orbit-progress:has(.map-load-actions .btn)'),
+    );
+    short.style.height = '329px';
+    check(
+      !short.querySelector('.progress-art').getClientRects().length &&
+        short.querySelector('.map-load-actions button').getClientRects().length,
+      side + ' 小高度没有给取消按钮留出空间',
+    );
+    short.style.removeProperty('height');
     await click('#source');
     await click('.current-source [data-locale=en_US]');
     await click('.apply-locale button');
