@@ -212,7 +212,7 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 1. `kind:"selection"` 必须使用 `action:"export"`。给非空 `items` 或 `library_groups`，二选一。允许跨已授权范围，按首次出现的范围与 `stamp` 分组。组内同一 `id + source` 只处理一次，以第一次勾选的 `preferred` 命名，同号不同来源都保留。可选 `filename` 仅供单位置另存。
 2. 工作台在超过 1000 条且全为库内选择时使用 `library_groups`。每组为 `[scope,source,numbers,events,stamp?]`，其中 `scope.library` 必需。`numbers` 保留组内顺序，元素为 `[id,eventIndex]`。下标从 0 开始，指向该组 `events` 内的事件名或 `null`。`stamp` 省略时取 `scope.library`，两者不同必须单列。压缩后仍受请求体上限约束。
 3. `kind:"batch"` 要求 `batch`。`action` 为 `export` 或 `archive`。`scope` 指向游戏客户端或已打开的清单及配音，带回打开时的 `source_stamp`。旧调用漏传时 LAU 在首次受理时固定，后续重试沿用。`builds` 可保留版本信息，不能代替来源凭据。
-4. `targets` 必须非空，`id` 使用英雄别名或 `map:N`，不得重复。英雄的 `skins` 省略或为 `null` 表示全部，显式数组必须非空。地图不能附皮肤列表。`object/name/mode` 供汇总同一对象及区分模式。服务按目标键排序，使同一英雄的普通版在经典版之前。`filter` 默认 all，另可选 VO、SFX、MUS 或 category，最后一种需要非空 `category`。审计只接受 all 或 category。大厅限定类别 Lobby 不能含地图。`lobby` 控制附带英雄大厅声音，`unique_only` 只处理独立内容，默认均关闭，分别受 `lobby`、`sharing` 限制。
+4. `targets` 必须非空，`id` 使用英雄别名或 `map:N`，不得重复。英雄的 `skins` 省略或为 `null` 表示全部，显式数组必须非空。地图不能附皮肤列表。`object/name/mode` 供汇总同一对象及区分模式。服务按目标键排序，使同一英雄的普通版在经典版之前。`filter` 默认 all，另可选 VO、SFX、MUS 或 category，最后一种需要非空 `category`。审计只接受 all 或 category。大厅限定类别 Lobby 不能含地图。`lobby` 控制附带英雄大厅声音，`unique_only` 只处理独立内容，省略时均关闭，分别受 `lobby`、`sharing` 限制。工作台批量按英雄默认包含匹配的大厅音频，VO 取选用和禁用台词，SFX 取选人音效，MUS、地图和仅 GAME 不附加。仅选人用 `filter:"category",category:"Lobby",lobby:true`，不套用皮肤的独有偏好。批量导出与仅保存都按本次确认的两项选择提交。独有筛选沿用服务端规则，经典模式会剔除与普通模式共用的大厅声音。精确选择只传已选位置，不附送大厅或再次筛除。
 
 仅保存沿用 `archive` 的原件和来源登记，沿用 `archive_errors`。只发送任务标识、来源、目标和最终范围，不带任何 `OutputOptions`，不生成导出文件、链接或 WAV，不改收藏。旧页面与直接回退包仍可通过同一 `start` 发 `LegacyStartQuery` 的 `audit`，只检查关系。新页面不创建、重试或重跑诊断。保留原任务、事件关系、日志和报告的读取。CLI 和脚本的诊断不由此接口变更。
 

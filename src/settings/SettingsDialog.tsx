@@ -19,7 +19,7 @@ import { Icon } from '../shared/Icon';
 import { DeliveryFields, deliveryPreferences } from '../delivery/DeliveryFields';
 import { OutputDevices } from '../player/OutputDevices';
 import { commitPreferences, settings } from './preferences';
-import { exportChoice, mapNotice } from './operation-choices';
+import { exportChoice, lobbyChoice, mapNotice } from './operation-choices';
 import { applyLibrarySelection, setupRevision } from './native-startup';
 import { nameFallback } from '../shared/game-names';
 import { explainNames } from '../shared/GameNameToggle';
@@ -180,7 +180,8 @@ type Props = {
 function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSaved }: Props) {
   useLanguage();
   const canChoose = has('setup') && has('sharing') && has('batch') && capabilities.delivery.multiple === true;
-  const persistent = has('profile') || has('browserPreferences') || canChoose;
+  const canLobby = has('setup') && has('batch') && has('lobby') && capabilities.delivery.multiple === true;
+  const persistent = has('profile') || has('browserPreferences') || canChoose || canLobby;
   const region = capabilities.preview.region && capabilities.preview.seek;
   const pages: [Section, string][] = [
     ['general', t('常规', 'General')],
@@ -227,6 +228,8 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
     !!capabilities.riotCdn && capabilities.targets.includes('map') && (has('setup') || has('browserPreferences'));
   const [initialMap] = useState(() => (canWarn ? mapNotice.get() : 'ask'));
   const [initialBatch] = useState(() => (canChoose ? exportChoice.get() : 'ask'));
+  const [initialLobby] = useState(() => (canLobby ? lobbyChoice.get() : 'ask'));
+  const [lobby, setLobby] = useState(initialLobby);
   const [notice, setNotice] = useState(initialMap);
   const [batch, setBatch] = useState(initialBatch);
   const [delivery, setDelivery] = useState(deliveryPreferences);
@@ -325,6 +328,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
         closeDialog();
         if (notice !== initialMap) mapNotice.save(notice);
         if (batch !== initialBatch) exportChoice.save(batch);
+        if (lobby !== initialLobby) lobbyChoice.save(lobby);
       }
       onSaved();
       if (changedNames) explainNames();
@@ -463,14 +467,27 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
           {canChoose && (
             <Choice
               id="batch-audio"
-              label={t('批量导出共用音频', 'Shared audio in batch exports')}
+              label={t('批量处理共用音频', 'Shared audio in batches')}
               labels={{
                 ask: t('每次询问', 'Ask every time'),
-                unique: t('仅导出独有音频', 'Unique audio only'),
+                unique: t('仅独有音频', 'Unique audio only'),
                 include: t('包含共用音频', 'Include shared audio'),
               }}
               value={batch}
               onChange={setBatch}
+            />
+          )}
+          {canLobby && (
+            <Choice
+              id="batch-lobby-choice"
+              label={t('批量处理大厅音频', 'Lobby audio in batches')}
+              labels={{
+                ask: t('每次询问', 'Ask every time'),
+                include: t('包含', 'Include'),
+                exclude: t('排除', 'Exclude'),
+              }}
+              value={lobby}
+              onChange={setLobby}
             />
           )}
           {boot && <OutputField boot={boot} value={root} onChange={setRoot} output={output} />}

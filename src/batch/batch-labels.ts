@@ -48,20 +48,13 @@ export function scanSummary({ pending, requests, found, failures }: BatchRange, 
   );
 }
 
-export function scopeHint(unique: boolean, lobby: boolean, includesMap: boolean) {
+export function scopeHint(unique: boolean, includesMap: boolean) {
   if (!unique)
-    return lobby
-      ? t('包含所选模式的共用选人音频。', 'Includes shared lobby audio for the selected modes.')
-      : t('包含所选皮肤共用的声音，无需另选原皮。', 'Includes shared audio even if you skip the base skin.');
-  if (lobby)
-    return t(
-      '若选普通模式，保留全部选人音频。经典模式只取与普通版不同的选人音频。',
-      'Standard keeps all lobby audio. Classic keeps only audio that differs from Standard.',
-    );
+    return t('包含所选皮肤共用的声音，无需另选原皮。', 'Includes shared audio even if you skip the base skin.');
   return (
     t(
-      '普通皮肤跳过与原皮或主款共用的声音，已选原皮保留。经典模式只取普通版所有皮肤都没有的声音。',
-      'Standard skips sounds shared with the base or parent skin. Selected base skins are kept. Classic keeps only sounds absent from all Standard skins.',
+      '普通皮肤跳过与原皮或主款共用的声音，已选原皮保留。经典模式只取普通版没有的声音，含大厅时也如此。',
+      'Standard skips sounds shared with the base or parent skin. Selected base skins are kept. Classic keeps only sounds absent from Standard, including in the lobby.',
     ) + (includesMap ? t('地图不受影响。', ' Maps are unaffected.') : '')
   );
 }

@@ -4,7 +4,10 @@ import { t } from '../shared/i18n';
 
 export type ExportChoice = 'ask' | 'unique' | 'include';
 
-// 本机配置没有这两个字段。沿用清单历史的站点分区，不向提供方提交新键。
+export type LobbyChoice = 'ask' | 'include' | 'exclude';
+export type RememberBatch = { audio?: Exclude<ExportChoice, 'ask'>; lobby?: Exclude<LobbyChoice, 'ask'> };
+
+// 本机配置没有这些字段。沿用清单历史的站点分区，不向提供方提交新键。
 function preference<T extends string>(name: string, values: readonly T[]) {
   function key() {
     const side = has('setup') ? 'native' : has('browserPreferences') ? 'web' : '';
@@ -35,5 +38,6 @@ function preference<T extends string>(name: string, values: readonly T[]) {
   };
 }
 
+export const lobbyChoice = preference<LobbyChoice>('batchLobby', ['ask', 'include', 'exclude']);
 export const mapNotice = preference('mapNotice', ['ask', 'skip'] as const);
 export const exportChoice = preference<ExportChoice>('batchAudio', ['ask', 'unique', 'include']);

@@ -29,8 +29,6 @@ export type BatchState = {
   search: string;
   action: 'export' | 'archive';
   filter: 'all' | 'VO' | 'SFX' | 'MUS' | 'onlyLobby';
-  lobby: boolean;
-  unique_only: boolean;
   output: string;
   saveAs: boolean;
   organized: boolean;
@@ -84,8 +82,6 @@ export function loadDraft(source: Source, options: typeof settings, previous?: B
       tab: 'all',
       search: '',
       filter: 'all',
-      lobby: hasLobby(source),
-      unique_only: false,
       advanced: false,
       ...retained?.state,
       ...deliveryDefaults(options),
@@ -129,8 +125,8 @@ export function buildPayload(
     targets,
     filter: filter === 'onlyLobby' ? ('category' as const) : filter,
     ...(onlyLobby(state) && { category: 'Lobby' }),
-    lobby: hasHero && hasLobby(source) && (onlyLobby(state) || (state.lobby && supportsLobby(filter))),
-    unique_only: has('sharing') && hasHero && (action === 'archive' || !has('setup')) && state.unique_only,
+    lobby: hasHero && hasLobby(source) && (onlyLobby(state) || supportsLobby(filter)),
+    unique_only: false,
   };
   if (action === 'archive') return { ...shared, action };
   const output = cleanPath(state.output);

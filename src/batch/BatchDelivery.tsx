@@ -5,10 +5,10 @@ import { formatNumber, language, t } from '../shared/i18n';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { batchFormats as formats, batchSamples as samples, oggNote } from '../delivery/formats';
 import { Segments } from '../shared/Segments';
-import { onlyLobby, supportsLobby, type BatchState, type Patch, type Source } from './batch-model';
+import { onlyLobby, type BatchState, type Patch, type Source } from './batch-model';
 import { batchActionLabel } from '../tasks/task-view';
 import { batchExportAvailable, supportsTaskFormat } from '../tasks/submission';
-import { filterLabels, lobbyLabel, scopeHint } from './batch-labels';
+import { filterLabels } from './batch-labels';
 import type { BatchRange } from './batch-range';
 
 type Props = {
@@ -279,13 +279,11 @@ function ExportOptions({ state, range, patch, reset, browse, library }: Props) {
 }
 
 function ContentFilters({ source, state, range, patch }: Props) {
-  const heroOptions = !range.selected.length || range.hasHero;
   const lang = language();
   const filterChoices = useMemo(
     () => options(filterLabels()).filter(([filter]) => filter !== 'onlyLobby' || hasLobby(source)),
     [lang, source],
   );
-  const showLobby = heroOptions && hasLobby(source) && supportsLobby(state.filter);
   const audioLabel = t('音频内容', 'Audio');
   const count = range.waiting ? '…' : formatNumber(range.selected.length);
   return (
@@ -302,38 +300,14 @@ function ContentFilters({ source, state, range, patch }: Props) {
           batchKey="filter"
         />
       </div>
-      <div id="batch-filter-options">
-        <label className="batch-option" id="batch-lobby" hidden={!showLobby}>
-          <input
-            type="checkbox"
-            data-field="lobby"
-            checked={state.lobby}
-            onChange={(event) => patch({ lobby: event.currentTarget.checked })}
-          />
-          <span>{showLobby && t('包含', 'Include ') + lobbyLabel(state.filter)}</span>
-        </label>
-        <div id="batch-lobby-info" className="batch-hint" hidden={!onlyLobby(state)}>
+      {onlyLobby(state) && (
+        <div id="batch-lobby-info" className="batch-hint">
           {t(
-            '只处理选用语音、禁用语音和选人音效，按所选模式获取，不分皮肤。',
-            'Only pick and ban lines and champion select SFX for the selected modes. Skins do not affect lobby audio.',
+            '选用、禁用台词和选人音效，按英雄和模式匹配。',
+            'Pick and ban lines and select SFX by champion and mode.',
           )}
         </div>
-        <div
-          id="batch-unique"
-          hidden={(has('setup') && state.action !== 'archive') || !has('sharing') || !heroOptions}
-        >
-          <label className="batch-option">
-            <input
-              type="checkbox"
-              data-field="unique_only"
-              checked={state.unique_only}
-              onChange={(event) => patch({ unique_only: event.currentTarget.checked })}
-            />
-            {t('仅取独有音频', 'Unique audio only')}
-          </label>
-          <div className="batch-hint">{scopeHint(state.unique_only, onlyLobby(state), range.includesMap)}</div>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

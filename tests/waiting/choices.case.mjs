@@ -84,6 +84,7 @@ function setup(report, log) {
   backend.describe = async () => {
     const info = await describe();
     info.capabilities.targets.push('item');
+    info.capabilities.sources.push('library');
     info.capabilities.features.push(
       'tasks',
       'batch',
@@ -91,6 +92,7 @@ function setup(report, log) {
       'multiSkin',
       'family',
       'lobby',
+      'library',
       'items',
       'history',
       'retry',
@@ -153,6 +155,10 @@ function setup(report, log) {
   });
   Object.assign(backend.extensions, {
     profile: async () => ({ settings: { ui_language: 'en', format: 'wem' }, favorites: [], directory: 'sample' }),
+    library: async () => {
+      throw Error('确认不可扫描媒体库');
+    },
+    libraryUsage: async () => ({ count: 0, bytes: 0, warnings: [], warning_details: [] }),
     task: async () => last ?? null,
     exports: async () => [record()],
     taskDetail: async () => record(),
@@ -184,6 +190,8 @@ function setup(report, log) {
     itemIcon: async () => null,
     exportPreview: async (input) => {
       log.previews.push(input);
+      if (log.previewError) throw new Error('read unavailable');
+      if (log.empty === 'first' || (log.empty === 'unique' && input.unique_only)) return [];
       return [{ folder: 'sample', stem: 'first', suffix: '.wem' }];
     },
   });
@@ -277,6 +285,8 @@ export async function runSources(env) {
   const exact = log.starts.shift();
   check(
     exact.kind === 'selection' &&
+      !exact.unique_only &&
+      !exact.lobby &&
       exact.items.length === 3 &&
       exact.items.every((t) => !t.scope.lobby && t.scope.skin_ids.join() === '2'),
     '勾选三条被附加或筛除',
@@ -291,12 +301,34 @@ export async function runSources(env) {
   await select(/2B/);
   const dialog = 'dialog.batch-skins[open]';
   const button = (value) => dialog + ' button[value=' + value + ']';
-  async function open() {
+  const withLobby = '#batch-lobby [data-value=include]';
+  const withoutLobby = '#batch-lobby [data-value=exclude]';
+  async function open(include = false, archive = false) {
     const before = log.reads.length,
       count = log.previews.length;
     await click('#batch-go');
     await until('确认按钮', () => query(dialog + ' [data-submit-task]:enabled'));
-    check(log.previews.length === count + 1 && log.reads.length === before, '确认框额外读取或重复预览');
+    check(
+      log.previews.length === count + Number(!archive) && log.reads.length === before,
+      '确认框额外读取或重复预览',
+    );
+    if (query(withLobby)) {
+      check(
+        query(dialog + ' ' + withLobby + '[aria-pressed=true]') && (archive || log.previews.at(-1).lobby),
+        '大厅未在唯一确认框内默认包含',
+      );
+      if (!include) {
+        await click(withoutLobby);
+        await until(
+          '排除大厅',
+          () => query(dialog + ' [data-submit-task]:enabled') && (archive || !log.previews.at(-1).lobby),
+        );
+      }
+      check(
+        log.previews.length === count + (archive ? 0 : include ? 1 : 2) && log.reads.length === before,
+        '变更大厅范围重复请求',
+      );
+    }
   }
   async function close() {
     await click(dialog + ' .modal-hd button[value=cancel]');
@@ -317,8 +349,21 @@ export async function runSources(env) {
     );
     return task;
   }
-  check(query('#batch-lobby input').checked, '默认未带匹配大厅');
-  await click('#batch-lobby input');
+  check(!query('#batch-lobby,#batch-unique'), '主区仍有共用或大厅选项');
+  await open(true);
+  check(
+    query(withLobby) && query(button('unique')) && query(button('include')) && !query('#remember-batch')?.checked,
+    '未在同一次确认中显示两项范围',
+  );
+  await click('#remember-batch');
+  query(dialog).requestClose();
+  await until('原生取消', () => !query('dialog.batch-skins'));
+  check(
+    !log.starts.length &&
+      !localStorage.getItem('lau.batchLobby.native.v2') &&
+      !localStorage.getItem('lau.batchAudio.native.v2'),
+    '取消仍保存或提交',
+  );
   await open();
   check(
     /20 sounds/.test(text(button('unique'))) && /100 sounds/.test(text(button('include'))),
@@ -368,33 +413,99 @@ export async function runSources(env) {
   await click('#remember-batch');
   const first = await send('unique', true);
   check(first.targets[0].skins.join() === '2', 'B 提交了错误的款式');
+  log.empty = 'unique';
+  const noMatch = log.starts.length;
+  await click('#batch-go');
+  await until('仅独有无文件', () => query('#try-shared:enabled'));
+  check(query(dialog + ' [data-submit-task]:disabled') && !query('#remember-batch'), '未核共用时可交空');
+  await click('#try-shared');
+  await until(
+    '更换为空范围之外的路径',
+    () => query(button('apply') + ':enabled') && !log.previews.at(-1).unique_only,
+  );
+  check(log.starts.length === noMatch && /shared/i.test(text(dialog)), '空预览直接提交');
+  await close();
+  log.empty = '';
   await open();
+  check(!query('#batch-lobby,#remember-batch') && !log.previews.at(-1).lobby, '未沿用排除大厅');
   await send('apply', true);
   await select(/1A/);
   await open();
   check(!query('#remember-batch') && /Export shared/.test(text(button('apply'))), '全共用未保护');
   await send('apply', false);
+  log.empty = 'first';
+  await click('#batch-go');
+  await until('筛选无匹配', () => /No audio matches/.test(text(dialog)));
+  check(query(button('apply') + ':disabled'), '不含共用和包含共用都为空仍可提交');
+  await close();
+  log.empty = '';
+  await click('#batch-library-only');
+  await open(false, true);
+  check(
+    !query('#remember-batch') && /Save shared/.test(text(button('apply'))) && /no|nothing/i.test(text(dialog)),
+    '仅保存全共用时错误沿用独有',
+  );
+  const archived = await send('apply', false);
+  check(
+    archived.action === 'archive' && !('format' in archived) && !('output' in archived),
+    '例外保存带出导出参数',
+  );
   await select(/2B/);
   await open();
   await send('apply', true);
-  async function restore() {
+  async function restore(resetLobby = true) {
     await click('#settings');
     await click('[data-page=delivery]');
     await click('#batch-audio [data-value=ask]');
+    if (resetLobby) await click('#batch-lobby-choice [data-value=ask]');
     await click('#save');
     await until('设置关闭', () => !query('#dialog[open]'));
   }
-  await restore();
+  await restore(false);
   await open();
+  check(!query('#batch-lobby') && query(button('unique')), '共用偏好改变了大厅设置');
   await click('#remember-batch');
   await send('include', false);
   await open();
   await send('apply', false);
   await restore();
+  await click('#batch-library-only');
+  await open(false, true);
+  check(
+    /Save.*20 sounds/.test(text(button('unique'))) &&
+      /100 sounds/.test(text(button('include'))) &&
+      !query('#batch-preview'),
+    '仅保存混入导出预览或文件数',
+  );
+  await close();
+  await select(/1A/);
+  await open(true, true);
+  check(
+    /Save lobby only/.test(text(button('unique'))) && /All in-game audio is shared/.test(text(dialog)),
+    '仅余大厅未提示',
+  );
+  const lobbyStart = log.starts.length;
+  query(button('unique')).click();
+  query(button('unique'))?.click();
+  await until('仅保存大厅一次', () => log.starts.length > lobbyStart && !query('dialog.batch-skins'));
+  const lobbyTask = log.starts.at(-1);
+  check(
+    log.starts.length === lobbyStart + 1 &&
+      lobbyTask.action === 'archive' &&
+      lobbyTask.lobby &&
+      lobbyTask.unique_only &&
+      lobbyTask.targets[0].skins.join() === '1',
+    '大厅被重复提交、扩选或错误排除',
+  );
   await click('[data-b=toggle][data-value=Akali]');
   await click('[data-b=toggle][data-value=Akali]');
+  log.empty = 'first';
   await open();
-  check(!query('#remember-batch') && log.previews.at(-1).targets.length === 2, '全选无差异仍提问或丢失模式');
+  check(
+    !query(button('unique')) && query(withLobby) && log.previews.at(-1).targets.length === 2,
+    '全选无差异仍提问或丢失模式',
+  );
+  log.empty = '';
   const beforeAll = log.starts.length;
   await click(button('apply'));
   await until('同一英雄一次提交', () => log.starts.length > beforeAll && !query('dialog.batch-skins'));
@@ -427,11 +538,14 @@ export async function runSources(env) {
       extra.filter((x) => x === 'SFX').length === 59,
     '整选未覆盖 220 个位置及一组经典新增',
   );
-  await click('#batch-lobby input');
   for (const filter of ['VO', 'SFX', 'onlyLobby']) {
     await click('[data-b=filter][data-value=' + filter + ']');
-    await open();
+    await open(true);
     const p = log.previews.at(-1);
+    check(
+      filter === 'onlyLobby' ? !query('#batch-lobby,#remember-batch') : !!query(withLobby),
+      '仅选人被再次询问或匹配大厅不可排除 ' + filter,
+    );
     check(
       p.lobby && (filter === 'onlyLobby' ? p.category === 'Lobby' : p.filter === filter),
       '大厅类型错误 ' + filter,
@@ -481,7 +595,7 @@ export async function runSources(env) {
     await until('新来源名单', () => query('[data-entry=Akali]'));
     await click('#batch-tab');
     await click('[data-b=toggle][data-value=Akali]');
-    await click('#batch-lobby input');
+    check(!query('#batch-lobby,#batch-unique'), '新来源主区仍显示范围开关');
   }
   await openSource(setup(report, log));
   await select(/2B/);
@@ -513,9 +627,47 @@ export async function runSources(env) {
   await select(/^303/);
   await open();
   check(
-    !query('#remember-batch') && /unverified/i.test(text(dialog)) && !log.previews.at(-1).unique_only,
+    !query(button('unique')) &&
+      /unverified/i.test(text(dialog)) &&
+      /remember.*lobby/i.test(text(dialog)) &&
+      !log.previews.at(-1).unique_only,
     '未知被当成全共用或静默筛除',
   );
   await close();
+  log.previewError = true;
+  await open(true);
+  check(
+    /preview unavailable/i.test(text(dialog)) && !/No audio matches/.test(text(dialog)),
+    '目录读取失败误报无匹配',
+  );
+  await close();
+  log.previewError = false;
+  const service = setup(report, log);
+  const describe = service.describe;
+  service.describe = async () => {
+    const info = await describe();
+    info.capabilities.features = info.capabilities.features.filter((name) => name !== 'lobby');
+    return info;
+  };
+  await openSource(service);
+  await select(/2B/);
+  await open();
+  check(
+    !query('#batch-lobby,[data-value=onlyLobby]') && !log.previews.at(-1).lobby && query(button('unique')),
+    '缺大厅能力仍显示选择或连带丢失共用范围',
+  );
+  const storage = query(dialog).ownerDocument.defaultView.Storage.prototype;
+  let writes = 0;
+  storage.setItem = () => {
+    writes++;
+    throw new DOMException('denied', 'QuotaExceededError');
+  };
+  await click('#remember-batch');
+  await send('include', false);
+  check(writes === 1 && /could not be saved/.test(text('body')), '偏好不可写未提示或干扰本次提交');
+  await open();
+  check(query(button('unique')) && !query('#remember-batch').checked, '保存失败后仍读取临时偏好');
+  await close();
+  step('blocked');
   step('source');
 }

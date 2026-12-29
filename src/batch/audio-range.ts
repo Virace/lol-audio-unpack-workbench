@@ -53,16 +53,14 @@ function targetRange(item: ObjectRange, payload: BatchPayload, family?: Family, 
   const [hero, classic] = item.group;
   if (hero.group === 'map') return same;
   const standard = item.targets.find((t) => t.id === hero.id && !hero.special);
-  const merged = 'separate' in payload && !payload.separate;
-  const onlyLobby = payload.filter === 'category';
-  // 普通侧全选已覆盖所有继承项。按来源另存时仍须考虑经典侧的副本。
-  if (standard && (standard.skins === null || onlyLobby) && (merged || (onlyLobby && item.targets.length === 1)))
-    return same;
+  const merged = payload.action === 'archive' || !payload.separate;
+  // 已选全部普通皮肤时，合并交付已覆盖所有共用位置。
+  if (standard?.skins === null && merged) return same;
   if (item.targets.length !== 1) return unknown;
   const [{ id, skins }] = item.targets;
   const special = classic?.id === id || !!hero.special;
   if (!special && skins?.length === 1 && skins[0] === 0) return same;
-  if (!skins || onlyLobby) return unknown;
+  if (!skins) return unknown;
   const skin = skins[0];
   let result: AudioRange = unknown;
   if (special && family?.classic?.alias === id && skins.length === 1) {
@@ -75,6 +73,7 @@ function targetRange(item: ObjectRange, payload: BatchPayload, family?: Family, 
       link.unique_positions >= 0
     ) {
       if (payload.filter === 'all') result = compare({ total: link.positions, unique: link.unique_positions });
+      else if (!link.unique_positions) result = link.positions ? { kind: 'shared' } : { kind: 'empty' };
       else if (link.positions === link.unique_positions) result = same;
     }
   }
@@ -83,7 +82,7 @@ function targetRange(item: ObjectRange, payload: BatchPayload, family?: Family, 
   } else if (!special && family?.ordinary.alias === id) {
     const { sharing, skins: known } = family.ordinary;
     if (merged && known.length && known.every((s) => skins.includes(s.skin))) return same;
-    if (payload.filter === 'all' && sharing && !skins.includes(0)) {
+    if (sharing && !skins.includes(0)) {
       if (
         skins.every(
           (n) =>
@@ -93,14 +92,16 @@ function targetRange(item: ObjectRange, payload: BatchPayload, family?: Family, 
         )
       )
         result = { kind: 'shared' };
-      else if (skins.length === 1 && sharing.overlap?.[skin]?.paths.length && sharing.independent[skin]?.length)
+      else if (
+        payload.filter === 'all' &&
+        skins.length === 1 &&
+        sharing.overlap?.[skin]?.paths.length &&
+        sharing.independent[skin]?.length
+      )
         result = { kind: 'different' };
     }
   }
-  if (!payload.lobby || payload.filter === 'MUS') return result;
-  // 选人内容另按英雄和模式筛选。不能把局内的零新增当作整批零新增。
-  if (result.kind === 'shared' || result.kind === 'different') return { kind: 'different' };
-  return special || result.kind === 'unknown' ? unknown : same;
+  return result;
 }
 
 export function audioRange(
@@ -109,7 +110,7 @@ export function audioRange(
   selected: ObjectRange[],
   reviews: Map<string, Family>,
 ): AudioRange {
-  if (payload.action !== 'export') return same;
+  // 只比较局内音频。大厅范围独立选择，不能用局内条数代替总数。
   const ranges = selected.map((item) =>
     targetRange(item, payload, reviews.get(item.group[0].id), samples.get(source)),
   );

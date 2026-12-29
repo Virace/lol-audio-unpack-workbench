@@ -1,3 +1,4 @@
+import { Segments } from '../shared/Segments';
 import { Icon } from '../shared/Icon';
 import { has } from '../shared/runtime';
 import type { ClassicWarning } from '../shared/classic-champions';
@@ -17,7 +18,7 @@ import { batchActionLabel, modeText, targetCount } from '../tasks/task-view';
 import { filterLabels, lobbyLabel, scopeHint } from './batch-labels';
 import type { BatchRange } from './batch-range';
 import type { AudioRange } from './audio-range';
-import { exportChoice, type ExportChoice } from '../settings/operation-choices';
+import { exportChoice, lobbyChoice, type RememberBatch } from '../settings/operation-choices';
 
 type DialogProps = {
   title: string;
@@ -194,7 +195,7 @@ type ConfirmProps = Confirmation & {
   library: string;
   label: string;
   busy: boolean;
-  submit: (payload: BatchPayload, remember?: ExportChoice) => void;
+  submit: (payload: BatchPayload, remember?: RememberBatch) => void;
   dismiss: () => void;
 };
 export function ConfirmTask({
@@ -218,29 +219,42 @@ export function ConfirmTask({
   // 只预览第一个目标，首项为空时仍可提交其余目标。确认与预览共用当次选择。
   const source = useMemo(() => ({ library: false, audio: payload.scope.locale }), [payload.scope.locale]);
   const names = useExportNames(source);
-  const [saved] = useState(() => (audio ? exportChoice.get() : 'ask'));
-  const [remember, setRemember] = useState(false);
-  const [manual, setManual] = useState(false);
-  const ask = audio?.kind === 'different' && saved === 'ask';
-  const shared = audio?.kind === 'shared' && saved !== 'include';
-  const uncertain = audio?.kind === 'unknown';
-  const uniqueOnly = !audio
-    ? payload.unique_only
-    : uncertain
-      ? manual
-      : audio.kind === 'different' && saved === 'unique';
-  const exporting = useMemo(
-    () => ('format' in payload ? { ...payload, ...names.options, unique_only: uniqueOnly } : undefined),
-    [payload, names.options, uniqueOnly],
-  );
-  const { files, error } = useExportPreview(exporting);
-  const checking = has('exportPreview') && !!exporting && !files;
-  const isExport = 'format' in payload;
+  const isExport = payload.action === 'export';
   const filter = payload.filter;
   const lobby = filter === 'category';
-  const empty =
-    audio?.kind === 'empty' || (!!audio && payload.targets.length === 1 && !error && files?.length === 0);
+  const [saved] = useState(() => (audio ? exportChoice.get() : 'ask'));
+  const [savedLobby] = useState(() => (payload.lobby && !lobby ? lobbyChoice.get() : 'ask'));
+  const [remember, setRemember] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [tryShared, setTryShared] = useState(false);
+  const [include, setInclude] = useState(savedLobby !== 'exclude');
+  const withLobby = payload.lobby && (lobby || include);
+  const askLobby = payload.lobby && !lobby && savedLobby === 'ask';
+  const uncertain = audio?.kind === 'unknown';
+  const allShared = audio?.kind === 'shared';
+  const comparable = audio?.kind === 'different' || (allShared && withLobby);
+  const ask = comparable && saved === 'ask';
+  const uniqueOnly = uncertain ? manual : comparable && saved === 'unique' && !tryShared;
+  const request = useMemo(
+    () => ({ ...payload, ...('format' in payload && names.options), lobby: withLobby, unique_only: uniqueOnly }),
+    [payload, names.options, withLobby, uniqueOnly],
+  );
+  const { files, error } = useExportPreview(request.action === 'export' ? request : undefined);
+  const checking = has('exportPreview') && isExport && !files;
+  // 首个目标的路径不能代表其余目标。仅在单目标且预览成功时用空结果保护提交。
+  const noFiles = payload.targets.length === 1 && !error && files?.length === 0;
+  const exception = (allShared && !withLobby && saved !== 'include') || tryShared;
+  const empty = (audio?.kind === 'empty' && !withLobby) || noFiles;
   const disabled = busy || checking || empty;
+  const lobbyAlone = withLobby && (audio?.kind === 'empty' || (allShared && (ask || uniqueOnly)));
+  const uniqueLabel = lobbyAlone
+    ? isExport
+      ? t('仅导出大厅音频', 'Export lobby only')
+      : t('仅保存大厅音频', 'Save lobby only')
+    : isExport
+      ? t('仅导出独有音频', 'Export unique audio only')
+      : t('仅保存独有音频', 'Save unique audio only');
+  const includeLabel = t('包含共用音频', 'Include shared audio');
   const count = (n?: number) =>
     n == null ? '' : t('（' + formatNumber(n) + ' 条）', ' (' + formatNumber(n) + ' sounds)');
   return (
@@ -249,24 +263,26 @@ export function ConfirmTask({
       dismiss={dismiss}
       apply={(value) => {
         if (disabled) return;
-        if (ask && exporting && (value === 'include' || value === 'unique'))
-          submit({ ...exporting, unique_only: value === 'unique' }, remember ? value : undefined);
-        else if (!ask && value === 'apply') submit(exporting ?? payload);
+        if (ask ? value !== 'include' && value !== 'unique' : value !== 'apply') return;
+        const choice: RememberBatch = {};
+        if (remember && ask && (value === 'unique' || value === 'include')) choice.audio = value;
+        if (remember && askLobby) choice.lobby = include ? 'include' : 'exclude';
+        submit({ ...request, unique_only: ask ? value === 'unique' : uniqueOnly && !exception }, choice);
       }}
       footer={
         <>
           {ask && !empty ? (
             <>
               <button value="unique" data-submit-task="" className="btn btn-primary" disabled={disabled}>
-                {t('仅导出独有音频', 'Export unique audio only') + count(audio.unique)}
+                {uniqueLabel + (withLobby ? '' : count(audio.unique))}
               </button>
               <button value="include" data-submit-task="" className="btn btn-sec" disabled={disabled}>
-                {t('包含共用音频', 'Include shared audio') + count(audio.total)}
+                {includeLabel + (withLobby ? '' : count(audio.total))}
               </button>
             </>
           ) : (
             <>
-              {shared || empty ? (
+              {exception || empty ? (
                 <button value="cancel" className="btn btn-sec">
                   {t('取消', 'Cancel')}
                 </button>
@@ -274,7 +290,13 @@ export function ConfirmTask({
                 <b>{t('共 ', '') + targetCount(range.selected.length)}</b>
               )}
               <button value="apply" data-submit-task="" className="btn btn-primary" disabled={disabled}>
-                {shared ? t('导出共用音频', 'Export shared audio') : title}
+                {exception
+                  ? isExport
+                    ? t('本次导出共用音频', 'Export shared audio this time')
+                    : t('本次保存共用音频', 'Save shared audio this time')
+                  : lobbyAlone
+                    ? uniqueLabel
+                    : title}
               </button>
             </>
           )}
@@ -284,66 +306,112 @@ export function ConfirmTask({
       <div>
         <b>{versionLabel(label)}</b>
       </div>
-      <>
+      <div>
+        {t('音频内容', 'Audio')} ·{' '}
+        {lobby ? t('仅大厅 · ', 'Lobby only · ') + lobbyLabel('all') : filterLabels()[filter]}
+      </div>
+      {payload.lobby && !lobby && (
         <div>
-          {t('音频内容', 'Audio')} ·{' '}
-          {lobby
-            ? t('仅英雄选人阶段的', 'Lobby only · ') + lobbyLabel('all')
-            : filterLabels()[filter] + (payload.lobby ? t(' · 含', ' · Includes ') + lobbyLabel(filter) : '')}
+          <div className="line wrap">
+            <b>{t('大厅音频', 'Lobby audio')}</b>
+            {askLobby ? (
+              <div id="batch-lobby" className="seg" role="group" aria-label={t('大厅音频', 'Lobby audio')}>
+                <Segments
+                  options={
+                    [
+                      ['include', t('包含', 'Include')],
+                      ['exclude', t('排除', 'Exclude')],
+                    ] as const
+                  }
+                  value={include ? 'include' : 'exclude'}
+                  onChange={(next) => {
+                    setInclude(next === 'include');
+                    setTryShared(false);
+                  }}
+                />
+              </div>
+            ) : withLobby ? (
+              t('包含', 'Included')
+            ) : (
+              t('排除', 'Excluded')
+            )}
+          </div>
+          {withLobby && <div className="batch-hint">{lobbyLabel(filter)}</div>}
         </div>
-        {uncertain && (
-          <label className="batch-option">
-            <input type="checkbox" checked={manual} onChange={(e) => setManual(e.currentTarget.checked)} />
-            {t('仅本次筛除共用音频（可能无结果）', 'Exclude shared audio this time (may be empty)')}
-          </label>
-        )}
-        {uncertain && (
+      )}
+      {uncertain && (
+        <>
           <div className="batch-hint">
             {t(
               '共用范围尚未核实，本次请手动选择。',
               'Sharing is unverified. Choose the scope manually for this batch.',
             )}
           </div>
-        )}
-        {empty ? (
-          <div role="status">{t('当前范围没有匹配的音频。', 'No audio matches this selection.')}</div>
-        ) : shared ? (
-          <div role="status">
-            {t(
-              '所选音频全部共用，仅独有将没有结果。此次导出不会更改偏好。',
-              'All audio is shared. Unique only would export nothing. This exception won’t change your preference.',
-            )}
-          </div>
-        ) : (
-          has('sharing') &&
-          range.hasHero && (
-            <>
-              {audio && !ask && !uncertain && audio.kind !== 'same' && (
-                <strong>
-                  {uniqueOnly
-                    ? t('仅导出独有音频', 'Unique audio only')
-                    : t('包含共用音频', 'Include shared audio')}
-                  {count(uniqueOnly ? audio.unique : audio.total)}
-                </strong>
-              )}
-              <div className="batch-hint">
-                {scopeHint(ask || (exporting?.unique_only ?? payload.unique_only), lobby, range.includesMap)}
-              </div>
-              {ask && (
-                <label className="batch-option">
-                  <input
-                    id="remember-batch"
-                    type="checkbox"
-                    checked={remember}
-                    onChange={(e) => setRemember(e.currentTarget.checked)}
-                  />
-                  {t('记住我的选择，下次不再询问', 'Remember my choice and don’t ask again')}
-                </label>
-              )}
-            </>
-          )
-        )}
-      </>
+          <label className="batch-option">
+            <input type="checkbox" checked={manual} onChange={(e) => setManual(e.currentTarget.checked)} />
+            {t('仅本次筛除共用音频（可能无结果）', 'Exclude shared audio this time (may be empty)')}
+          </label>
+        </>
+      )}
+      {empty ? (
+        <div role="status">
+          {t('当前范围没有匹配的音频。', 'No audio matches this selection.')}
+          {noFiles && uniqueOnly && !uncertain && (
+            <button
+              id="try-shared"
+              type="button"
+              className="btn btn-sec btn-xs"
+              onClick={() => setTryShared(true)}
+            >
+              {t('本次改为包含共用音频', 'Try including shared audio this time')}
+            </button>
+          )}
+        </div>
+      ) : exception ? (
+        <div role="status">
+          {t(
+            '仅独有将没有结果。可返回或仅本次包含共用音频，不改变共用偏好。',
+            'Unique only would give no results. Go back or include shared audio this time without changing your preference.',
+          )}
+        </div>
+      ) : (
+        <>
+          {lobbyAlone && (
+            <div role="status">
+              {ask
+                ? t(
+                    '局内音频全部共用。仅独有时只处理匹配的大厅音频。',
+                    'All in-game audio is shared. Unique only keeps matching lobby sounds.',
+                  )
+                : t('仅处理匹配的大厅音频。', 'Only matching lobby sounds will be processed.')}
+            </div>
+          )}
+          {audio && !ask && !uncertain && audio.kind !== 'same' && !lobbyAlone && (
+            <strong>
+              {uniqueOnly ? uniqueLabel : includeLabel}
+              {!withLobby && count(uniqueOnly ? audio.unique : audio.total)}
+            </strong>
+          )}
+          {audio && (comparable || uncertain) && (
+            <div className="batch-hint">{scopeHint(ask || uniqueOnly, range.includesMap)}</div>
+          )}
+        </>
+      )}
+      {!empty && (ask || askLobby) && (
+        <label className="batch-option">
+          <input
+            id="remember-batch"
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.currentTarget.checked)}
+          />
+          {ask && askLobby
+            ? t('记住大厅和共用音频的选择', 'Remember my lobby and shared audio choices')
+            : askLobby
+              ? t('记住大厅音频的选择', 'Remember my lobby choice')
+              : t('记住共用音频的选择', 'Remember my shared audio choice')}
+        </label>
+      )}
       {classicWarning && range.hasHero && <div className="batch-error">{classicWarning()}</div>}
       {range.failures
         .filter((f) => f.checked)
@@ -417,8 +485,8 @@ export function ConfirmTask({
                     'The library keeps the originals. Exports use additional space.',
                   )
                 : t(
-                    '相同内容只保存一份。可离线试听，之后按需导出。',
-                    'Identical files are stored once. Listen offline or export them later.',
+                    '相同内容只保存一份。已有原件直接复用，完成后查看新增数量。',
+                    'Existing originals are reused. See how many were added when saving finishes.',
                   )}
           </div>
         </>
