@@ -10,6 +10,8 @@ Web 1.4.0 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。�
 
 本机新页面按 [StartQuery](wire-tasks.ts) 提交精确导出、批量导出或仅保存到库。仅保存沿用 `archive`，不带格式、命名、路径、分组及硬链接。精确选择保留第一次勾选的事件。共用同一服务的旧包仍可按 `LegacyStartQuery` 提交 `audit`，任务、历史、报告仍能读出该值。新页面只展示旧诊断。已安装和可回退的旧页面仍需服务端旧分支。见[本机任务](operations.md#一次提交包括什么)及[样本](examples/http.ts)。浏览器精确勾选的 ZIP 预览与交付均使用 `unique_only:false`，不再提供二次筛除开关。其他 v1 调用方仍可明确请求独有筛选，回执继续兼容。
 
+本机按目标导出和仅保存时，`lobby` 和音频类型决定大厅范围，`unique_only` 只筛选局内音频。两个字段可同时为真。提供方使用同一规则做路径预览和实际交付。首目标没有路径不能断定其余目标也为空。旧服务会连带筛掉经典模式共用的大厅声音，两字段及握手版本无法区分该行为，需核对同一批次的服务和工作台制品。旧包与历史保留原记录，重试不改写选择。见 [classicWithLobby](examples/http.ts)。
+
 本机回执使用任务结果的实际计数和落点。[逐项失败](operations.md#当前任务报告和历史)可附已有的 `stage`，缺少阶段时按原错误展示，旧记录无需迁移。重试只传当前主任务标识，不以当前设置重建范围。
 
 本机可独立声明 [`retainWem`](operations.md#试听参数及保存)。仅在当前游戏来源按请求保留已经取得的完整 WEM。旧服务、库内读取及浏览器不启用。未声明时沿用原有 `autoSave` 和显式偏好。提供方须区分未设置与明确关闭，单独报告保存失败。新旧页面按实际制品配对，最低 API 和资源格式不变。
@@ -148,6 +150,8 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 ## English quick start
 
 New local tasks use [StartQuery](wire-tasks.ts) for selection exports, batch exports and library-only saves. An `archive` request carries the source, targets and audio filters without output options. Keep `audit` available to installed and rollback clients via `LegacyStartQuery` and preserve diagnostic history. See the [HTTP examples](examples/http.ts).
+
+For batch exports and library-only saves, apply `unique_only` to in-game audio. Keep all matching lobby sounds selected by `lobby` and the audio filter, including shared Classic lines. Both fields can be true. Preview and delivery must agree. An empty path example for the first target says nothing about later targets. Older local services may also remove shared Classic lobby sounds. Test the actual paired artifacts because the handshake is unchanged. Preserve historical requests for retries.
 
 Local providers with `setup`, `library` and `parameters` may advertise `retainWem`. For `save:false, retain_wem:true`, retain complete WEM data obtained during probing or playback. Never fetch it just to save a copy. Report per-position `retention` separately from audio parameters and use the existing playback save receipt. Older clients and browser downloads keep their existing behavior.
 

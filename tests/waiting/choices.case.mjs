@@ -477,6 +477,26 @@ export async function runSources(env) {
     '旧确认框状态、迟到卸载或取消操作污染下一次确认',
   );
   await close();
+  await open(true);
+  check(
+    /in-game audio only/i.test(text(dialog)) &&
+      /matching lobby sounds are kept/i.test(text(dialog)) &&
+      !/40 sounds|98 sounds/.test(text(dialog)),
+    '经典独有提示仍剔除大厅或将局内计数当作完整范围',
+  );
+  await click(button('unique'));
+  await until('经典独有保留匹配大厅', () => log.starts.length > submitted && !query(dialog));
+  const classic = log.starts.at(-1);
+  check(
+    log.starts.length === submitted + 1 &&
+      classic.targets.length === 1 &&
+      classic.targets[0].id === 'Jade_Akali' &&
+      classic.targets[0].skins.join() === '302' &&
+      classic.unique_only &&
+      classic.lobby &&
+      classic.filter === 'all',
+    '经典独有提交覆盖已选大厅或扩大了目标',
+  );
   await select(/^303/);
   await open();
   check(

@@ -462,6 +462,16 @@ export const libraryOnly = {
   submission: 'submission-g',
 } satisfies Examples['start']['input'];
 
+/** 仅筛选经典模式局内的独有内容，仍保留匹配的英雄大厅音频。 */
+export const classicWithLobby = {
+  ...range,
+  targets: [{ id: 'Jade_Lux', skins: [302], object: 'Lux', mode: 'classic' }],
+  unique_only: true,
+  action: 'archive',
+  label: '保存经典独有音频和英雄大厅',
+  submission: 'submission-classic',
+} satisfies Examples['start']['input'];
+
 /** 旧包与报告仍可能包含诊断。 */
 export const audit = {
   kind: 'batch',

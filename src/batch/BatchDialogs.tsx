@@ -393,7 +393,7 @@ export function ConfirmTask({
             </strong>
           )}
           {audio && (comparable || uncertain) && (
-            <div className="batch-hint">{scopeHint(ask || uniqueOnly, range.includesMap)}</div>
+            <div className="batch-hint">{scopeHint(ask || uniqueOnly, range.includesMap, withLobby)}</div>
           )}
         </>
       )}
