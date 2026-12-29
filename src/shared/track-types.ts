@@ -4,7 +4,7 @@ export const types = ['ALL', 'VO', 'SFX', 'MUS', 'other'] as const;
 
 import type {
   TrackScope,
-  AudioInfo,
+  Probe,
   RawEvent,
   Subject,
   TrackNames,
@@ -64,7 +64,7 @@ export type Track = {
   category?: string;
   events?: (Pick<EventInfo, 'name' | 'category'> &
     Partial<Pick<EventInfo, 'label' | 'group' | 'tag' | 'detail'>>)[];
-  info?: AudioInfo | (ErrorRecord & { error: string });
+  info?: Probe;
 };
 
 export type Section = {

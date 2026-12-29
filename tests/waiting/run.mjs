@@ -20,6 +20,7 @@ for (const name of readdirSync('dist', { withFileTypes: true })) {
 const required = {
   choices: ['装备按需读取'],
   skins: ['阿卡丽皮肤来源'],
+  scroll: ['滚动参数前的目录'],
   delivery: ['导出前读取艾希'],
   library: ['切库前检索英雄'],
   control: ['阿木木慢目录', '阿狸并发经典', 'ZIP 取消', 'ZIP 完成', '短请求', '检索失败', '减少动效下重试'],
@@ -40,6 +41,7 @@ if (!plan.length || (group && !groups.includes(group)) || (fault && !plan.includ
 const reports = await runChecks({ files, session, trace, plan, fault });
 for (const name of plan) {
   const result = reports.find((r) => r.scenario === name);
+  if (name === 'scroll' && !result.scrollDone) throw Error('未完成滚动与保存回放');
   if (name === 'skins' && !result.skinsDone) throw Error('未完成普通与经典的筛选和选择');
   if (name === 'library' && !result.libraryDone) throw Error('未完成来源切换与离线库检查');
   if (name === 'delivery' && !result.deliveryDone) throw Error('未完成批量导出与仅保存检查');

@@ -496,7 +496,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
               {t('打开已有媒体库…', 'Open existing library…')}
             </button>
           )}
-          {boot && has('autoSave') && (
+          {boot && (has('autoSave') || has('retainWem')) && (
             <div>
               <Choice
                 id="auto-save"
@@ -512,11 +512,16 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
                 }
               />
               <small className="pref-note" id="auto-note">
-                {draft.save_visible &&
-                  t(
-                    '滚动列表也会保存原件，可能占用较多空间。',
-                    'Scrolling the list will also save originals and may use more disk space.',
-                  )}
+                {has('retainWem')
+                  ? t(
+                      '浏览或试听时仅保留已完整读取的 WEM，不额外下载。收藏单独标记。',
+                      'Keep complete WEM files read while browsing or playing, without extra downloads. Favorites are separate.',
+                    )
+                  : draft.save_visible &&
+                    t(
+                      '滚动列表也会保存原件，可能占用较多空间。',
+                      'Scrolling the list will also save originals and may use more disk space.',
+                    )}
               </small>
             </div>
           )}

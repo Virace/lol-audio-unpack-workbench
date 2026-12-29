@@ -148,6 +148,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
   need(enabled('skinArt'), 'cover');
   need(enabled('prepareSource'), 'portraits');
   need(enabled('autoSave'), 'library');
+  need(enabled('retainWem'), 'setup', 'library', 'parameters');
   if ((enabled('batch') || enabled('saveSingle')) && !delivery.targets.includes('task'))
     throw incompatible(value, 'delivery.targets');
   need(enabled('migration'), 'setup');
@@ -211,11 +212,23 @@ export function finishPreview(signal: AbortSignal, outcome: 'success' | 'failed'
   previewRequests.delete(signal);
 }
 
-export function openPreview(item: Position, save: boolean, signal?: AbortSignal) {
+// 新服务只保留这次已经取得的完整 WEM。旧服务的显式保存可能额外读取，按旧偏好单独处理。
+export function originalRequest(
+  track: { scope: Position['scope']; lobby?: string },
+  enabled: boolean,
+): { save: boolean; retain_wem?: true } {
+  if (!enabled || track.scope.library) return { save: false };
+  if (!has('retainWem')) return { save: has('autoSave') };
+  return track.lobby || track.scope.lobby || track.scope.category === 'Lobby'
+    ? { save: false }
+    : { save: false, retain_wem: true };
+}
+
+export function openPreview(item: Position, request: ReturnType<typeof originalRequest>, signal?: AbortSignal) {
   lifetime.throwIfAborted();
   const ctx = context(signal, signal ? 'preview' : undefined);
   try {
-    const stream = backend.openPreview({ item, save: save && has('autoSave') }, ctx);
+    const stream = backend.openPreview({ item, ...request }, ctx);
     if (signal && ctx.onReadProgress) previewRequests.set(signal, ctx);
     return stream;
   } catch (error) {

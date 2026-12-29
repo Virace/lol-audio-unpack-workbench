@@ -53,13 +53,15 @@ let revisions: ProfileRevision | undefined;
 let queue = Promise.resolve();
 export function loadSettings(values: Partial<Preferences>, revision?: ProfileRevision) {
   revisions = revision;
-  Object.assign(settings, defaults, values);
+  // 旧版可能把关闭写进整份设置，不能把明确的 false 当成缺省。
+  const initial = has('retainWem') ? { ...defaults, save_visible: true, save_preview: true } : defaults;
+  Object.assign(settings, initial, values);
   if (has('browserPreferences') || capabilities.delivery.targets.includes('task')) {
     const { formats, samples } = capabilities.delivery;
     if (formats.length && !formats.includes(settings.format)) settings.format = formats[0];
     if (samples?.length && !samples.includes(settings.sample_format)) settings.sample_format = samples[0];
   }
-  saved = { ...defaults, ...values, format: settings.format, sample_format: settings.sample_format };
+  saved = { ...initial, ...values, format: settings.format, sample_format: settings.sample_format };
   ready = true;
 }
 export async function updateProfile(changes: Partial<ProfilePreferences>) {

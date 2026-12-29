@@ -61,6 +61,15 @@ function ParameterStage({ signal }: { signal: AbortSignal }) {
   );
 }
 
+function retentionMessage(info: Track['info']) {
+  const receipt = info?.retention;
+  if (receipt?.status === 'failed')
+    return (
+      t('读取参数时未能保存原件 · ', 'Could not save the original while reading details · ') + errorWithId(receipt)
+    );
+  return receipt?.status === 'saved' ? t('读取参数时已保存原件', 'Original saved while reading details') : '';
+}
+
 export function TrackDuration({ track }: { track: Track }) {
   useLanguage();
   const info = useAudioInfo(track);
@@ -75,7 +84,13 @@ export function TrackDuration({ track }: { track: Track }) {
   return (
     <span
       data-duration=""
-      title={info && ('error' in info ? errorWithId(info) : info.duration.toFixed(2) + t(' 秒', ' s'))}
+      data-retention={info?.retention?.status}
+      title={
+        info &&
+        ('error' in info
+          ? errorWithId(info)
+          : [info.duration.toFixed(2) + t(' 秒', ' s'), retentionMessage(info)].filter(Boolean).join(' · '))
+      }
     >
       {!info && probe ? '…' : !info || 'error' in info ? t('时长未知', 'Unknown') : duration(info.duration)}
     </span>
@@ -143,6 +158,11 @@ function SpecsResult({ track, info }: { track: Track; info: Track['info'] }) {
       }
     >
       {label}
+      {retentionMessage(info) && (
+        <div role="status" className={info?.retention?.status === 'failed' ? 'error' : 'muted'}>
+          {retentionMessage(info)}
+        </div>
+      )}
     </div>
   );
 }

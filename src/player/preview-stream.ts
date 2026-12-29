@@ -3,7 +3,15 @@ import type { ErrorRecord } from '../../contract/v1/operations';
 import { errorText, errorWithId } from '../shared/http';
 import { toast } from '../shared/dialog';
 import { t } from '../shared/i18n';
-import { capabilities, finishPreview, has, lifetime, openPreview } from '../shared/runtime';
+import {
+  capabilities,
+  finishPreview,
+  has,
+  lifetime,
+  listingSignal,
+  openPreview,
+  originalRequest,
+} from '../shared/runtime';
 import { cancelRead } from '../shared/read-progress';
 import { trackName } from '../shared/track-labels';
 import { connectOutput, disconnectOutput } from './devices';
@@ -22,10 +30,10 @@ type Callbacks = {
 const idle: PreviewState = { phase: 'idle', position: 0, duration: null };
 
 // 保存任务比试听会话更长。只留下标题信息，避免持有整套事件图。
-async function reportSave(result: Promise<PreviewSaveResult>, item: Track) {
+async function reportSave(result: Promise<PreviewSaveResult>, item: Track, source: AbortSignal) {
   try {
     const saved = await result;
-    if (lifetime.aborted) return;
+    if (lifetime.aborted || source.aborted) return;
     if (saved.status === 'saved') window.dispatchEvent(new Event('library-changed'));
     if (saved.status === 'failed') {
       toast(
@@ -37,7 +45,7 @@ async function reportSave(result: Promise<PreviewSaveResult>, item: Track) {
       );
     }
   } catch (error) {
-    if (lifetime.aborted) return;
+    if (lifetime.aborted || source.aborted) return;
     toast(
       errorText(error, t('无法确认试听原件是否已保存 · ', 'Could not confirm whether the original was saved · ')),
     );
@@ -161,12 +169,14 @@ export class PreviewController {
         const { id, stamp, scope, source, preferred } = item;
         if (!stamp)
           throw new Error(t('缺少来源凭据，请重新选择声音', 'Missing source stamp. Select the sound again.'));
-        // 重试只恢复试听。上一次已经受理的入库由独立回执报告，不能随试听再提交。
-        const save = phase !== 'failed' && has('autoSave') && settings.save_preview && !scope.library;
+        // 旧版重试不能再提交一次显式入库。新版只保留重试实际取得的完整原件。
+        const request = originalRequest(item, settings.save_preview && (phase !== 'failed' || has('retainWem')));
+        const save = request.save || !!request.retain_wem;
         this.read = new AbortController();
-        session = openPreview({ id, stamp, scope, source, preferred }, save, this.read.signal);
+        session = openPreview({ id, stamp, scope, source, preferred }, request, this.read.signal);
         this.session = session;
-        if (save && session?.saved) void reportSave(session.saved, { ...item, events: undefined });
+        if (save && session?.saved)
+          void reportSave(session.saved, { ...item, events: undefined }, listingSignal());
         checkSession(session, save);
         session.setVolume(options.volume, options.muted);
         if (capabilities.preview.rate) session.setRate?.(settings.speed);
