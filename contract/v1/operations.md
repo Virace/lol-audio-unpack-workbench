@@ -132,7 +132,7 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 
 **事件。** `RawEvent` 保留 `name/category/hash` 与关联的 `[id,source]` 对。`tag/group/detail/slot`、`subject/subjects` 是展示和检索注解。`skins` 是声明皮肤序号，`base` 是原皮肤声明标记。`actions` 是动作码，`status` 表示原始解析结果，`play_status` 单列实际播放链的结果。`complete`、`empty`、`partial`、`unsupported` 要区别处理，保留其他原始状态。`control_only` 可合法地没有目标。`bank`、`paired_audio`、`companions` 说明容器证据。`missing_media` 保留缺失媒体号，`missing_ids/empty_ids/unsupported_ids` 分别保留缺失、空和不支持的节点。`missing_banks` 为库号与可空库类型，`ambiguous_banks` 为库号与候选库名。保留 `nested_events/unresolved_events` 中的嵌套和未决事件。联合读取关系失败时仍可有音频和警告，不能依据事件名推断缺失位置。
 
-**共享与独立内容。** `Skin.skin` 是序号，`Skin.id` 是完整编号，`Skin.parent` 是父款完整编号或 `null`。`shared` 的值是共享对象的序号，0 有效。`independent` 缺键表示未知，空数组表示已核对且没有独立类型。`overlap` 给出共同路径与事件三元组 `[类别,事件名,哈希]`。`SkinLink` 的 `prime` 是对应普通款序号，`same` 比较音频，`events_same` 比较事件声明。`positions/prime_positions` 计两侧位置，`same_skin_positions` 计与对应款相同的部分，`unique_positions` 计相对于全部普通款的独立部分。`null` 表示证据不足。`audio_group` 只在同次 `family-media` 的两份结果内有效，不能跨请求比对或取代两侧选择身份。
+**共享与独立内容。** `Skin.skin` 是序号，`Skin.id` 是完整编号，`Skin.parent` 是父款完整编号或 `null`。`shared` 的值是共享对象的序号，0 有效。`independent` 缺键表示未知，空数组表示已核对且没有独立类型。`overlap` 给出共同路径与事件三元组 `[类别,事件名,哈希]`。`SkinLink` 的 `prime` 是对应普通款序号，`same` 比较音频，`events_same` 比较事件声明。`positions/prime_positions` 计两侧位置，`same_skin_positions` 计与对应款相同的部分，`unique_positions` 计相对于全部普通款的独立部分。`null` 表示证据不足。经典单款中的 `ordinary:true` 表示该位置与普通模式共用。提供方可以仅标出共用行。缺少标记的行单独不能证明独有。若同一来源、配音和单款的完整目录无告警或坏行、位置齐全且互异、位置总数等于 `positions`，且标出的共用数恰好等于 `positions - unique_positions`，工作台可由其余位置计算各类型的独有数。否则不按缺失字段推断。`audio_group` 只在同次 `family-media` 的两份结果内有效，不能跨请求比对或取代两侧选择身份。
 
 ### 皮肤原画
 

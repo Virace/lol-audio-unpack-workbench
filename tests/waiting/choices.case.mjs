@@ -113,8 +113,8 @@ export async function runSources(env) {
   );
   await click('#batch-tab');
   await click('[data-b=toggle][data-value=Akali]');
-  async function select(pattern) {
-    await click('[data-b=skins][data-value=Akali]');
+  async function select(pattern, source = '[data-b=skins][data-value=Akali]') {
+    await click(source);
     await until('本次皮肤名单', () => query('#skin-mode:enabled'));
     const input = query('#skin-search');
     const win = input.ownerDocument.defaultView;
@@ -439,7 +439,7 @@ export async function runSources(env) {
   other.extensions.skinFamily = async () => ({
     ...family,
     links: family.links.map((link) =>
-      link.skin === 302 ? { ...link, positions: 98, unique_positions: 40 } : link,
+      link.skin === 302 ? { ...link, independent: ['VO'], positions: 98, unique_positions: 40 } : link,
     ),
   });
   await openSource(other);
@@ -515,6 +515,55 @@ export async function runSources(env) {
   );
   await close();
   log.previewError = false;
+  // 国服 16.24 经典拉克丝 302 的证据形态。两端只标明共用位置，未标记不能直接算独有。
+  for (const evidence of ['complete', 'missing', 'duplicate']) {
+    const provider = setup(report, log);
+    provider.extensions.skinFamily = other.extensions.skinFamily;
+    const media = provider.media;
+    let count = 0;
+    provider.media = async (input, ctx) => {
+      const value = await media(input, ctx);
+      if (input.lobby || input.champion !== 'Jade_Akali' || input.skin_ids?.[0] !== 302) return value;
+      count++;
+      return {
+        ...value,
+        tracks: Array.from({ length: 98 }, (_, n) => ({
+          ...sampleTrack(302, n),
+          type: n < 58 ? 'SFX' : 'VO',
+          ...(n < (evidence === 'missing' ? 57 : 58) && { ordinary: true }),
+          ...(n === 97 && evidence === 'duplicate' && { position: sampleTrack(302, 96).position }),
+        })),
+      };
+    };
+    await mount(provider);
+    await choose('Akali');
+    await ready();
+    await select(/^302/, '#skin');
+    await until('分类核对', () => count === 1);
+    await ready();
+    await click('#batch-tab');
+    await click('[data-b=toggle][data-value=Akali]');
+    await select(/^302/);
+    for (const filter of ['VO', 'SFX']) {
+      await click('[data-b=filter][data-value=' + filter + ']');
+      await open();
+      const note = text(dialog);
+      if (evidence !== 'complete')
+        check(/unverified/i.test(note) && !query(button('unique')), '标记缺失或位置重复时误认独有');
+      else if (filter === 'VO')
+        check(
+          !/unverified|shared audio this time/i.test(note) && !query(button('unique')),
+          '语音 40/40 仍要求手选',
+        );
+      else
+        check(
+          /Export shared audio this time/.test(text(button('apply'))) && !/unverified/i.test(note),
+          '音效 0/58 未阻止空选',
+        );
+      await close();
+    }
+    check(count === 1, '比较类型重取了局内目录');
+  }
   const service = setup(report, log);
   const describe = service.describe;
   service.describe = async () => {

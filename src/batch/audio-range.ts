@@ -12,7 +12,7 @@ const same: AudioRange = { kind: 'same' };
 const unknown: AudioRange = { kind: 'unknown' };
 
 // 只留本次来源最近检索的单款计数。路径、事件和音频均不进入偏好。
-type Sample = { alias: string; skin: number; counts: Map<string, Counts> };
+type Sample = { alias: string; skin: number; counts: Map<string, Counts>; needsTotals: boolean };
 const samples = new WeakMap<Source, Sample>();
 
 export function noteListing(source: Source, model: SourceModel) {
@@ -30,10 +30,16 @@ export function noteListing(source: Source, model: SourceModel) {
     return;
   const skin = numbers[0];
   const classic = entry.special || model.classic?.id === alias;
-  if (classic && tracks.some((t) => t.ordinary == null)) return;
+  // 部分提供方只把共用行标成 true。先保留候选计数，缺少标记时须再用同款总数核实。
+  const needsTotals = !!classic && tracks.some((t) => t.ordinary == null);
+  const positions = needsTotals ? new Set<string>() : undefined;
   if (!classic && (!skin || !sharing?.independent[skin] || tracks.some((t) => t.base == null))) return;
   const counts = new Map<string, Counts>();
   for (const track of tracks) {
+    if (positions) {
+      if (!track.position || positions.has(track.position)) return;
+      positions.add(track.position);
+    }
     const shared = classic ? track.ordinary : skin && (track.inherited || track.base);
     for (const key of ['all', track.type]) {
       const pair = counts.get(key) ?? { total: 0, unique: 0 };
@@ -42,7 +48,7 @@ export function noteListing(source: Source, model: SourceModel) {
       counts.set(key, pair);
     }
   }
-  samples.set(source, { alias, skin, counts });
+  samples.set(source, { alias, skin, counts, needsTotals });
 }
 
 function compare({ total, unique }: Counts): AudioRange {
@@ -62,24 +68,31 @@ function targetRange(item: ObjectRange, payload: BatchPayload, family?: Family, 
   if (!special && skins?.length === 1 && skins[0] === 0) return same;
   if (!skins) return unknown;
   const skin = skins[0];
-  let result: AudioRange = unknown;
-  if (special && family?.classic?.alias === id && skins.length === 1) {
-    const link = family.links?.find((link) => link.skin === skin);
+  const link =
+    special && family?.classic?.alias === id && skins.length === 1
+      ? family.links?.find((link) => link.skin === skin)
+      : undefined;
+  const verified =
+    link?.positions != null &&
+    link.unique_positions != null &&
+    link.unique_positions <= link.positions &&
+    link.unique_positions >= 0
+      ? { total: link.positions, unique: link.unique_positions }
+      : undefined;
+  if (skins.length === 1 && sample?.alias === id && sample.skin === skin) {
+    const all = sample.counts.get('all');
     if (
-      link &&
-      link.positions != null &&
-      link.unique_positions != null &&
-      link.unique_positions <= link.positions &&
-      link.unique_positions >= 0
-    ) {
-      if (payload.filter === 'all') result = compare({ total: link.positions, unique: link.unique_positions });
-      else if (!link.unique_positions) result = link.positions ? { kind: 'shared' } : { kind: 'empty' };
-      else if (link.positions === link.unique_positions) result = same;
-    }
+      (!sample.needsTotals && !verified) ||
+      (verified && all && verified.total === all.total && verified.unique === all.unique)
+    )
+      return compare(sample.counts.get(payload.filter) ?? { total: 0, unique: 0 });
   }
-  if (result.kind === 'unknown' && skins.length === 1 && sample?.alias === id && sample.skin === skin) {
-    result = compare(sample.counts.get(payload.filter) ?? { total: 0, unique: 0 });
-  } else if (!special && family?.ordinary.alias === id) {
+  if (verified) {
+    if (payload.filter === 'all') return compare(verified);
+    if (!verified.unique) return verified.total ? { kind: 'shared' } : { kind: 'empty' };
+    if (verified.total === verified.unique) return same;
+  }
+  if (!special && family?.ordinary.alias === id) {
     const { sharing, skins: known } = family.ordinary;
     if (merged && known.length && known.every((s) => skins.includes(s.skin))) return same;
     if (sharing && !skins.includes(0)) {
@@ -91,17 +104,17 @@ function targetRange(item: ObjectRange, payload: BatchPayload, family?: Family, 
             !skins.includes(sharing.shared[n]!),
         )
       )
-        result = { kind: 'shared' };
-      else if (
+        return { kind: 'shared' };
+      if (
         payload.filter === 'all' &&
         skins.length === 1 &&
         sharing.overlap?.[skin]?.paths.length &&
         sharing.independent[skin]?.length
       )
-        result = { kind: 'different' };
+        return { kind: 'different' };
     }
   }
-  return result;
+  return unknown;
 }
 
 export function audioRange(
