@@ -19,7 +19,7 @@ import { applyPreferences, restoreBrowser } from './shell/startup';
 import { $, problem, setPortraitSource, toast } from './shared/common';
 import { chooseClient, migrationView } from './settings/setup';
 import { openLibrary, openSettings } from './settings/SettingsDialog';
-import { quickWav, deliver } from './delivery/ExportDialog';
+import { quickExport, deliver } from './delivery/ExportDialog';
 import { renderShell } from './shell/Shell';
 import { changePage, mode, offlinePage, searchMode, type Mode } from './shared/navigation';
 import { taskController } from './tasks/task-controller';
@@ -52,7 +52,7 @@ const host = {
   openFolder,
   openGameSource: connectGame,
   openLibrarySource,
-  quickWav: (tracks: SelectionItem[]): Promise<void> => quickWav(ctx, tracks),
+  quickExport: (tracks: SelectionItem[]): Promise<void> => quickExport(ctx, tracks),
   deliver: (tracks: SelectionItem[], format: ExportFormat, picked?: boolean, favorites?: boolean): void =>
     capabilities.delivery.targets.includes('task')
       ? deliver(ctx, tracks, format, picked, favorites)

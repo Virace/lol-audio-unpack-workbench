@@ -1,4 +1,4 @@
-import { sourceFixture } from './fixture.mjs';
+import { directory, sourceFixture } from './fixture.mjs';
 
 // 目录和库为同一服务。空配置仅保留原件硬链接偏好，不替用户指定格式。
 export async function runSources(env) {
@@ -10,6 +10,12 @@ export async function runSources(env) {
     true,
     '16.24',
   );
+  backend.media = async () => {
+    const data = directory('Ashe');
+    const event = data.events[0];
+    data.events = ['A', 'B'].map((name) => ({ ...event, name: 'Play_Ashe_R_' + name }));
+    return data;
+  };
   const describe = backend.describe;
   backend.describe = async () => {
     const info = await describe();
@@ -85,7 +91,7 @@ export async function runSources(env) {
     };
     return { status: 'accepted', task };
   };
-  await mount(backend);
+  let doc = await mount(backend);
   await until('名单', () => query('[data-entry=Ashe]'));
   const end = watchSearch('导出前读取艾希', { short: true });
   await choose('Ashe');
@@ -185,6 +191,74 @@ export async function runSources(env) {
     original.format === 'wem' && original.hardlink && !('sample_format' in original) && !prefs.length,
     '原件导出污染默认选项',
   );
+  await click('#find-tab');
+  const rows = () => [...doc.querySelectorAll('.sound-row')];
+  const pickA = async () => {
+    await until('同一位置挂两个事件', () => rows().length === 4);
+    rows()[0].querySelector('input').click();
+    await until('另一个事件相同位置随之勾选', () => rows()[2].querySelector('input').checked);
+  };
+  async function menu(index, action, label) {
+    rows()[index].dispatchEvent(
+      new doc.defaultView.MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+    );
+    const button = '#track-menu button:has([data-icon=' + action + '])';
+    await until('菜单', () => query(button)?.getClientRects().length);
+    check(label.test(text(button)), '菜单未说明操作范围或格式 ' + text(button));
+    await click(button);
+  }
+  async function exported(perform, expected, format = 'wav', number = 1) {
+    const n = starts.length;
+    await perform();
+    await until('导出声音', () => starts.length === n + 1 && !query('#send'));
+    const task = starts[n];
+    check(
+      task.kind === 'selection' &&
+        task.items.length === 1 &&
+        task.items[0].id === 2200 + number &&
+        task.items[0].source === 'Ashe/' + number &&
+        task.items[0].preferred === 'Play_Ashe_R_' + expected &&
+        task.items[0].stamp === 'Ashe-stamp' &&
+        !task.unique_only &&
+        !task.lobby,
+      '首选事件或位置有误 ' + JSON.stringify(task.items),
+    );
+    check(
+      task.format === format &&
+        task.output === 'out' &&
+        !task.group_event &&
+        (format === 'wav' ? !('hardlink' in task) : task.hardlink) &&
+        (format === 'wem' ? !('sample_format' in task) : task.sample_format === 'pcm16'),
+      '快导或正常导出未沿用默认',
+    );
+  }
+  await pickA();
+  const picked = 'button[data-action=export][data-export-count="1"]';
+  await click(picked);
+  await click('#advanced');
+  check(query('#format').value === 'wav' && !query('#group_event').checked, '批量草稿污染检索默认');
+  query('#format').value = 'both';
+  query('#format').dispatchEvent(new doc.defaultView.Event('change', { bubbles: true }));
+  await click('#group_event');
+  await click('#hardlink');
+  await click('#back');
+  await exported(() => menu(2, 'bolt', /1 selected.*WAV/), 'A');
+  await exported(async () => {
+    await click(picked);
+    await click('#send');
+  }, 'A');
+  await exported(async () => {
+    await menu(2, 'download', /this sound/);
+    await click('#send');
+  }, 'B');
+  await exported(() => menu(3, 'bolt', /this sound.*WAV/), 'B', 'wav', 2);
+  check(rows()[0].querySelector('input').checked && !rows()[3].querySelector('input').checked, '快导此条改变勾选');
+  check(!prefs.length, '检索取消或提交覆盖了默认');
+  await click('#batch-tab');
+  check(
+    query(format('wav')).ariaPressed === 'true' && !query('[data-field=group_event]').checked,
+    '检索草稿污染批量',
+  );
   await click('#batch-history-link');
   await until('旧记录', () => query('[data-scope]'));
   check(
@@ -193,5 +267,25 @@ export async function runSources(env) {
       /event links/.test(text('.record-detail')),
     '旧诊断误作导出或丢失检查对象',
   );
+  const readProfile = backend.extensions.profile;
+  for (const explicit of ['wem', 'both']) {
+    backend.extensions.profile = async () => {
+      const profile = await readProfile();
+      profile.settings.format = explicit;
+      return profile;
+    };
+    task = null;
+    doc = await mount(backend);
+    await choose('Ashe');
+    await ready();
+    await pickA();
+    await exported(
+      () => menu(2, 'bolt', explicit === 'wem' ? /1 selected.*Original$/ : /1 selected.*Original and WAV/),
+      'A',
+      explicit,
+    );
+    await click('#batch-tab');
+    await until('批量默认格式', () => query(format(explicit))?.ariaPressed === 'true');
+  }
   report.deliveryDone = true;
 }

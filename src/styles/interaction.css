@@ -74,7 +74,7 @@ body[data-theme='hextech'] :is(.seg,.cat-tabs).has-choice::before {
 }
 #track-menu {
   position: fixed; inset: auto; margin: 0; padding: 5px; min-width: 178px;
-  max-height: calc(100vh - 12px); overflow: auto; overscroll-behavior: contain;
+  max-width: calc(100vw - 12px); max-height: calc(100vh - 12px); overflow: auto; overscroll-behavior: contain;
   background: color-mix(in srgb, var(--surface) 93%, transparent);
   color: var(--text); backdrop-filter: blur(14px);
   border: 1px solid var(--picker-edge); border-radius: var(--picker-radius); box-shadow: var(--shadow);

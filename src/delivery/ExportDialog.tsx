@@ -41,13 +41,23 @@ type ExportContext = {
   independent: (payload: Selection, taskId: string) => Promise<unknown>;
 };
 
-export async function quickWav(ctx: ExportContext, tracks: Item[]) {
-  if (!tracks.length) return;
+function formatOptions(
+  { format, sample_format, hardlink }: ReturnType<typeof deliveryPreferences>,
+  alongside = false,
+) {
+  return {
+    format,
+    ...(format !== 'wem' && { sample_format }),
+    ...(has('library') && !alongside && format !== 'wav' && hardlink && { hardlink }),
+  };
+}
+
+export async function quickExport(ctx: ExportContext, tracks: Item[]) {
+  if (!tracks.length || !ctx.allowed(tracks.length)) return;
   try {
     await ctx.start(
       selectionPayload(exportItems(tracks), settings.output, {
-        format: 'wav',
-        sample_format: settings.sample_format,
+        ...formatOptions(deliveryPreferences()),
         ...organizedOptions(true, false, settings),
         ...exportNameOptions(exportSource(tracks)),
       }),
@@ -156,7 +166,7 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
   const single = items.length === 1;
   const { alternate, keepFolders, withVersion, path } = destination;
   const root = alternate ? cleanPath(path) : settings.output;
-  const { format, group_type, group_event, sample_format } = preferences;
+  const { format, group_type, group_event } = preferences;
   const names = useExportNames(source);
   const organized = !alternate || keepFolders;
   const includeVersion = alternate && withVersion;
@@ -180,7 +190,7 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
   const checking = has('exportPreview') && !!request && !files;
   const disabled =
     submitting || !allowed || !root || checking || (single && has('exportPreview') && !files?.length);
-  const hardlink = has('library') && !alongside && format !== 'wav' && preferences.hardlink;
+  const options = formatOptions(preferences, !!alongside);
   const merge = !single && !layout.group_event;
 
   async function send() {
@@ -188,8 +198,7 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
     clearProblem();
     const payload = selectionPayload(items, root, {
       ...layout,
-      ...(format !== 'wem' && { sample_format }),
-      ...(hardlink && { hardlink }),
+      ...options,
       save_as: alternate,
       filename: single ? filename.trim() : undefined,
     });
@@ -249,7 +258,7 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
       <details>
         <summary id="advanced">
           {t('高级设置', 'Advanced')} · {formats[format]}
-          {hardlink && t(' · 硬链接', ' · Hard links')}
+          {options.hardlink && t(' · 硬链接', ' · Hard links')}
         </summary>
         <DeliveryFields
           values={preferences}

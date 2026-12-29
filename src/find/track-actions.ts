@@ -26,7 +26,7 @@ import type { settings } from '../settings/preferences';
 export type TrackActionContext = {
   settings: typeof settings;
   deliver(items: SelectionItem[], format: ExportFormat, picked?: boolean, favorites?: boolean): void;
-  quickWav(items: SelectionItem[]): void;
+  quickExport(items: SelectionItem[]): void;
   allowed(count: number): boolean;
   blocked(): boolean;
 };
@@ -164,7 +164,9 @@ export function trackActions(
       if (signal.aborted || !target.isConnected || (library ? favoriteRows : view().rows)[index] !== row) return;
       action();
     };
-    const quickCount = checked ? (library ? favoriteSelectionCount() : chosen.size) : 1;
+    // 同一位置可挂多个事件。菜单标为“已选”时，即使只勾了一条也不能改用右键行的事件。
+    const selection = () => (library ? favoriteSelection() : [...chosen.values()]);
+    const tracks = checked ? selection() : [library ? t : exportTrack(row)];
     openTrackMenu({
       x: event.clientX,
       y: event.clientY,
@@ -186,17 +188,14 @@ export function trackActions(
       collect: guarded(() => {
         if (has('favorites')) toggleFavorite(library ? t : favoriteTrack(row));
       }),
-      quickCount,
-      quickWav: guarded(() => {
-        const tracks =
-          quickCount > 1
-            ? library
-              ? favoriteSelection()
-              : [...chosen.values()]
-            : [library ? t : exportTrack(row)];
-        if (tracks.length !== quickCount)
+      quickCount: tracks.length,
+      quickFormat: ctx.settings.format,
+      quickExport: guarded(() => {
+        if (ctx.blocked() || !ctx.allowed(tracks.length) || !tracks.length) return;
+        const current = checked ? selection() : tracks;
+        if (current.length !== tracks.length || current.some((track, i) => track !== tracks[i]))
           return toast(tr('勾选已变化，请重新选择', 'The selection changed. Select the sounds again.'));
-        ctx.quickWav(tracks);
+        ctx.quickExport(tracks);
       }),
       deliver: guarded(() => (library ? deliverFavorites([t]) : exportOne(row))),
     });

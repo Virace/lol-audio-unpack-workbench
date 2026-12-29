@@ -54,9 +54,9 @@ let queue = Promise.resolve();
 export function loadSettings(values: Partial<Preferences>, revision?: ProfileRevision) {
   revisions = revision;
   Object.assign(settings, defaults, values);
-  if (has('browserPreferences')) {
+  if (has('browserPreferences') || capabilities.delivery.targets.includes('task')) {
     const { formats, samples } = capabilities.delivery;
-    if (!formats.includes(settings.format)) settings.format = formats[0];
+    if (formats.length && !formats.includes(settings.format)) settings.format = formats[0];
     if (samples?.length && !samples.includes(settings.sample_format)) settings.sample_format = samples[0];
   }
   saved = { ...defaults, ...values, format: settings.format, sample_format: settings.sample_format };
