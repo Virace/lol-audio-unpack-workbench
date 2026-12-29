@@ -45,7 +45,9 @@ export function GroupHeading({ head, kind, index, view }: Props) {
   const usage = view.multi && e && skinLabels(e.skinUse);
   const note = e ? describeEvent(e) : '';
   // 只省去紧邻标签的同名首段，播放器、检索和收藏仍使用完整标题。
-  const title = e ? e.label || e.category : label(section.tag);
+  const title = e
+    ? e.label || e.category
+    : label(section.tag) + (section.group === 'lobby' ? t(' · 英雄共用', ' · Champion-wide') : '');
   const tag = label(e ? e.tag : section.group);
   const [first, ...rest] = title.split(' · ');
   const repeated = first === tag;

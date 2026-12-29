@@ -5,7 +5,7 @@ import { language, type Language } from '../shared/i18n';
 import { compareRosterEntries, rosterLetter } from '../shared/roster';
 import { capabilities, has } from '../shared/runtime';
 
-export type Section = 'champion' | 'classic' | 'map' | 'item';
+export type Section = 'champion' | 'map' | 'item';
 export type CatalogEntry = Omit<SearchEntry, 'group'> & {
   group: Section;
   unavailable?: boolean;
@@ -13,9 +13,6 @@ export type CatalogEntry = Omit<SearchEntry, 'group'> & {
   events?: string[];
   positions?: number;
 };
-export function section(entry: CatalogEntry) {
-  return entry.special ? 'classic' : entry.group;
-}
 
 // 清单给出的是地图 WAD 总大小，不能据此推算本次下载量或缓存命中情况。
 const largeMapBytes = 2 * 1024 ** 3;
@@ -54,12 +51,29 @@ export function groupedEntries(
   hints: boolean,
   lang: Language,
 ) {
-  const heroes = category === 'champion' || category === 'classic';
+  const heroes = category === 'champion';
   const key = heroes && !q ? [category, lang, nameLanguage(lang)].join('/') : '';
   const previous = key && sections.get(entries)?.get(key);
   if (previous) return previous;
   const matches = entryMatcher(q, lang);
-  const pool = entries.filter((e) => section(e) === category && (!e.events || e.hint === hints) && matches(e));
+  // 只折叠可从普通英雄打开的已知关联。旧提供方和缺主款的条目仍可直接检索。
+  const paired = new Map<string, CatalogEntry>();
+  if (heroes && has('family') && has('multiSkin')) {
+    const ids = new Set(entries.filter((e) => e.group === 'champion' && !e.special).map((e) => e.id));
+    for (const entry of entries)
+      if (entry.special && entry.prime_alias && ids.has(entry.prime_alias) && !paired.has(entry.prime_alias))
+        paired.set(entry.prime_alias, entry);
+  }
+  const pool = entries.filter((e) => {
+    if (
+      e.group !== category ||
+      (e.events && e.hint !== hints) ||
+      (e.prime_alias && paired.get(e.prime_alias) === e)
+    )
+      return false;
+    const classic = paired.get(e.id);
+    return matches(e) || (!!classic && matches(classic));
+  });
   if (category !== 'item') pool.sort((a, b) => compareRosterEntries(a, b, lang));
   const groups = new Map<string, CatalogEntry[]>();
   if (key) {
@@ -77,7 +91,7 @@ export function groupedEntries(
 // 名单不含语音条数。优先选原皮声音较少的阿木木，缺席时按左栏顺序选第一位普通英雄。
 export function defaultChampion(entries: CatalogEntry[]) {
   const { pool } = groupedEntries(entries, 'champion', '', false, language());
-  return pool.find((entry) => entry.id.toLowerCase() === 'amumu') ?? pool[0];
+  return pool.find((entry) => entry.id.toLowerCase() === 'amumu') ?? pool.find((e) => !e.special);
 }
 
 /** 先按左栏初次展示的顺序准备普通英雄，再补充经典模式。 */
@@ -85,8 +99,7 @@ export function prepareRoster(source: Source): CatalogEntry[] {
   const entries = rosterEntries(source);
   const lang = language();
   for (const entry of entries) entrySearchText(entry, lang);
-  return [
-    ...groupedEntries(entries, 'champion', '', false, lang).pool,
-    ...groupedEntries(entries, 'classic', '', false, lang).pool,
-  ];
+  const pool = groupedEntries(entries, 'champion', '', false, lang).pool;
+  const shown = new Set(pool);
+  return [...pool, ...entries.filter((e) => e.special && !shown.has(e))];
 }

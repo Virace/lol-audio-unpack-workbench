@@ -295,7 +295,10 @@ function ContentFilters({ source, state, range, patch }: Props) {
             'Only pick and ban lines and champion select SFX for the selected modes. Skins do not affect lobby audio.',
           )}
         </div>
-        <div id="batch-unique" hidden={!has('sharing') || !heroOptions}>
+        <div
+          id="batch-unique"
+          hidden={(has('setup') && state.action !== 'archive') || !has('sharing') || !heroOptions}
+        >
           <label className="batch-option">
             <input
               type="checkbox"

@@ -1,5 +1,5 @@
 import { chooseBatchSkin, chooseFamily, chooseMusic } from '../skins/skins';
-import type { SkinSelection } from '../skins/skin-model';
+import type { Family, SkinSelection } from '../skins/skin-model';
 import type { BatchDraft, Entry, Patch, Source } from './batch-model';
 import { has } from '../shared/runtime';
 import type { Music } from './batch-range';
@@ -23,8 +23,9 @@ export async function chooseBatchSkins(
     if (previous !== undefined) selected.set(entry.id, previous);
   }
   // 异步窗口只更新当时的来源，读取期间从清单移除的英雄不得被重新勾选。
-  function apply(choice: SkinSelection) {
+  function apply(choice: SkinSelection, family: Family) {
     if (signal.aborted || !group.some((e) => draft.state.selected.has(e.id))) return;
+    if (!onlyMusic(draft.state)) draft.reviews.set(id, family);
     const next = new Map(draft.state.selected);
     for (const { id } of group) {
       const skins = choice.get(id);

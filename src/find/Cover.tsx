@@ -66,9 +66,14 @@ function SkinCover({ model, current, change }: { model: Search; current: Skin; c
     )
       return;
     // 手动选中的共用款仍可作为起点。只跳过已核实没有独立音频的款式。
-    const available = (s: Skin) => !s.skin || evidence?.independent[s.skin]?.length !== 0;
+    const links = subjectReview(model)?.snapshot().family?.links;
+    const available = (s: Skin) =>
+      classic
+        ? links?.find((link) => link.skin === s.skin)?.unique_positions !== 0
+        : !s.skin || evidence?.independent[s.skin]?.length !== 0;
     const unique = skins.filter(available);
-    const choices = unique.length > 1 ? skins.filter((s) => s === current || available(s)) : skins;
+    const choices = classic || unique.length > 1 ? skins.filter((s) => s === current || available(s)) : skins;
+    if (choices.length < 2) return;
     const index = choices.indexOf(current);
     change(choices[(index + delta + choices.length) % choices.length].skin);
   }
@@ -102,8 +107,12 @@ function SkinCover({ model, current, change }: { model: Search; current: Skin; c
                 skin={skin}
                 classic={classic}
                 special={model.entry.special}
-                shared={sharing?.independent[skin]?.length === 0 ? sharing.shared[skin] : undefined}
-                types={sharing?.independent[skin]}
+                shared={!classic && sharing?.independent[skin]?.length === 0 ? sharing.shared[skin] : undefined}
+                types={
+                  classic
+                    ? family?.links?.find((link) => link.skin === skin)?.independent
+                    : sharing?.independent[skin]
+                }
                 art
               />
             )

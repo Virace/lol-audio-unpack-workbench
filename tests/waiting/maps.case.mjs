@@ -1,4 +1,4 @@
-import { fixture } from './fixture.mjs';
+import { sourceFixture } from './fixture.mjs';
 
 // 22 的大小来自 v1 的 16.24 简中示例。其余条目覆盖阈值、未知大小和 Common。
 const entries = [
@@ -8,7 +8,6 @@ const entries = [
   [22, '云顶之弈', 2918462373],
   [30, '斗魂竞技场', 2147483648],
 ].map(([number, name, wad_bytes]) => ({ group: 'map', id: 'map:' + number, number, name, wad_bytes }));
-const locales = ['zh_CN', 'en_US'];
 const row = (n) => '.roster-item[data-entry="map:' + n + '"]';
 const dialog = '.map-load-notice';
 const directory = (id) => ({
@@ -16,61 +15,6 @@ const directory = (id) => ({
   tracks: [{ id, source: id + '.wem', type: 'SFX', bytes: 80 }],
   events: [],
 });
-
-function provider(report, native, folder, version) {
-  const { backend, calls } = fixture(report);
-  const { describe } = backend;
-  const game = { version, manifest_id: version === '16.24' ? 'A000000000000001' : 'A000000000000002' };
-  const lcu = { version, manifest_id: version === '16.24' ? 'B000000000000001' : 'B000000000000002' };
-  backend.describe = async () => {
-    const info = await describe();
-    info.capabilities.targets.push('map');
-    info.capabilities.riotCdn.pairs = [{ game, lcu }];
-    if (native) info.capabilities.features = ['setup', 'profile', 'readProgress', 'exportPreview'];
-    return info;
-  };
-  const paths = { root: 'sample', output: 'out', library: 'library' };
-  if (native) {
-    Object.assign(backend.extensions, {
-      init: async () => ({
-        directories: { desktop: true, separator: '/' },
-        clients: [],
-        client: null,
-        gamePath: folder ? 'client' : null,
-        locale: folder ? 'zh_CN' : null,
-        explicitGame: folder,
-        configured: true,
-        onboarding: false,
-        paths,
-        custom: '',
-        default: paths.root,
-        stored: false,
-        task: null,
-        outputError: '',
-        output_error: null,
-      }),
-      profile: async () => ({ settings: { ui_language: 'en' }, favorites: [], directory: paths.root }),
-      profileUpdate: async () => {
-        throw Error('不应给本机配置发送额外字段');
-      },
-      inspectClient: async () => null,
-      setup: async () => ({ paths }),
-      storagePreview: async () => ({ moving: false, paths }),
-    });
-  }
-  backend.inspectManifest = async () => ({ ...game, lcu, locales, locale: 'zh_CN', source_ref: 'cdn' });
-  backend.chooseSource = async () => ({ status: 'chosen', source_ref: 'client', locale: 'zh_CN' });
-  backend.open = async ({ source_ref, locale }) => ({
-    entries,
-    source_ref,
-    locale,
-    locales,
-    source_stamp: version,
-    label: version,
-    metadata_locale: locale,
-  });
-  return { backend, calls };
-}
 
 export async function runSources(env) {
   const { mount, click, until, check, query, choose, ready, watchSearch, target, sleep, report } = env;
@@ -81,7 +25,7 @@ export async function runSources(env) {
     report.maps.push(log);
     let calls, issued;
     async function open(folder = false, version = '16.24') {
-      const source = provider(report, native, folder, version);
+      const source = sourceFixture(report, entries, native, folder, version);
       calls = source.calls;
       issued = 0;
       const doc = await mount(source.backend);
@@ -105,7 +49,7 @@ export async function runSources(env) {
       check(!calls.length, side + ' 预读了地图');
       return doc;
     }
-    async function request(n, confirm, action) {
+    async function request(n, confirm, action, skip = false) {
       if (action) await click('[data-action=' + action + ']');
       else await choose('map:' + n);
       await until('确认或读取 ' + n, () => query(dialog) || calls[issued]);
@@ -113,6 +57,8 @@ export async function runSources(env) {
       if (shown) {
         log.prompts.push(n);
         check(calls.length === issued, side + ' 确认前已读取');
+        check(query(dialog + ' input')?.checked === false, side + ' 必须主动勾选');
+        if (skip) await click(dialog + ' input');
         await click('#dialog .modal-ft .btn-primary');
       }
       check(shown === confirm, side + ' 地图 ' + n + (confirm ? ' 漏掉首次确认' : ' 多余确认'));
@@ -141,13 +87,17 @@ export async function runSources(env) {
       attempts++;
       throw new DOMException('quota', 'QuotaExceededError');
     };
-    await success(22, true);
-    await success(30);
+    const denied = await request(22, true, undefined, true);
+    denied.resolve(directory(22));
+    await ready();
+    await success(30, true);
     check(attempts === 1, side + ' 偏好不可写时应只尝试记录一次');
+    localStorage.setItem('lau.mapNotice.' + (native ? 'native' : 'web') + '.v1', 'done');
     await open();
     await success(11);
     await click('#select-results');
     await choose('map:22');
+    await click(dialog + ' input');
     await click('#dialog:has(.map-load-notice) .modal-ft .btn-sec');
     check(
       target('map:11') && query('#select-results').checked && calls.length === 1,
@@ -186,9 +136,9 @@ export async function runSources(env) {
     await success(30, true, 'retry-sounds');
     await choose('map:30');
     check(!query(dialog) && calls.length === issued, side + ' 重选当前地图不应请求');
-    await success(22);
-    await success(30);
-    const refresh = await request(30, false, 'reload');
+    await success(22, true);
+    await success(30, true);
+    const refresh = await request(30, true, 'reload');
     check(refresh.input.known_stamp === 'map-30', side + ' 刷新丢失目录凭据');
     refresh.resolve({ ...directory(30), stamp: 'new-listing' });
     await ready();
@@ -208,9 +158,24 @@ export async function runSources(env) {
     }
     // 新挂载和空后端不复用任何目录、音频或模块状态，只保留同源偏好。
     await open();
-    await success(30);
+    const remembered = await request(30, true, undefined, true);
+    remembered.reject(Error('offline'));
+    await ready();
+    await success(30, false, 'retry-sounds');
     await open(false, '16.25');
     await success(22);
+    await click('#settings');
+    await click('#warn-large-map:not(:checked)');
+    await click('#save');
+    await success(30, true);
+    await open();
+    await success(22, true);
+    // 保留网页免问，让下一轮同源本机挂载证明端间隔离。
+    if (!native) {
+      const again = await request(30, true, undefined, true);
+      again.resolve(directory(30));
+      await ready();
+    }
     await open(true);
     await success(22);
   }

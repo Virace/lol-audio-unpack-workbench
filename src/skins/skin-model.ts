@@ -19,6 +19,7 @@ export type Variant = Skin & {
   positions?: number | null;
   unique?: number | null;
   sameSkin?: number | null;
+  duplicate?: boolean;
 };
 type Group = { id: number; variants: Variant[]; link?: Link };
 export type SkinRow = {
@@ -53,7 +54,8 @@ function skinGroups({ ordinary, classic, links = [] }: Family) {
       const isClassic = side === classic;
       const link = isClassic ? linked.get(skin.skin) : undefined;
       const types = side.sharing?.independent?.[skin.skin];
-      const shared = types?.length === 0 ? side.sharing?.shared?.[skin.skin] : undefined;
+      // 经典款式之间可以共用同一组新增声音，不能用款间关系覆盖相对普通版的差异。
+      const shared = !isClassic && types?.length === 0 ? side.sharing?.shared?.[skin.skin] : undefined;
       const variant: Variant = {
         ...skin,
         id: optionKey(skin, isClassic),
@@ -61,7 +63,8 @@ function skinGroups({ ordinary, classic, links = [] }: Family) {
         alias: side.alias,
         classic: isClassic,
         special: side.special,
-        types: types && link && shared == null ? link.independent : types,
+        types: isClassic ? link?.independent : types,
+        duplicate: isClassic && link?.unique_positions === 0 && !!link.positions,
         shared,
         positions: link?.positions,
         unique: link?.unique_positions,
@@ -91,7 +94,7 @@ export function prepareSkins(family: Family, selected: SkinSelection, music: boo
     for (const variant of group.variants) {
       parentGroups.set(variant.id, group.id);
       const ids = selected.get(variant.alias);
-      if (ids === null || ids?.includes(variant.skin)) initial.add(variant.id);
+      if ((ids === null && !variant.duplicate) || ids?.includes(variant.skin)) initial.add(variant.id);
     }
   }
   const expanded = new Map<number, boolean>();
@@ -140,8 +143,7 @@ function skinTree(groups: Group[], mode: string, query: string, foldBase: boolea
     // 完整 ID 精确定位某一侧，序号或名称可以匹配整款。
     if (/^#?\d{4,}$/.test(query)) items = items.filter((s) => matchesSkin(s, query));
     if (!items.length) continue;
-    // 仅声明不同仍在同一行选择，事件随原始目标分别保留。
-    const split = items.length > 1 && link?.same !== true;
+    const split = items.length > 1 && (link?.same !== true || items.some((s) => s.duplicate));
     const node = {
       id: mode ? items[0].id : id,
       items,
@@ -187,9 +189,11 @@ export function skinRows(
     const via = !retained && !direct && only ? kids.filter(matches) : [];
     // 原皮是独立音频的比较基准，本身没有新增类型也应可选。
     // 缺键或 null 表示尚无证据，只有明确的空数组才能排除一款。
-    const excluded = (s: Variant) => only && s.skin !== 0 && s.types?.length === 0;
+    const excluded = (s: Variant) =>
+      !!s.duplicate || (only && !s.classic && s.skin !== 0 && s.types?.length === 0);
     // 查找时保留搜索命中、已应用和提前勾选的共用款。禁用新增不应反过来改动草稿。
-    const keep = (s: Variant) => !excluded(s) || (retained && (query || retained.has(s.id)));
+    const keep = (s: Variant) =>
+      !excluded(s) || (s.duplicate && (!only || query)) || (retained && (query || retained.has(s.id)));
     const show = (direct || via.length > 0) && items.some(keep);
     const open = expanded.get(id) ?? (!collapse || !!query);
     if (show) {
@@ -211,9 +215,23 @@ export function skinRows(
           ? t('主款 ', 'Parent skin ') + nameOf(parent)
           : '';
       // 音频、事件或可选性不同的两侧直接分别展示，点一款不能顺带提交另一侧。
-      if (retained && items.length > 1 && (split || link?.events_same !== true || items.some(excluded))) {
+      if (
+        items.length > 1 &&
+        (items.some((s) => s.duplicate) ||
+          (retained && (split || link?.events_same !== true || items.some(excluded))))
+      ) {
         for (const s of items.filter(keep)) {
-          rows.push({ id: s.id, items: [s], child, modeRow: true, unavailable: excluded(s), hint });
+          rows.push({
+            id: s.id,
+            items: [s],
+            child,
+            modeRow: true,
+            unavailable: excluded(s),
+            hint:
+              s.duplicate && link?.events_same === false
+                ? t('音频共用，事件声明不同', 'Shared audio, different events')
+                : hint,
+          });
         }
       } else {
         rows.push({
@@ -225,7 +243,7 @@ export function skinRows(
           split,
           link,
           hint,
-          unavailable: !!retained && items.every(excluded),
+          unavailable: items.every((s) => s.duplicate) || (!!retained && items.every(excluded)),
         });
         if (split && open) {
           for (const s of items) rows.push({ id: s.id, items: [s], child: true, modeRow: true });

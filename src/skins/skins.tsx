@@ -31,7 +31,7 @@ type Model = {
   signal: AbortSignal;
   entry: SearchEntry;
 };
-type Apply = (selection: SkinSelection) => void;
+type Apply = (selection: SkinSelection, family: Family) => void;
 type Selection = { selected: SkinSelection; signal: AbortSignal; scope: Scope; entry: SearchEntry };
 type FamilyOptions = Selection & { classic: string; known?: Side };
 type MusicOptions = Selection & { ordinary: Side; classic?: Side };
@@ -202,13 +202,7 @@ function SkinPicker(options: PickerOptions) {
   const family = state.family ?? base;
   const data = useMemo(() => family && prepareSkins(family, selected, music), [family, selected, music]);
   const [query, setQuery] = useState('');
-  const [mode, setMode] = useState(() =>
-    classic && base && !state.family
-      ? base.ordinary.skins.length
-        ? base.ordinary.alias
-        : base.classic!.alias
-      : '',
-  );
+  const [mode, setMode] = useState('');
   // 仅查找在核对完成后自动筛选。显式取消仅影响本次弹窗，批量仍沿用打开时的状态。
   const [filterChoice, setOnly] = useState<boolean | undefined>(() =>
     batch ? !!data?.independent && state.phase === 'ready' : undefined,
@@ -245,7 +239,7 @@ function SkinPicker(options: PickerOptions) {
         : [],
     [data, mode, query, only, collapse, expanded, lang, batch, picks],
   );
-  const visible = new Set(rows.flatMap((row) => row.items.map((s) => s.id)));
+  const visible = new Set(rows.filter((row) => !row.unavailable).flatMap((row) => row.items.map((s) => s.id)));
   const all = visible.size > 0 && [...visible].every((id) => picks.has(id));
   const hidden =
     data?.groups
@@ -268,9 +262,11 @@ function SkinPicker(options: PickerOptions) {
     if (!data || signal.aborted || !ids.size) return;
     const dialog = dialogSignal();
     try {
-      // 音乐列表不包含其他类型的款式。原样应用时保留其他类型下的选择。
+      // 原样应用时保留整模式目标及其大厅、审计范围。音乐列表也可能只含部分款式。
       if (
-        ((!batch && (!classic || state.family)) || (music && ids === picks)) &&
+        ((!batch && (!classic || state.family)) ||
+          (batch && ids === picks && !edits.size && !cleared) ||
+          (music && ids === picks)) &&
         ids.size === data.initial.size &&
         [...ids].every((id) => data.initial.has(id))
       )
@@ -283,7 +279,7 @@ function SkinPicker(options: PickerOptions) {
         }
       }
       // 目标封面在弹窗释放大图之前接管正在进行的加载。
-      apply(result);
+      apply(result, data.family);
     } finally {
       if (!dialog.aborted) closeDialog();
     }

@@ -215,6 +215,10 @@
 .batch-skins { width: min(420px, 90vw); }
 .batch-skins .modal-body { font-size: 13px; max-height: 60vh; overflow-wrap: anywhere; }
 .batch-skins .modal-ft { flex-wrap: wrap; gap: 8px; }
+.batch-skins form { display: flex; flex-direction: column; max-height: 88dvh; }
+.batch-skins .modal-body { min-height: 0; overflow-y: auto; }
+.batch-skins .modal-ft button { white-space: normal; }
+.batch-skins .modal-ft:has([value="unique"]) button { flex: 1 1 170px; }
 #batch-preview { margin-top: 8px; }
 .batch-skins textarea.input { min-height: 88px; resize: vertical; }
 .batch-skins [data-review] { white-space: pre-line; }

@@ -19,6 +19,7 @@ import { Icon } from '../shared/Icon';
 import { DeliveryFields, deliveryPreferences } from '../delivery/DeliveryFields';
 import { OutputDevices } from '../player/OutputDevices';
 import { commitPreferences, settings } from './preferences';
+import { exportChoice, mapNotice } from './operation-choices';
 import { applyLibrarySelection, setupRevision } from './native-startup';
 import { nameFallback } from '../shared/game-names';
 import { explainNames } from '../shared/GameNameToggle';
@@ -176,7 +177,8 @@ type Props = {
 
 function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSaved }: Props) {
   useLanguage();
-  const persistent = has('profile') || has('browserPreferences');
+  const canChoose = has('setup') && has('sharing') && has('batch') && capabilities.delivery.multiple === true;
+  const persistent = has('profile') || has('browserPreferences') || canChoose;
   const region = capabilities.preview.region && capabilities.preview.seek;
   const pages: [Section, string][] = [
     ['general', t('常规', 'General')],
@@ -219,6 +221,12 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
     return pages.some(([key]) => key === initialPage) ? initialPage : 'general';
   });
   const [draft, setDraft] = useState(editablePreferences);
+  const canWarn =
+    !!capabilities.riotCdn && capabilities.targets.includes('map') && (has('setup') || has('browserPreferences'));
+  const [initialMap] = useState(() => (canWarn ? mapNotice.get() : 'ask'));
+  const [initialBatch] = useState(() => (canChoose ? exportChoice.get() : 'ask'));
+  const [notice, setNotice] = useState(initialMap);
+  const [batch, setBatch] = useState(initialBatch);
   const [delivery, setDelivery] = useState(deliveryPreferences);
   const [savedLogs, setSavedLogs] = useState(logs);
   const [level, setLevel] = useState(logs?.level ?? 'warning');
@@ -311,7 +319,11 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
         if (settings.library !== result.paths.library) clearLibraryPortraits();
         Object.assign(settings, result.paths);
       }
-      if (!signal.aborted) closeDialog();
+      if (!signal.aborted) {
+        closeDialog();
+        if (notice !== initialMap) mapNotice.save(notice);
+        if (batch !== initialBatch) exportChoice.save(batch);
+      }
       onSaved();
       if (changedNames) explainNames();
     } catch (error) {
@@ -333,6 +345,18 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
         />
       </nav>
       <section id="pref-general" hidden={page !== 'general'}>
+        {canWarn && (
+          <label className="pref-option">
+            <span>{t('加载大量游戏资源前提醒我', 'Warn me before loading large game resources')}</span>
+            <input
+              id="warn-large-map"
+              type="checkbox"
+              role="switch"
+              checked={notice === 'ask'}
+              onChange={(event) => setNotice(event.currentTarget.checked ? 'ask' : 'skip')}
+            />
+          </label>
+        )}
         {boot && has('library') && (
           <Choice
             id="startup-source"
@@ -434,6 +458,19 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
       </section>
       {persistent && (
         <section id="pref-delivery" hidden={page !== 'delivery'}>
+          {canChoose && (
+            <Choice
+              id="batch-audio"
+              label={t('批量导出共用音频', 'Shared audio in batch exports')}
+              labels={{
+                ask: t('每次询问', 'Ask every time'),
+                unique: t('仅导出独有音频', 'Unique audio only'),
+                include: t('包含共用音频', 'Include shared audio'),
+              }}
+              value={batch}
+              onChange={setBatch}
+            />
+          )}
           {boot && <OutputField boot={boot} value={root} onChange={setRoot} output={output} />}
           {boot && has('library') && (
             <button className="btn btn-sec btn-xs" id="switch-library" onClick={() => openLibrary(ctx, boot)}>

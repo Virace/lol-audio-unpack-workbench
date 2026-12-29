@@ -2,7 +2,7 @@ import { batchFormats as formats, batchSamples as samples } from '../delivery/fo
 import type { BatchTarget } from '../../contract/v1/operations';
 import type { settings } from '../settings/preferences';
 import type { Task, TaskContext } from '../tasks/task-types';
-import type { SkinSelection } from '../skins/skin-model';
+import type { Family, SkinSelection } from '../skins/skin-model';
 import { organizedOptions } from '../tasks/task-view';
 import { batchExportAvailable } from '../tasks/submission';
 import { cleanPath } from '../shared/paths';
@@ -46,6 +46,7 @@ export type BatchState = {
 };
 export type Patch = (changes: Partial<BatchState>) => void;
 export type BatchDraft = {
+  reviews: Map<string, Family>;
   key: string;
   defaultOutput: string;
   state: BatchState;
@@ -67,6 +68,7 @@ export function loadDraft(source: Source, options: typeof settings, previous?: B
     : (retained?.state ?? options);
   return {
     key,
+    reviews: retained?.reviews ?? new Map(),
     defaultOutput: output,
     scroll: retained?.scroll ?? 0,
     state: {
@@ -131,7 +133,12 @@ export function buildPayload(
       hasHero &&
       hasLobby(source) &&
       (onlyLobby(state) || (action !== 'audit' && state.lobby && supportsLobby(filter))),
-    unique_only: has('sharing') && hasHero && action !== 'audit' && state.unique_only,
+    unique_only:
+      has('sharing') &&
+      hasHero &&
+      action !== 'audit' &&
+      (action === 'archive' || !has('setup')) &&
+      state.unique_only,
   };
   if (action === 'audit') return { ...shared, action, filter: 'all' as const };
   if (action === 'archive') return { ...shared, action };

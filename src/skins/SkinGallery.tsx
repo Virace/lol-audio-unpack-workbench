@@ -75,6 +75,7 @@ function Check({
       <input
         type="checkbox"
         checked={checked}
+        disabled={row.unavailable && !checked}
         ref={(box) => {
           if (box) box.indeterminate = !!partial;
         }}
@@ -243,7 +244,7 @@ export function SkinGallery({
         <div className="skin-actions">
           <button
             className={'btn skin-use' + (!batch && multiple ? ' skin-toggle' : '')}
-            disabled={!batch && (currentOnly || (row.unavailable && !(multiple && selected)))}
+            disabled={(!batch && currentOnly) || (row.unavailable && (batch || !multiple || !selected))}
             title={info}
             onClick={() => activate(row)}
           >

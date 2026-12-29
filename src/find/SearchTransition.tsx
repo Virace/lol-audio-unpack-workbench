@@ -1,4 +1,6 @@
 import { flushSync } from 'react-dom';
+import { useRef, useState } from 'react';
+import { mapNotice } from '../settings/operation-choices';
 import { createRoot } from 'react-dom/client';
 import { $ } from '../shared/common';
 import { closeDialog, DialogFooter, showDialog } from '../shared/dialog';
@@ -22,8 +24,10 @@ const stages = {
   lobby: () => t('正在读取大厅声音', 'Loading lobby audio'),
 };
 
-function MapNotice({ load }: { load(): void }) {
+function MapNotice({ load, signal }: { load(): void; signal: AbortSignal }) {
   useLanguage();
+  const [skip, setSkip] = useState(false);
+  const started = useRef(false);
   return (
     <div className="map-load-notice">
       <strong>
@@ -35,6 +39,12 @@ function MapNotice({ load }: { load(): void }) {
           'This map is large. Loading it for the first time may use a lot of data and take a while. We recommend using Wi-Fi.',
         )}
       </p>
+      {(has('setup') || has('browserPreferences')) && (
+        <label className="line">
+          <input type="checkbox" checked={skip} onChange={(event) => setSkip(event.currentTarget.checked)} />
+          {t('下次不再提示', 'Don’t ask again')}
+        </label>
+      )}
       <DialogFooter>
         <button className="btn btn-sec" onClick={closeDialog}>
           {t('取消', 'Cancel')}
@@ -42,7 +52,10 @@ function MapNotice({ load }: { load(): void }) {
         <button
           className="btn btn-primary"
           onClick={() => {
+            if (started.current || signal.aborted) return;
+            started.current = true;
             closeDialog();
+            if (skip) mapNotice.save('skip');
             load();
           }}
         >
@@ -53,33 +66,12 @@ function MapNotice({ load }: { load(): void }) {
   );
 }
 
-// 和清单历史一样按站点保存。本机与网页即使在同一宿主下也各自确认一次。
-let mapNoticeAccepted = false;
-function mapNoticeKey() {
-  if (has('setup')) return 'lau.mapNotice.native.v1';
-  if (has('browserPreferences')) return 'lau.mapNotice.web.v1';
-}
-
-export function rememberMapLoad() {
-  if (mapNoticeAccepted) return;
-  mapNoticeAccepted = true;
-  const key = mapNoticeKey();
-  try {
-    if (key) localStorage.setItem(key, 'done');
-  } catch {
-    // 偏好不可写时仍在这次挂载内生效。
-  }
-}
-
-export function confirmMapLoad(entry: CatalogEntry, load: () => void) {
-  const key = mapNoticeKey();
-  try {
-    if (!mapNoticeAccepted && key) mapNoticeAccepted = localStorage.getItem(key) === 'done';
-  } catch {
-    // 无法读到已有记录时仍保留首次确认。
-  }
-  if (mapNoticeAccepted) return load();
-  showDialog(() => t(`加载「${rosterName(entry)}」？`, `Load ${rosterName(entry)}?`), <MapNotice load={load} />);
+export function confirmMapLoad(entry: CatalogEntry, signal: AbortSignal, load: () => void) {
+  if (mapNotice.get() === 'skip') return load();
+  showDialog(
+    () => t(`加载「${rosterName(entry)}」？`, `Load ${rosterName(entry)}?`),
+    <MapNotice load={load} signal={signal} />,
+  );
 }
 
 type Props = { current: SourceModel; source: Source; start: number; stage: ReadStage; cancel(): void };

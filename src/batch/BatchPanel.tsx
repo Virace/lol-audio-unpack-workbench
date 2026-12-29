@@ -7,6 +7,8 @@ import { Icon } from '../shared/Icon';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { BatchTargets } from './BatchTargets';
 import { BatchDelivery } from './BatchDelivery';
+import { audioRange } from './audio-range';
+import { exportChoice, type ExportChoice } from '../settings/operation-choices';
 import { ConfirmTask, PasteTargets, type Confirmation } from './BatchDialogs';
 import { TaskHistory } from '../tasks/TaskHistory';
 import { TaskProgress } from '../tasks/TaskProgress';
@@ -176,13 +178,28 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
   function start() {
     if (ctx.blocked() || range.waiting || classics.pending) return;
     try {
-      setDialog({ payload: buildPayload(source, state, range), range, classicWarning: classics.warning });
+      const payload = buildPayload(source, state, range);
+      const audio =
+        has('sharing') && has('setup') && payload.action === 'export' && range.hasHero
+          ? audioRange(source, payload, range.selected, draft.reviews)
+          : undefined;
+      setDialog({ payload, range, audio, state, classicWarning: classics.warning });
     } catch (error) {
       report(error);
     }
   }
-  function submit({ payload, range }: Confirmation) {
-    if (signal.aborted || ctx.blocked()) return;
+  function submit(payload: ReturnType<typeof buildPayload>, remember?: ExportChoice) {
+    if (
+      signal.aborted ||
+      ctx.blocked() ||
+      !dialog ||
+      dialog === 'paste' ||
+      dialog.state !== draft.state ||
+      classics.pending
+    )
+      return;
+    const { range } = dialog;
+    if (remember) exportChoice.save(remember);
     const label = batchTaskLabel(
       payload.action,
       range.selected.length,

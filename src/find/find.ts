@@ -1,4 +1,6 @@
 import { onReconnect } from '../shared/http';
+import { noteListing } from '../batch/audio-range';
+import { loadLobby } from './lobby-sounds';
 import { capabilities, has, invalidateListing, lifetime } from '../shared/runtime';
 import { cancelRead } from '../shared/read-progress';
 import { t } from '../shared/i18n';
@@ -8,10 +10,10 @@ import type { FreshCatalog } from './source-cache';
 import { activateSkinSession, loadSkinSharing } from '../skins/skin-session';
 import { rosterName } from '../shared/roster';
 import { nameOf } from '../skins/skin-model';
-import { mode, searchMode } from '../shared/navigation';
+import { searchMode } from '../shared/navigation';
 import { renderHeader } from './FindHeader';
 import { trackActions, type TrackActionContext } from './track-actions';
-import { confirmMapLoad, rememberMapLoad, startTransition } from './SearchTransition';
+import { confirmMapLoad, startTransition } from './SearchTransition';
 import {
   prepareSearch,
   checkSource,
@@ -26,7 +28,7 @@ import { filterResults, type Selection } from './filter-results';
 import { searchCatalog, scopeFor, readSource, clearSources } from './find-source';
 import { renderEmptyRoster, renderPendingResults, renderResults, reveal } from './Results';
 import { $, toast } from '../shared/common';
-import { championEntries, checkClassics, needsCheck, type ClassicWarning } from '../shared/classic-champions';
+import { championEntries, checkClassics, needsCheck } from '../shared/classic-champions';
 import { available, choice, selectionGroups, syncFamilyChoices } from './sound-selection';
 import { flattenGroups, retainFocus, trackTitle } from './find-rows';
 import { bindNavigation } from './playback-navigation';
@@ -62,8 +64,6 @@ let catalog: ReturnType<typeof searchCatalog>;
 let recent: CatalogEntry[] = [];
 let model: Search | undefined;
 let browsing: Section | undefined;
-let classicList: AbortController | undefined;
-let classicNotice: ClassicWarning | undefined;
 let selected: Row | undefined;
 let rows: Row[] = [];
 let list: Group[] = [];
@@ -94,7 +94,6 @@ const { cart, chosen, favoriteTrack, deliverFavorites, inspect, renderExport, op
 
 // 新的授权请求可以取消，旧目录只有在确实离开时才释放。批量页换源也要停止后台检索。
 function leaveListing(reason: 'source' | 'selection' | 'user' = 'selection') {
-  stopClassicList();
   invalidateListing();
   if (controller) cancelRead(controller, reason);
   controller = new AbortController();
@@ -151,8 +150,9 @@ export function gameEntry(): Entry | null {
   const entry = model.entry.group === 'item' ? catalog.entries.find((e) => e.id === 'map:0') : model.entry;
   if (!entry || (entry.group !== 'champion' && entry.group !== 'map')) return null;
   // 大厅原件属于英雄。切到媒体库时套用当前皮肤会把刚收藏的大厅语音排除。
-  const lobby = selected?.t.lobby && selected.t.scope.champion === entry.id;
-  return { ...entry, group: entry.group, numbers: lobby ? [] : model.numbers };
+  const alias = selected?.t.lobby ? selected.t.scope.champion : model.scope.champion;
+  const target = model.classic && model.classic.id === alias ? model.classic : entry;
+  return { ...target, group: entry.group, numbers: selected?.t.lobby ? [] : model.numbers };
 }
 
 function waitForEntry(reason: 'source' | 'selection' | 'user') {
@@ -169,7 +169,7 @@ function waitForEntry(reason: 'source' | 'selection' | 'user') {
 function requestLoad(entry: CatalogEntry, load: () => void) {
   if (!isLargeCdnMap(catalog.source, entry)) return load();
   const { signal } = controller;
-  confirmMapLoad(entry, () => {
+  confirmMapLoad(entry, signal, () => {
     if (!signal.aborted && !lifetime.aborted) load();
   });
 }
@@ -223,7 +223,6 @@ function canReuse(entry: CatalogEntry, mediaId: string) {
 }
 
 function chooseEntry(entry: CatalogEntry, reveal = false, skin?: number, mediaId = '') {
-  stopClassicList();
   if (reveal || rosterQuery) revealEntry++;
   browsing = undefined;
   rosterQuery = '';
@@ -245,9 +244,14 @@ function chooseFromRoster(entry: CatalogEntry, reveal = false, skin?: number, me
   else requestLoad(entry, choose);
 }
 
-function stopClassicList() {
-  classicList?.abort();
-  classicList = classicNotice = undefined;
+// 单查经典可晚于普通目录。补齐大厅时不重启检索，也不改动勾选或滚动位置。
+function completeLobby(current: Search) {
+  if (!current.classic || current.busy || current.lobbyClassic === current.classic.id || !catalog.source.manifest)
+    return;
+  void loadLobby(current, catalog.source).then(() => {
+    if (!current.signal.aborted && current === model && !current.review && current.lobbyClassic)
+      refresh({ offset: scrollPosition() });
+  });
 }
 
 // 保留已加载的装备和普通条目的对象身份，换数组使分类与排序缓存失效。
@@ -269,6 +273,7 @@ function refreshClassics() {
     const classic = entries.find((e) => e.prime_alias === id);
     if (classic) {
       model.classic = classic;
+      completeLobby(model);
       activateSkinSession(model, false, true);
       if (!model.review) header(model, model.busy);
     }
@@ -299,7 +304,6 @@ function roster() {
     ...catalog,
     entry: model?.entry,
     browsing,
-    classicNotice,
     recent,
     showRecent: ctx.settings.recent,
     showHints,
@@ -308,27 +312,11 @@ function roster() {
     entryScope,
     onChoose: chooseFromRoster,
     onBrowse(category) {
-      stopClassicList();
       // 切换分类本身不等于选择了第一行。装备目录随「全部装备事件」取得。
       const items = category === 'item' && catalog.entries.find((e) => e.id === 'items');
       if (items && (!catalog.equipment || model?.entry.group !== 'item')) return chooseEntry(items);
       browsing = category;
       rosterQuery = '';
-      if (category === 'classic' && needsCheck(catalog.source)) {
-        classicList = new AbortController();
-        const { signal } = classicList;
-        classicNotice = () => t('正在核对经典模式…', 'Checking Classic mode…');
-        void checkClassics(catalog.source, signal).then((warning) => {
-          if (signal.aborted || lifetime.aborted) return;
-          classicNotice = warning;
-          refreshClassics();
-          if (!warning && !catalog.entries.some((e) => e.special)) {
-            browsing = 'champion';
-            toast(t('此来源没有经典模式条目。', 'This source has no Classic entries.'));
-          }
-          roster();
-        });
-      }
       roster();
     },
     onQuery(text) {
@@ -392,9 +380,6 @@ async function enter(
     if (signal.aborted) return;
     recentEntries();
     transition.present(refresh);
-    // 仅计当前地图交出的可用声音。复核勾选时的列表可能来自其他对象。
-    if (mode === 'find' && !current.review && current.available.length && isLargeCdnMap(catalog.source, entry))
-      rememberMapLoad();
   }
   const reading = readSource(current, catalog, {
     number: prepared.number,
@@ -408,6 +393,7 @@ async function enter(
     onDetails: showTarget,
     onMedia: present,
     onSharing() {
+      if (!signal.aborted && !current.busy && has('batch')) noteListing(catalog.source, current);
       if (signal.aborted || !current.empty || current.review) return;
       // 核对结果晚于列表时只更新标识。用户已主动选择隐藏共享时才重新筛选。
       if (current.hideShared) return refresh({ offset: scrollPosition() });
@@ -421,6 +407,8 @@ async function enter(
   if (reason === 'entry') void discoverHero(current);
   await reading;
   if (signal.aborted) return;
+  if (has('batch')) noteListing(catalog.source, current);
+  completeLobby(current);
   if (current.interrupted && !current.tracks.length) {
     onReconnect(signal, () => {
       if (searchMode === 'find' && !current.review) void enter(entry, number, 'reload', mediaId);

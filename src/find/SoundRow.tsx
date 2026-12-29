@@ -64,6 +64,7 @@ export const SoundRow = memo(function SoundRow({ row, offset, view, highlight, s
   const usage = view.multi && !t.lobby ? skinLabels(t.skinUse) : undefined;
   const shared = !usage?.suffix && (t.inherited || t.ordinary || (t.base && view.hideBase));
   const info = [
+    t.lobby ? tr('英雄共用', 'Champion-wide') : '',
     t.fragment ? tr('预加载片段', 'Preloaded clip') : '',
     t.multiple && !t.lobby ? basename(t.source) : '',
     t.mode ? label(t.mode) : shared ? tr('共用', 'Shared') : '',

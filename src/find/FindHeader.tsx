@@ -66,10 +66,12 @@ function Header({
 }: Props) {
   const lang = useLanguage();
   const mobile = useMobileFind();
-  const name = rosterName(entry, lang);
+  const current = classic && selection?.has(classic.id) && !mixed ? classic : entry;
   const suffix = ' · ' + label('classic');
-  const shortName = mobile && entry.special && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
-  const subtitle = rosterSubtitle(entry, lang);
+  const title = rosterName(current, lang);
+  const name = current.special && !title.endsWith(suffix) ? title + suffix : title;
+  const shortName = mobile && current.special && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
+  const subtitle = rosterSubtitle(current, lang);
   const { numbers, skinCount = numbers.length, tracks, lobbyTracks, q, view, type } = filters.m;
   const skin = skins.find((s) => s.skin === numbers[0]);
   const locales = gameLocales();
@@ -91,7 +93,7 @@ function Header({
     : mixed
       ? t('普通 + 经典', 'Both modes')
       : label(selection.has(entry.id) ? 'ordinary' : 'classic');
-  const objectKind = entry.special
+  const objectKind = current.special
     ? label('classic')
     : entry.group === 'map'
       ? t('地图', 'Map')
@@ -159,12 +161,12 @@ function Header({
               aria-controls="roster-dialog"
               onClick={() => openPanel('roster-dialog')}
             >
-              <Portrait entry={entry} size={28} />
+              <Portrait entry={current} size={28} />
               <MobileChoice caption={objectKind} name={shortName} />
             </button>
           ) : (
             <>
-              <Portrait entry={entry} size={36} />
+              <Portrait entry={current} size={36} />
               <span className="object-title">
                 <b title={name}>{name}</b>
                 {subtitle && <small title={subtitle}>{subtitle}</small>}

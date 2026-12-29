@@ -2,6 +2,8 @@
 
 ## 界面基线
 
+维护者确认的选择原则（2026-12-29.1）适用于[本机批量导出](src/batch/BatchDialogs.tsx)和[两端 CDN 大地图](src/find/SearchTransition.tsx)。操作前说明本次能拿到的内容或加载成本。有差异的批量在同一确认框选择一次，按钮写明结果。位置数、文件数和资源大小各按证据说明。只需说明归属时就地标注。关闭、取消或返回不提交、不保存，焦点回到入口。只有主动勾选并继续才记住，在[设置](src/settings/SettingsDialog.tsx)可随时恢复。沿用原有存储边界，写入失败要告知。精确勾选、历史重试、权限、覆盖和删除确认不受这些偏好影响。英雄下的经典和大厅展示、分类去数字为本地交互候选，视觉及手感待维护者确认。
+
 维护者指定沿用 LAU V4 原工作台（主仓基线 8e52caa）的紧凑三栏、清爽浅色与深色及海克斯主题。所有宿主和后端共用 [界面](src/shell/Shell.tsx)、[样式](src/styles/studio.css)、交互与快捷键。使用现有 React、React Aria、Motion、虚拟列表和 [Icon](src/shared/Icon.tsx)。同一操作复用同一图标，使用 24 × 24 画布、圆角描边和主题色，避免用字符或 CSS 边框拼图。下拉箭头及分组的加号、对勾沿用 12 px 图标框，按相邻文字校准视觉中心，不缩小点击范围。加号略低于数字，缩短笔画时单独调整线宽。纯图标按钮提供随操作变化的可访问名称。保留有实际含义的游戏原图、编号和倍速。不要引入在线字体或依赖第三方站点。
 
 右栏换肤以现有皮肤选择器为基础。借鉴[页港目录](https://no.no/llms.txt)收录的 [Motion 轮播](https://motion.dev/examples/react-carousel)的图片过渡和 [WAI 示例](https://www.w3.org/WAI/tutorials/carousels/working-example/)的手动按钮与键盘操作。只在右栏使用渐隐和主题化翻页按钮，保持触屏入口及减少动态效果偏好。模块分工和交互见[界面实现](PROJECT_DESIGN.md)。

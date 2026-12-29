@@ -111,23 +111,11 @@ type RowProps = {
   multiple: boolean;
   sharing: boolean;
   toggle: (ids: number[], checked: boolean) => void;
-  batch: boolean;
   activate: (row: SkinRow) => void;
   fold: (id: number, open: boolean) => void;
 };
 
-export function SkinOption({
-  row,
-  index,
-  initial,
-  picks,
-  multiple,
-  sharing,
-  toggle,
-  batch,
-  activate,
-  fold,
-}: RowProps) {
+export function SkinOption({ row, index, initial, picks, multiple, sharing, toggle, activate, fold }: RowProps) {
   const { id, items, child, open } = row;
   const skin = items[0];
   const ids = items.map((s) => s.id);
@@ -164,7 +152,7 @@ export function SkinOption({
       >
         <span className="mono">{skin.skin}</span>
         <span className="skin-name">
-          {!batch && row.modeRow ? nameOf(skin) + ' · ' + title : title}
+          {row.modeRow ? nameOf(skin) + ' · ' + title : title}
           {note && <small>{note}</small>}
           {partial && <small data-partial>{t('仅选' + modeName(partial), modeName(partial) + ' only')}</small>}
         </span>

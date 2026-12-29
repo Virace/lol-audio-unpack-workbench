@@ -143,3 +143,59 @@ export function fixture(report, { relations = false } = {}) {
   };
   return { backend, calls };
 }
+
+export function sourceFixture(report, entries, native, folder, version) {
+  const locales = ['zh_CN', 'en_US'];
+  const { backend, calls } = fixture(report);
+  const { describe } = backend;
+  const game = { version, manifest_id: version === '16.24' ? 'A000000000000001' : 'A000000000000002' };
+  const lcu = { version, manifest_id: version === '16.24' ? 'B000000000000001' : 'B000000000000002' };
+  backend.describe = async () => {
+    const info = await describe();
+    info.capabilities.targets.push('map');
+    info.capabilities.riotCdn.pairs = [{ game, lcu }];
+    if (native) info.capabilities.features = ['setup', 'profile', 'readProgress', 'exportPreview'];
+    return info;
+  };
+  const paths = { root: 'sample', output: 'out', library: 'library' };
+  if (native) {
+    Object.assign(backend.extensions, {
+      init: async () => ({
+        directories: { desktop: true, separator: '/' },
+        clients: [],
+        client: null,
+        gamePath: folder ? 'client' : null,
+        locale: folder ? 'zh_CN' : null,
+        explicitGame: folder,
+        configured: true,
+        onboarding: false,
+        paths,
+        custom: '',
+        default: paths.root,
+        stored: false,
+        task: null,
+        outputError: '',
+        output_error: null,
+      }),
+      profile: async () => ({ settings: { ui_language: 'en' }, favorites: [], directory: paths.root }),
+      profileUpdate: async () => {
+        throw Error('不应给本机配置发送额外字段');
+      },
+      inspectClient: async () => null,
+      setup: async () => ({ paths }),
+      storagePreview: async () => ({ moving: false, paths }),
+    });
+  }
+  backend.inspectManifest = async () => ({ ...game, lcu, locales, locale: 'zh_CN', source_ref: 'cdn' });
+  backend.chooseSource = async () => ({ status: 'chosen', source_ref: 'client', locale: 'zh_CN' });
+  backend.open = async ({ source_ref, locale }) => ({
+    entries,
+    source_ref,
+    locale,
+    locales,
+    source_stamp: version,
+    label: version,
+    metadata_locale: locale,
+  });
+  return { backend, calls };
+}

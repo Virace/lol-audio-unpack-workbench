@@ -95,6 +95,7 @@ export function trackTitle(
 ) {
   const snapshot = target === 'favorite';
   const lang = snapshot ? 'zh' : undefined;
+  if (t.lobby && !snapshot) return trackName(t);
   if (t.title) return snapshot ? t.title : trackName(t);
   const group =
     (e && eventLabel(e, lang, snapshot ? 'audio' : undefined)) ||
