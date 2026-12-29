@@ -39,10 +39,10 @@ function unverified(family: Family) {
   for (const side of [family.ordinary, family.classic]) {
     if (!side) continue;
     for (const { skin } of side.skins) {
-      const link = side === family.classic && links.get(skin);
+      const link = side === family.classic ? links.get(skin) : undefined;
       if (
         !Array.isArray(side.sharing?.independent?.[skin]) ||
-        (link && side.sharing?.shared?.[skin] == null && !link.independent) ||
+        (side === family.classic && (!link || (!link.independent && link.unique_positions == null))) ||
         (link && link.prime != null && (link.same == null || link.events_same == null))
       )
         count++;

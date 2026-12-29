@@ -31,9 +31,23 @@ export type SoundView = {
   onMenu: (event: React.MouseEvent<HTMLElement>, row: Row, checked: boolean) => void;
 };
 
-type SoundProps = { row: Row; offset: number; view: SoundView; highlight?: SoundHighlight; showType: boolean };
+type SoundProps = {
+  row: Row;
+  offset: number;
+  view: SoundView;
+  highlight?: SoundHighlight;
+  showType: boolean;
+  groupedLobby: boolean;
+};
 
-export const SoundRow = memo(function SoundRow({ row, offset, view, highlight, showType }: SoundProps) {
+export const SoundRow = memo(function SoundRow({
+  row,
+  offset,
+  view,
+  highlight,
+  showType,
+  groupedLobby,
+}: SoundProps) {
   useLanguage();
   const ref = useRef<HTMLDivElement>(null);
   const { t, index } = row,
@@ -64,7 +78,7 @@ export const SoundRow = memo(function SoundRow({ row, offset, view, highlight, s
   const usage = view.multi && !t.lobby ? skinLabels(t.skinUse) : undefined;
   const shared = !usage?.suffix && (t.inherited || t.ordinary || (t.base && view.hideBase));
   const info = [
-    t.lobby ? tr('英雄共用', 'Champion-wide') : '',
+    t.lobby && !groupedLobby ? tr('大厅', 'Lobby') : '',
     t.fragment ? tr('预加载片段', 'Preloaded clip') : '',
     t.multiple && !t.lobby ? basename(t.source) : '',
     t.mode ? label(t.mode) : shared ? tr('共用', 'Shared') : '',
@@ -75,6 +89,7 @@ export const SoundRow = memo(function SoundRow({ row, offset, view, highlight, s
     <div
       ref={ref}
       data-sound={index}
+      data-lobby={t.lobby}
       onClick={() => {
         if (!t.issue) view.onPlay(row);
       }}

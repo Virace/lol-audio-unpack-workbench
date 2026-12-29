@@ -25,7 +25,7 @@ type Props = {
 };
 
 function identity(row: SkinRow) {
-  return (row.modeRow ? 'mode-' : 'skin-') + row.id;
+  return 'skin-' + row.item.id;
 }
 
 export function SkinArrows({ step, waiting }: { step: (delta: number) => void; waiting?: boolean }) {
@@ -50,8 +50,8 @@ export function SkinArrows({ step, waiting }: { step: (delta: number) => void; w
 }
 
 function caption(row: SkinRow) {
-  const skin = row.items[0];
-  return row.modeRow ? nameOf(skin) + ' · ' + modeName(skin) : nameOf(skin);
+  const skin = row.item;
+  return nameOf(skin) + (skin.classic ? ' · ' + modeName(skin) : '');
 }
 
 function Check({
@@ -60,33 +60,22 @@ function Check({
   toggle,
   large,
 }: Pick<Props, 'picks' | 'toggle'> & { row: SkinRow; large?: boolean }) {
-  const ids = row.items.map((item) => item.id);
-  const checked = ids.every((id) => picks.has(id));
-  const partial = !checked && row.items.find((item) => picks.has(item.id));
+  const checked = picks.has(row.item.id);
   const label = caption(row);
   return (
     <label className="skin-check">
-      {large &&
-        (partial
-          ? t('仅选' + modeName(partial), modeName(partial) + ' only')
-          : checked
-            ? t('已选择', 'Selected')
-            : t('选择', 'Select'))}
+      {large && (checked ? t('已选择', 'Selected') : t('选择', 'Select'))}
       <input
         type="checkbox"
         checked={checked}
-        disabled={row.unavailable && !checked}
-        ref={(box) => {
-          if (box) box.indeterminate = !!partial;
-        }}
         aria-label={
           (large ? t('勾选当前皮肤', 'Select current skin') : t('勾选皮肤', 'Select skin')) +
           ' ' +
-          row.items[0].skin +
+          row.item.skin +
           ' ' +
           label
         }
-        onChange={(event) => toggle(ids, event.currentTarget.checked)}
+        onChange={(event) => toggle([row.item.id], event.currentTarget.checked)}
       />
     </label>
   );
@@ -109,9 +98,7 @@ export function SkinGallery({
 }: Props) {
   const load = useMemo(() => skinPictures(scope, signal), [scope, signal]);
   const keys = useMemo(() => rows.map(identity), [rows]);
-  const [current, setCurrent] = useState(() =>
-    identity(rows.find((row) => row.items.some((s) => initial.has(s.id))) ?? rows[0]),
-  );
+  const [current, setCurrent] = useState(() => identity(rows.find((row) => initial.has(row.item.id)) ?? rows[0]));
   // 筛选或展开会改变下标。翻页只更新预览，勾选仍以完整皮肤 ID 为准。
   const found = rows.findIndex((row) => identity(row) === current);
   const previousIndex = useRef(0);
@@ -121,13 +108,12 @@ export function SkinGallery({
     if (found < 0) setCurrent(identity(rows[index]));
   }, [rows, index, found]);
   const row = rows[index];
-  const skin = row.items[0];
+  const skin = row.item;
   const { info, note } = describeRow(row);
   const slide = useRef<HTMLDivElement>(null);
   const gesture = useRef<{ x: number; y: number } | null>(null);
-  const checked = (item: SkinRow) => item.items.every((s) => picks.has(s.id));
-  const applied = (item: SkinRow) =>
-    initial.size === item.items.length && item.items.every((s) => initial.has(s.id));
+  const checked = (row: SkinRow) => picks.has(row.item.id);
+  const applied = (row: SkinRow) => initial.size === 1 && initial.has(row.item.id);
   const selected = checked(row);
   const currentOnly = !multiple && applied(row);
   const select = (at: number) => setCurrent(identity(rows[at]));
@@ -167,22 +153,19 @@ export function SkinGallery({
 
   function renderCard(at: number, nearby: boolean) {
     const card = rows[at];
-    const variant = card.items[0];
+    const variant = card.item;
     const details = describeRow(card);
-    const blocked = card.unavailable && !(multiple && checked(card));
     return (
-      <div className="skin-card" key={identity(card)} data-unavailable={card.unavailable || undefined}>
+      <div className="skin-card" key={identity(card)}>
         {nearby && <SkinPicture load={load} variant={variant} art={preview === 'tile' ? 'tile' : 'loading'} />}
         <button
           className="skin-thumb"
           aria-pressed={batch ? at === index : multiple ? checked(card) : undefined}
           aria-current={!batch && !multiple && applied(card) ? 'true' : undefined}
           data-view={at === index || undefined}
-          aria-disabled={blocked || undefined}
           data-skin={at}
           title={[caption(card), details.note, details.info].filter(Boolean).join(' · ')}
           onClick={() => {
-            if (blocked) return;
             if (batch || multiple) select(at);
             if (!batch) activate(card);
           }}
@@ -204,7 +187,7 @@ export function SkinGallery({
       <div
         className={'skin-slide' + (preview === 'full' ? ' skin-full' : '')}
         ref={slide}
-        data-unavailable={row.unavailable || undefined}
+
         role="group"
         aria-label={t('皮肤原画', 'Skin artwork')}
         onTouchStart={(event) => {
@@ -244,7 +227,7 @@ export function SkinGallery({
         <div className="skin-actions">
           <button
             className={'btn skin-use' + (!batch && multiple ? ' skin-toggle' : '')}
-            disabled={(!batch && currentOnly) || (row.unavailable && (batch || !multiple || !selected))}
+            disabled={!batch && currentOnly}
             title={info}
             onClick={() => activate(row)}
           >
@@ -268,9 +251,9 @@ export function SkinGallery({
           {row.fold && (
             <button
               className="btn skin-expand"
-              data-fold={row.id}
+              data-fold={row.item.id}
               aria-expanded={row.open}
-              onClick={() => fold(row.id, !row.open)}
+              onClick={() => fold(row.item.id, !row.open)}
             >
               {row.open ? t('收起', 'Hide') : t('展开', 'Show')} {row.fold} <Icon name="chevronDown" />
             </button>
@@ -279,7 +262,8 @@ export function SkinGallery({
         {batch && multiple && <Check row={row} picks={picks} toggle={toggle} large />}
         {rows.length > 1 && (
           <div className="skin-pages">
-            <span>
+            <span title={t('当前预览在可见来源中的位置', 'Preview position among visible sources')}>
+              {t('预览 ', 'View ')}
               {index + 1} / {rows.length}
             </span>
             <SkinArrows step={step} />

@@ -332,7 +332,7 @@ export function groups(model: CatalogModel, query = soundQuery(model)) {
         (!tag || tag === lobbySection.tag)))
   ) {
     const list = model.lobbyTracks.filter((t) => matches(t) && query.file(t, lobbySection));
-    if (list.length) result.push({ section: lobbySection, list });
+    if (list.length) result.push(!byEvent && q ? { list } : { section: lobbySection, list });
   }
   if (byEvent) {
     for (const e of events) {

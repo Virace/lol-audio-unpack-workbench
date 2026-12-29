@@ -12,7 +12,7 @@ import { retryCover, showCover, useCoverStatus } from '../shell/Studio';
 import { SkinArrows } from '../skins/SkinGallery';
 import { PictureFeedback } from '../skins/SkinFeedback';
 import { SkinBadges } from '../skins/SkinRows';
-import { nameOf, type Skin } from '../skins/skin-model';
+import { audioEvidence, nameOf, type Skin } from '../skins/skin-model';
 import { loadSkinSharing, subjectReview, useReview } from '../skins/skin-session';
 import type { Search } from './search-session';
 
@@ -68,12 +68,16 @@ function SkinCover({ model, current, change }: { model: Search; current: Skin; c
       return;
     // 手动选中的共用款仍可作为起点。只跳过已核实没有独立音频的款式。
     const links = subjectReview(model)?.snapshot().family?.links;
-    const available = (s: Skin) =>
-      classic
-        ? links?.find((link) => link.skin === s.skin)?.unique_positions !== 0
-        : !s.skin || evidence?.independent[s.skin]?.length !== 0;
-    const unique = skins.filter(available);
-    const choices = classic || unique.length > 1 ? skins.filter((s) => s === current || available(s)) : skins;
+    const choices = skins.filter((s) => {
+      if (s === current || !s.skin) return true;
+      const proof = audioEvidence(
+        s.skin,
+        evidence,
+        classic,
+        links?.find((link) => classic && link.skin === s.skin),
+      );
+      return !proof.repeat && proof.sibling == null;
+    });
     if (choices.length < 2) return;
     const index = choices.indexOf(current);
     change(choices[(index + delta + choices.length) % choices.length].skin);
@@ -108,12 +112,12 @@ function SkinCover({ model, current, change }: { model: Search; current: Skin; c
                 skin={skin}
                 classic={classic}
                 special={model.entry.special}
-                shared={!classic && sharing?.independent[skin]?.length === 0 ? sharing.shared[skin] : undefined}
-                types={
-                  classic
-                    ? family?.links?.find((link) => link.skin === skin)?.independent
-                    : sharing?.independent[skin]
-                }
+                {...audioEvidence(
+                  skin,
+                  sharing,
+                  classic,
+                  family?.links?.find((link) => classic && link.skin === skin),
+                )}
                 art
               />
             )

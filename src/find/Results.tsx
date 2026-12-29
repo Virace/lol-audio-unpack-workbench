@@ -23,7 +23,9 @@ type Props = SoundView & {
   onGroup: (tracks: Track[], event?: EventInfo) => void;
   onReveal: () => void;
 };
-type Entry = { head: Group; index: number; kind?: SoundKind } | { row: Row; offset: number; showType: boolean };
+type Entry =
+  | { head: Group; index: number; kind?: SoundKind }
+  | { row: Row; offset: number; showType: boolean; groupedLobby: boolean };
 
 function structure(groups: Group[], rows: Row[]) {
   const entries: Entry[] = [],
@@ -40,7 +42,12 @@ function structure(groups: Group[], rows: Row[]) {
     if (head.section || head.heading) entries.push({ head, index, kind });
     head.list.forEach((_, offset) => {
       positions[head.start + offset] = entries.length;
-      entries.push({ row: rows[head.start + offset], offset, showType: !kind || kind === 'mixed' });
+      entries.push({
+        row: rows[head.start + offset],
+        offset,
+        showType: !kind || kind === 'mixed',
+        groupedLobby: head.section?.group === 'lobby',
+      });
     });
   }
   return { entries, anchors, positions };

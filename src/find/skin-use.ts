@@ -1,7 +1,7 @@
 import { t } from '../shared/i18n';
 import { label } from '../shared/labels';
 import type { SkinClaim, SkinUse } from '../shared/track-types';
-import { nameOf, prepareSkins, type Family, type Skin } from '../skins/skin-model';
+import { nameOf, type Family, type Skin } from '../skins/skin-model';
 
 export function skinClaims(skins: Skin[], numbers: number[], mode?: SkinClaim['mode']) {
   const claims = new Map<number, SkinClaim>();
@@ -20,11 +20,10 @@ export function familyClaims(
   const { ordinary, classic } = family;
   const prime = skinClaims(ordinary.skins, selection.get(ordinary.alias)!, 'ordinary');
   const other = skinClaims(classic.skins, selection.get(classic.alias)!, 'classic');
-  const { groups } = prepareSkins(family, selection, false);
-  for (const { variants } of groups) {
-    if (variants.length !== 2) continue;
-    const counterpart = prime.get(variants[0].skin);
-    const variant = other.get(variants[1].skin);
+  for (const link of family.links ?? []) {
+    if (link.prime !== link.skin || link.same == null || link.events_same == null) continue;
+    const counterpart = prime.get(link.skin);
+    const variant = other.get(link.skin);
     if (variant && counterpart) variant.group = counterpart.group;
   }
   return [prime, other];

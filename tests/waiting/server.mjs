@@ -25,6 +25,7 @@ async function runScenarios(visit, { files, trace, plan, fault, params = {}, tim
     'page.mjs',
     'measure.mjs',
     'fixture.mjs',
+    'family-fixture.mjs',
     'phases.mjs',
     ...plan.map((name) => name + '.case.mjs'),
   ]) {
