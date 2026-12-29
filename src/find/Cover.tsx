@@ -16,7 +16,8 @@ import { nameOf, type Skin } from '../skins/skin-model';
 import { loadSkinSharing, subjectReview, useReview } from '../skins/skin-session';
 import type { Search } from './search-session';
 
-const controls = createRoot(document.getElementById('cover-controls')!);
+const coverControls = document.getElementById('cover-controls')!;
+const controls = createRoot(coverControls);
 type ChangeSkin = (skin: number) => void;
 
 function CoverFeedback() {
@@ -146,7 +147,10 @@ function SkinCover({ model, current, change }: { model: Search; current: Skin; c
 
 export function renderCover(model?: Search, selected?: Track, change?: ChangeSkin) {
   if (!has('cover')) return;
-  if (!model || searchMode === 'favorites' || model.entry.unavailable || model.signal.aborted) {
+  // 切库时保留当前游戏试听的封面和播放器位置，库内不读游戏图，也不允许在旧图上换肤。
+  coverControls.inert = searchMode === 'favorites';
+  if (coverControls.inert && model && !model.signal.aborted && selected) return;
+  if (!model || coverControls.inert || model.entry.unavailable || model.signal.aborted) {
     controls.render(null);
     return showCover(null);
   }

@@ -140,6 +140,7 @@ body:not([data-theme='hextech']) .cover-caption .badge {
   border-radius: 99px;
   padding-inline: 7px;
 }
+#cover-controls[inert] button { visibility: hidden; }
 .cover-skin .skin-pages {
   inset: auto 6px 12px;
   justify-content: space-between;

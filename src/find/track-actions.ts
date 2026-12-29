@@ -100,17 +100,22 @@ export function trackActions(
   function inspect() {
     const current = view();
     const { model, selected, favoriteFocus, favoriteParameters } = current;
-    const row = searchMode === 'find' ? selected : favoriteFocus;
+    const row = favoriteFocus ?? selected;
     const track = row?.t;
     renderExport();
-    renderCover(model, selected?.t, changeSkin);
-    renderDetails(row, !!model?.mixed, searchMode === 'favorites', !!model?.busy);
+    renderCover(favoriteFocus ? undefined : model, selected?.t, changeSkin);
+    renderDetails(
+      row,
+      !favoriteFocus && !!model?.mixed,
+      !!favoriteFocus || (!row && searchMode === 'favorites'),
+      !!model?.busy,
+    );
     if (!track || !row) {
       stop();
       return;
     }
     if (favoriteFocus) favoriteParameters?.select(track);
-    else model?.parameters.select(track);
+    else if (searchMode === 'find') model?.parameters.select(track);
     mountPlayer($('player'), favoriteFocus ? track : favoriteTrack(row), onAudio, toast);
   }
 
@@ -119,14 +124,14 @@ export function trackActions(
     const library = searchMode === 'favorites';
     if (!library && (!model || (model.busy && !model.empty))) return renderActions();
     const count = library ? favoriteSelectionCount() : chosen.size;
-    const t = library ? favoriteFocus?.t : model?.review && !count ? undefined : selected?.t;
+    const row = library ? favoriteFocus : favoriteFocus || (model?.review && !count) ? undefined : selected;
     renderActions({
       library,
-      index: (library ? favoriteFocus : selected)?.index,
+      index: row?.index,
       total: library ? favoriteRows.length : rows.length,
       count,
-      track: t,
-      review: !!model?.review,
+      track: row?.t,
+      review: !library && !!model?.review,
       onReview: toggleReview,
       onExport() {
         if (library !== (searchMode === 'favorites')) return;
@@ -135,7 +140,7 @@ export function trackActions(
           const items = favoriteSelection();
           deliverFavorites(items.length ? items : favoriteFocus ? [favoriteFocus.t] : []);
         } else if (chosen.size) deliver([...chosen.values()], true);
-        else if (selected) exportOne(selected);
+        else if (!favoriteFocus && selected) exportOne(selected);
       },
     });
   }

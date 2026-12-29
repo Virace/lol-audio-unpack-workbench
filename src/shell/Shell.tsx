@@ -99,8 +99,6 @@ function Header({
             onChange={(key) => (key === 'batch' ? openBatch() : openFind())}
           />
         </nav>
-      </div>
-      <div className="tb-group">
         <div
           id="sources"
           className="seg"
@@ -119,6 +117,8 @@ function Header({
             onChange={(key) => (key === 'game' ? openGameSource() : openLibrarySource())}
           />
         </div>
+      </div>
+      <div className="tb-group">
         <div id="library-filters" hidden={!local || !!preview}></div>
         <button
           className={phone ? 'btn btn-ghost btn-sm phone-source' : 'src-btn'}

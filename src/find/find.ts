@@ -47,7 +47,6 @@ import {
 
 import type { Source } from './find-source';
 import type { Row, Group } from '../shared/track-types';
-import type { Entry } from '../library/library-query';
 import type { settings } from '../settings/preferences';
 
 export type FindContext = TrackActionContext & {
@@ -74,7 +73,8 @@ let favoriteParameters: Parameters | undefined;
 let showHints = false;
 let rosterQuery = '',
   revealEntry = 0;
-const focused = () => (searchMode === 'find' ? selected : favoriteFocus);
+// 切换工作区不改变正在试听的队列。只有明确点选另一行才移交播放器。
+const focused = () => favoriteFocus ?? selected;
 const entryScope = (entry: CatalogEntry) => scopeFor(entry, catalog.source);
 
 const { cart, chosen, favoriteTrack, deliverFavorites, inspect, renderExport, openMenu } = trackActions(
@@ -118,7 +118,7 @@ export function suspendFind() {
   inspect();
 }
 
-export function mountFind(context: FindContext, target: Entry | null = null) {
+export function mountFind(context: FindContext) {
   ctx = context;
   if (has('library'))
     openFavorites(
@@ -142,17 +142,7 @@ export function mountFind(context: FindContext, target: Entry | null = null) {
   catalog = searchCatalog(ctx.source);
   showHints = false;
   recent = [];
-  resumeGame(target, true);
-}
-
-export function gameEntry(): Entry | null {
-  if (!model?.entry || catalog.source !== ctx.source) return null;
-  const entry = model.entry.group === 'item' ? catalog.entries.find((e) => e.id === 'map:0') : model.entry;
-  if (!entry || (entry.group !== 'champion' && entry.group !== 'map')) return null;
-  // 大厅原件属于英雄。切到媒体库时套用当前皮肤会把刚收藏的大厅语音排除。
-  const alias = selected?.t.lobby ? selected.t.scope.champion : model.scope.champion;
-  const target = model.classic && model.classic.id === alias ? model.classic : entry;
-  return { ...target, group: entry.group, numbers: selected?.t.lobby ? [] : model.numbers };
+  resumeGame(true);
 }
 
 function waitForEntry(reason: 'source' | 'selection' | 'user') {
@@ -174,52 +164,24 @@ function requestLoad(entry: CatalogEntry, load: () => void) {
   });
 }
 
-export function resumeGame(target: Entry | null, initial = false) {
+// 仅首次装载或已有列表凭据失效时重读。普通切页保留筛选、滚动位置和勾选。
+function resumeGame(initial = false) {
   rosterQuery = '';
   browsing = undefined;
   revealEntry++;
-  const { entries } = catalog;
   const previous = initial ? undefined : model;
-  const id = target?.id?.toLowerCase().replace(/^map-/, 'map:');
-  const match = id && entries.find((e) => e.id.toLowerCase() === id);
-  const entry =
-    match ||
-    (id && target ? { ...target, unavailable: true } : previous?.entry) ||
-    (initial && catalog.source.manifest && defaultChampion(entries));
-  if (!entry) {
-    // 目录来源或没有普通英雄的清单仍等用户选择，不自动读取地图或装备。
-    return waitForEntry(initial ? 'source' : 'selection');
+  const entry = previous?.entry || (initial && catalog.source.manifest && defaultChampion(catalog.entries));
+  if (!entry) return waitForEntry(initial ? 'source' : 'selection');
+  const previousChoice = previous && (previous.selection || previous.requested || previous.numbers);
+  if (isLargeCdnMap(catalog.source, entry)) {
+    browsing = 'map';
+    waitForEntry(initial ? 'source' : 'selection');
   }
-  const numbers = target?.numbers?.length ? target.numbers : undefined;
-  if (
-    entry !== previous?.entry ||
-    previous.signal.aborted ||
-    previous.busy ||
-    previous.interrupted ||
-    (numbers && numbers.join() !== previous.numbers.join())
-  ) {
-    const previousChoice =
-      entry === previous?.entry ? previous.selection || previous.requested || previous.numbers : undefined;
-    // 从媒体库返回且旧列表已失效时，取消确认后仍能在新来源中选择对象。
-    if ((initial || previous?.signal.aborted) && isLargeCdnMap(catalog.source, entry)) {
-      browsing = 'map';
-      waitForEntry(initial ? 'source' : 'selection');
-    }
-    requestLoad(entry, () => void enter(entry, numbers || previousChoice, initial ? 'source' : 'entry'));
-  } else {
-    const filters = { q: '', group: '', tag: '', raw: '', subject: '', division: '', type: 'ALL' };
-    const filtered =
-      previous.review ||
-      (Object.keys(filters) as (keyof typeof filters)[]).some((key) => previous[key] !== filters[key]);
-    Object.assign(previous, filters, { review: undefined });
-    roster();
-    if (filtered) refresh();
-    else drawResults();
-  }
+  requestLoad(entry, () => void enter(entry, previousChoice, initial ? 'source' : 'entry'));
 }
 
 function canReuse(entry: CatalogEntry, mediaId: string) {
-  return entry === model?.entry && !model.interrupted && !model.warning && !favoriteFocus && !mediaId;
+  return entry === model?.entry && !model.interrupted && !model.warning && !mediaId;
 }
 
 function chooseEntry(entry: CatalogEntry, reveal = false, skin?: number, mediaId = '') {
@@ -524,7 +486,7 @@ function drawResults() {
       rows,
       offset: model.offset,
       review: !!model.review,
-      selected,
+      selected: favoriteFocus ? undefined : selected,
       chosen: new Set(chosen.keys()),
       playing: audio?.playing && !favoriteFocus ? audio.key : undefined,
       multi: !model.review && (!!model.mixed || model.numbers.length > 1),
@@ -598,14 +560,11 @@ export function showFavorites(open: boolean, switching: boolean) {
     if (open) {
       model?.parameters.select(null);
       if (capabilities.selection === 'listing') leaveListing();
-    } else {
-      favoriteParameters?.reset();
-      favoriteFocus = undefined;
-      if (model?.signal.aborted && ctx.source) resumeGame(null);
-    }
+    } else if (model?.signal.aborted && ctx.source) resumeGame();
+    else drawResults();
     inspect();
   }
-  const loaded = refreshLibrary(open && switching);
+  const loaded = refreshLibrary();
   if (open) highlightFavorite(focused()?.t.key, audio?.playing);
   renderExport();
   return loaded;
@@ -623,13 +582,21 @@ function selectFavorite(row: Row, play: boolean) {
 function select(row: Row, play: boolean) {
   if (!model || model.signal.aborted || !row || row.t.issue || rows[row.index] !== row) return;
   if (model.review) model.review.changed = true;
-  if (play && selected === row && audio?.key === row.t.key) {
+  if (play && !favoriteFocus && selected === row && audio?.key === row.t.key) {
     reveal(row.index);
     return toggle();
   }
-  if (play && selected?.index === row.index && selected.t.key !== row.t.key && audio?.key === selected.t.key) {
+  if (
+    play &&
+    !favoriteFocus &&
+    selected?.index === row.index &&
+    selected.t.key !== row.t.key &&
+    audio?.key === selected.t.key
+  ) {
     return toggle();
   }
+  favoriteParameters?.reset();
+  favoriteFocus = undefined;
   selected = row;
   drawResults();
   reveal(row.index);

@@ -17,7 +17,6 @@ import {
   locationKey,
   pageQuery,
   type Directory,
-  type Entry,
   type Filters,
   type LibraryWarnings,
   type SavedSkins,
@@ -33,7 +32,6 @@ export let favoriteRows: Row[] = [];
 let filters = initialFilters();
 let directory: Directory = { versions: [], targets: [] };
 let directoryScope = '';
-let incoming: Entry | null = null;
 let groups: FavoriteGroup[] = [];
 let available: SavedSkins = {};
 let page = 0,
@@ -44,6 +42,7 @@ let loading = false,
 let warnings: LibraryWarnings = { warnings: [] };
 let loadError: unknown;
 let request: AbortController | undefined, selectionRequest: AbortController | undefined;
+let pageLoad: Promise<boolean> | undefined;
 let searchDelay: number | undefined, refreshDelay: number | undefined;
 let current: string | undefined,
   playing = false;
@@ -89,16 +88,11 @@ export function openFavorites(
   };
 }
 
-export function libraryEntry() {
-  const entry = directory.targets.find((t) => t.id === filters.section)?.entry ?? incoming;
-  return entry ? { ...entry, numbers: filters.skins.slice() } : null;
-}
-
 function emptyState(): Table['empty'] {
   if (failed) return 'error';
-  const { section, version, locale, mode, tag, group, kind, search, starred } = filters;
+  const { section, version, locale, tag, group, kind, search, starred } = filters;
   if (section && !directory.targets.some((t) => t.id === section)) return 'missing';
-  if (section || version || locale || mode || tag || group || kind !== 'ALL' || search.trim()) return 'filtered';
+  if (section || version || locale || tag || group || kind !== 'ALL' || search.trim()) return 'filtered';
   return starred ? 'starred' : 'library';
 }
 
@@ -129,7 +123,7 @@ function render() {
       available,
       favoriteLocales: favorites.locales,
       favoriteCount: favorites.count,
-      entry: libraryEntry(),
+      entry: directory.targets.find((t) => t.id === section)?.entry ?? null,
       focus,
       storage,
       choose: chooseTarget,
@@ -238,11 +232,27 @@ export function highlightFavorite(key?: string, active = false) {
   render();
 }
 
-export function revealFavorite(index: number, highlight?: SoundHighlight) {
-  if (index < 0 && filters.starred && current && favorites.items.some((t) => t.key === current)) {
-    resetFilters();
-    index = favoriteRows.findIndex((row) => row.t.key === current);
+// 主动定位才允许缩小检索。等待正在打开的库，按实际位置找回，不能沿用另一页的行号。
+export async function locateFavorite(track: Track, highlight: SoundHighlight) {
+  const loaded = pageLoad;
+  if (loading && loaded && !(await loaded)) return;
+  if (loaded !== pageLoad || !visible() || current !== track.key) return;
+  const key = locationKey(track);
+  const index = () => favoriteRows.findIndex((row) => locationKey(row.t) === key);
+  if (index() < 0) {
+    clearFilters();
+    if (!filters.starred || !favorites.find(track)) {
+      filters.starred = false;
+      filters.search = String(track.id);
+    }
+    if (!(await refreshLibrary(true)) || current !== track.key || !visible()) return;
   }
+  const row = index();
+  if (row < 0) return toast(t('未在当前媒体库找到这条声音', 'This sound was not found in the current library.'));
+  revealFavorite(row, highlight);
+}
+
+export function revealFavorite(index: number, highlight?: SoundHighlight) {
   if (index < 0) return;
   reveal = { index, highlight };
   render();
@@ -305,15 +315,12 @@ async function selectResults() {
   }
 }
 
-function chooseTarget(id: string, mode?: Filters['mode']) {
+function chooseTarget(id: string) {
   const starred = id === 'starred';
-  incoming = null;
-  focusTarget = mode === undefined;
-  // 收藏跨模式显示，必须同时解除地图/经典模式和对应动作筛选。
+  focusTarget = true;
   updateFilters({
     starred,
     section: starred ? '' : id,
-    mode: starred ? '' : (mode ?? filters.mode),
     group: '',
     tag: '',
     skins: [],
@@ -332,29 +339,37 @@ function updateFilters(patch: Partial<Filters>) {
 }
 
 function clearFilters() {
-  incoming = null;
   filters = { ...initialFilters(), recent: filters.recent, order: filters.order, starred: filters.starred };
   sourceKey++;
   page = 0;
 }
 
-export function prepareLibrary(entry: Entry | null) {
-  clearFilters();
-  filters.starred = false;
-  if (entry && ['champion', 'map'].includes(entry.group)) {
-    incoming = entry;
-    filters.section =
-      entry.group === 'map' ? 'map-' + entry.number : (entry.prime_alias || entry.id).toLowerCase();
-    if (entry.group === 'champion') filters.skins = entry.numbers?.slice() ?? [];
-    if (entry.prime_alias) filters.mode = 'classic';
+// 每次进库回到完整目录。上次已在全部已保存时沿用列表位置，不把游戏的英雄或皮肤带进来。
+export function prepareLibrary() {
+  const { starred, section, version, locale, tag, group, kind, search, skins } = filters;
+  if (
+    starred ||
+    section ||
+    version ||
+    locale ||
+    tag ||
+    group ||
+    kind !== 'ALL' ||
+    search ||
+    skins.length ||
+    page
+  ) {
+    clearFilters();
+    filters.starred = false;
+    favoriteRows = [];
+    reveal = { index: -1 };
   }
   focusTarget = true;
 }
 
 function resetFilters() {
-  const section = directory.targets.some((t) => t.id === filters.section) ? filters.section : '';
   clearFilters();
-  updateFilters({ section });
+  refreshLibrary(true);
 }
 
 function cancelRequests() {
@@ -364,7 +379,7 @@ function cancelRequests() {
   cancelSelection();
 }
 
-// 目录仅随来源、模式、版本、语言改变。切回收藏时列表立即可用，按需刷新侧栏。
+// 目录仅随来源、版本、语言改变。切回收藏时列表立即可用，按需刷新侧栏。
 async function loadPage(scroll: boolean) {
   request = new AbortController();
   const { signal } = request;
@@ -425,12 +440,12 @@ async function loadPage(scroll: boolean) {
 
 export function refreshLibrary(scroll = false) {
   cancelRequests();
-  if (!visible()) return;
-  return loadPage(scroll);
+  pageLoad = visible() ? loadPage(scroll) : undefined;
+  return pageLoad;
 }
 
 export async function turnPage(delta: number, autoPlay = false, wrap = false) {
-  if (filters.starred || loading || pages < 2) return false;
+  if (!visible() || filters.starred || loading || pages < 2) return false;
   const next = page + delta;
   if ((next < 0 || next >= pages) && !wrap) return false;
   page = (next + pages) % pages;

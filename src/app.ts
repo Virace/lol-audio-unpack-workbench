@@ -24,7 +24,7 @@ import { renderShell } from './shell/Shell';
 import { changePage, mode, offlinePage, searchMode, type Mode } from './shared/navigation';
 import { taskController } from './tasks/task-controller';
 import { mountBatch, leaveBatch, showHistory } from './batch/batch';
-import { mountFind, showFavorites, gameEntry, resumeGame, suspendFind } from './find/find';
+import { mountFind, showFavorites, suspendFind } from './find/find';
 import { clearSourceTransition, playSourceTransition } from './shell/source-transition';
 import { settings, loadSettings, persist } from './settings/preferences';
 import {
@@ -34,7 +34,7 @@ import {
   initOptions,
   rememberWindowSource,
 } from './settings/native-startup';
-import { setFavorites, archiveFavorites, refreshLibrary, prepareLibrary, libraryEntry } from './library/favorites';
+import { setFavorites, archiveFavorites, refreshLibrary, prepareLibrary } from './library/favorites';
 import { revealChange } from './shared/interaction';
 
 let connecting = false;
@@ -165,7 +165,7 @@ function enterLibrary(manual = false, remember = true) {
     return;
   }
   const changed = searchMode !== 'favorites';
-  if (changed) prepareLibrary(manual && mode === 'find' ? gameEntry() : null);
+  prepareLibrary();
   switchMode('favorites', manual && changed, remember);
 }
 
@@ -194,11 +194,10 @@ function attach(source: Source, manual = true, remember = true) {
 let mountedGame: Source | null;
 function enterGame(remember = true) {
   const changed = searchMode === 'favorites';
-  const target = changed ? libraryEntry() : null;
   if (mountedGame !== ctx.source) {
     mountedGame = ctx.source;
-    mountFind(ctx, target);
-  } else if (changed) resumeGame(target);
+    mountFind(ctx);
+  }
   switchMode('find', false, remember);
   if (changed) void playSourceTransition('game');
 }

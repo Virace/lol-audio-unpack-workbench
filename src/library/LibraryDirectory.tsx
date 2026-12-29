@@ -43,14 +43,14 @@ export type Navigation = Directory & {
   favoriteCount: number;
   focus: number;
   update: (patch: Partial<Filters>) => void;
-  choose: (id: string, mode?: Filters['mode']) => void;
+  choose: (id: string) => void;
   storage: () => void;
 };
 
-function groupedTargets(targets: Target[], search: string, lang: Language) {
+function groupedTargets(targets: Target[], search: string, lang: Language, category: string) {
   const matches = entryMatcher(search, lang);
   const entries = targets
-    .filter((t) => matches(t.entry))
+    .filter((t) => (!category || t.entry.group === category) && matches(t.entry))
     .sort((a, b) => compareRosterEntries(a.entry, b.entry, lang));
   const groups = new Map<string, Target[]>();
   for (const target of entries) {
@@ -80,25 +80,28 @@ export function LibraryDirectory({
   const [near, setNear] = useState(false);
   const roster = useRef<HTMLDivElement>(null);
   const { lang, revision: nameRevision } = useRosterLanguage(roster);
-  const groups = useMemo(() => groupedTargets(targets, search, lang), [targets, search, lang, nameRevision]);
+  // 目录分类只缩短左栏名单，普通与经典共用英雄入口。右侧列表仅按用户点选的对象查询。
+  const [category, setCategory] = useState('');
+  const groups = useMemo(
+    () => groupedTargets(targets, search, lang, category),
+    [targets, search, lang, nameRevision, category],
+  );
   const count = targets.reduce((sum, t) => sum + t.count, 0);
   const current = filters.starred ? 'starred' : filters.section;
   const modes = [
     ['', label('ALL')],
-    ['ordinary', t('英雄', 'Champions')],
-    ['classic', label('classic')],
+    ['champion', t('英雄', 'Champions')],
     ['map', label('map')],
   ] as const;
   useLayoutEffect(() => {
     if (focus) roster.current?.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
   }, [focus]);
 
-  function select(id: string, mode?: Filters['mode']) {
-    if (mode === undefined) roster.current?.closest('dialog')?.close();
-    if (mode === undefined ? current === id : !filters.starred && filters.mode === mode) return;
+  function select(id: string) {
+    roster.current?.closest('dialog')?.close();
+    if (current === id) return;
     setSearch('');
-    if (mode !== undefined) roster.current!.scrollTop = 0;
-    choose(id, mode);
+    choose(id);
   }
 
   function jump(index: number) {
@@ -146,8 +149,12 @@ export function LibraryDirectory({
       <div className="cat-tabs" id="library-mode" role="group" aria-label={t('媒体库目录', 'Library categories')}>
         <Segments
           options={modes}
-          value={filters.mode}
-          onChange={(mode) => select('', mode)}
+          value={category}
+          onChange={(value) => {
+            setCategory(value);
+            setSearch('');
+            roster.current!.scrollTop = 0;
+          }}
           attribute="mode"
           className="cat-tab"
         />
@@ -225,7 +232,7 @@ export function LibraryDirectory({
 // 顶栏和媒体库本体共用同一份筛选条件，来源切换仍由工作台控制顶栏可见性。
 function VersionFilters({ versions, favoriteLocales, filters, update }: Navigation) {
   const { locale, version } = filters;
-  const languages = new Set([...versions.map((v) => v.locale), ...favoriteLocales]);
+  const languages = new Set([...versions.map((v) => v.locale), ...(filters.starred ? favoriteLocales : [])]);
   const groups = new Map<string, { label: string; count: number }>();
   for (const v of versions) {
     if (locale && v.locale !== locale) continue;
@@ -291,14 +298,14 @@ export function LibraryFilters(props: Navigation) {
     return [...groups].sort((a, b) => Number(!!a.key) - Number(!!b.key) || collator.compare(a.label, b.label));
   }, [groups, lang, nameRevision]);
   const title = entry && rosterTitle(entry, lang);
-  const { starred, section, skins, order, group, recent, search, kind, mode, tag } = filters;
+  const { starred, section, skins, order, group, recent, search, kind, tag } = filters;
   const value = skins.join(',');
   const missing = skins.some((n) => !(n in available));
   const selected =
     skins.length > 1 || missing
       ? t('已选皮肤 ', 'Selected skins ') + value + (missing ? t(' · 未全部保存', ' · Some are missing') : '')
       : '';
-  const actions = entry?.group === 'map' || mode === 'map' ? mapTags : heroTags;
+  const actions = entry?.group === 'map' ? mapTags : heroTags;
   const tags = [...new Set(['', ...actions, tag])];
   const object = (
     <>

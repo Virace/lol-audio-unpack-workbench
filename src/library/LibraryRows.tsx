@@ -1,3 +1,4 @@
+import { settings } from '../settings/preferences';
 import { has, capabilities } from '../shared/runtime';
 import { Icon } from '../shared/Icon';
 import { memo, useLayoutEffect, useRef, type MouseEvent } from 'react';
@@ -69,7 +70,10 @@ function rowLabels(t: Track) {
       ? skins.slice(0, 3).join(separator) +
         text(' 等 ' + skins.length + ' 款', ' and ' + (skins.length - 3) + ' more')
       : skins?.join(separator);
-  const source = skins && skins.length > 1 ? owner + ' · ' + skinLabel : owner;
+  const mode = t.mode && label(t.mode);
+  const source = [owner, mode && !owner.includes(mode) && mode, skins && skins.length > 1 && skinLabel]
+    .filter(Boolean)
+    .join(' · ');
   const event = trackEvent(t) || t.preferred || label('unlinked_events');
   const original = !t.event || t.preferred === t.event ? t.category : t.preferred;
   const title = trackName(t);
@@ -199,14 +203,23 @@ function Empty({ empty, actions }: Table) {
       <div className="empty">
         <b>{text('这里还没有保存的声音', 'Your library is empty')}</b>
         <p>
-          {text(
-            '收藏或导出后，可以在这里找回原件。',
-            'The original audio appears here when you favorite or export a track.',
-          )}
-          <br />
-          {text(
-            '想保留整套声音，在批量处理中选择“保存到媒体库”。',
-            'To keep a whole set, choose “Save to library” in Batch.',
+          {has('retainWem') && settings.save_visible && settings.save_preview
+            ? text(
+                '浏览时加载成功的游戏音频会保存在这里。',
+                'Game audio loaded successfully as you browse is saved here.',
+              )
+            : text(
+                '收藏或导出后，可以在这里找回原件。',
+                'The original audio appears here when you favorite or export a track.',
+              )}
+          {has('batch') && (
+            <>
+              <br />
+              {text(
+                '想保留整套声音，在批量处理中勾选“仅保存到媒体库”。',
+                'To keep a whole set, select “Save to library only” in Batch.',
+              )}
+            </>
           )}
         </p>
       </div>
