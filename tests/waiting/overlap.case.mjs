@@ -1,6 +1,20 @@
 import { directory, fixture } from './fixture.mjs';
 
-export const backend = (report) => fixture(report, { relations: true });
+export function backend(report) {
+  const result = fixture(report, { relations: true });
+  const preview = result.backend.previewDelivery;
+  result.backend.previewDelivery = async (input, ctx) => {
+    report.exact = {
+      unique: input.unique_only,
+      ids: input.items
+        .map((i) => i.id)
+        .sort()
+        .join(','),
+    };
+    return preview(input, ctx);
+  };
+  return result;
+}
 
 export async function run({
   call,
@@ -35,6 +49,7 @@ export async function run({
   await until('后台关联', () => status().includes('1 / 8'));
   await click('#select-results');
   await click('button[data-action=export][data-export-count="2"]');
+  check(!query('#unique-only'), '精确选择仍会被独有筛选扣除');
   const zip = '关联事件时下载';
   const endZip = watchSearch(zip, { zip: true });
   await click('#download', /ZIP/);
@@ -51,6 +66,10 @@ export async function run({
     query('#dialog:modal') &&
       !links.ctx.signal.aborted &&
       !job.ctx.signal.aborted &&
+      report.exact?.unique === false &&
+      report.exact.ids === '3201,3202' &&
+      job.input.unique_only === false &&
+      !job.input.items.some((i) => i.scope.lobby) &&
       status().includes('3 / 8') &&
       !text('#dialog').includes('3 / 8') &&
       job.input.items
