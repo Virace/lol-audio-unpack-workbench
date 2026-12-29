@@ -5,7 +5,7 @@ import { operations } from '../shared/operations';
 import { has, originalRequest } from '../shared/runtime';
 import { cancelRead } from '../shared/read-progress';
 import { mode } from '../shared/navigation';
-import { loadingTrack, subscribePreview } from '../player/preview-activity';
+import { loadingTrack, PreviewSaved, subscribePreview } from '../player/preview-activity';
 import { settings } from '../settings/preferences';
 import type { AudioInfo, Track } from '../shared/track-types';
 import type { Probe } from '../../contract/v1/operations';
@@ -13,7 +13,7 @@ import type { Probe } from '../../contract/v1/operations';
 type Failure = Extract<Probe, { error: string }>;
 type Reading = { pending: true; signal?: AbortSignal };
 type Ready = Track & { stamp: string };
-type Job = { tracks: Ready[]; controller?: AbortController };
+type Job = { tracks: Track[]; controller?: AbortController; saved?: Map<Track, string> };
 type Notice = { issues: Failure[]; available: number; retrying: number };
 
 // 探测要打开完整原件。只让一条大音频占用额外内存，其他名额仍可用于短音效。
@@ -25,6 +25,10 @@ const reading = new WeakMap<Track, Reading>();
 const retries = new WeakMap<Track, (track: Track) => void>();
 // 勾选清单使用脱离事件图的快照。只在当前目录存活时把快照的参数订阅指向原位置。
 const aliases = new WeakMap<Track, { positions: Map<string, Track>; key: string }>();
+// version 是收藏或清单快照的显示标签，不能用来拆分同一条目录记录。
+function positionKey(t: Track) {
+  return JSON.stringify([t.scope, t.stamp, t.position ?? [t.id, t.source]]);
+}
 function primary(track: Track) {
   const link = aliases.get(track);
   return link?.positions.get(link.key) ?? track;
@@ -48,10 +52,13 @@ export function subscribeInfo(track: Track, listener: () => void) {
   };
 }
 
+function notify(track: Track) {
+  for (const listener of subscribers.get(track) ?? []) listener();
+}
 function pending(track: Track, status?: Reading) {
   if (status) reading.set(track, status);
   else reading.delete(track);
-  for (const listener of subscribers.get(track) ?? []) listener();
+  notify(track);
 }
 
 // 一个检索会话只索引实际出现过的位置。切源和重开不会复用上一份凭据或未完成的结果。
@@ -73,8 +80,7 @@ export function watchParameters(signal: AbortSignal) {
   const positions = new Map<string, Track>();
   function reference(t: Track) {
     if (!probe || !t.stamp || t.issue || t.scope.library) return t;
-    // version 是收藏和已选清单补上的显示标签，不能用来拆分同一条目录记录。
-    const key = JSON.stringify([t.scope, t.stamp, t.position ?? [t.id, t.source]]);
+    const key = positionKey(t);
     const known = positions.get(key);
     if (!known) {
       aliases.delete(t);
@@ -91,6 +97,7 @@ export function watchParameters(signal: AbortSignal) {
     originalRequest(t, settings.save_visible && mode === 'find' && (!t.saveAttempted || has('retainWem')));
   const needsSave = (t: Track) => !has('retainWem') && !t.saveAttempted && intent(t).save;
   if (probe) {
+    if (has('retainWem')) window.addEventListener('library-changed', savedPreview, { signal });
     window.addEventListener('preferences', schedule, { signal });
     window.addEventListener('resume-find', schedule, { signal });
     window.addEventListener('workbench-connection', schedule, { signal });
@@ -137,6 +144,20 @@ export function watchParameters(signal: AbortSignal) {
     }
     requested.delete(track);
     pending(track);
+  }
+
+  function savedPreview(event: Event) {
+    if (!(event instanceof PreviewSaved)) return;
+    const track = positions.get(positionKey(event.item));
+    if (!track) return;
+    // 已经发出的取参可能最后才返回。成功回执仅覆盖这一轮保存失败，不影响后续重试。
+    for (const job of active)
+      if (job.tracks.includes(track)) (job.saved ??= new Map()).set(track, settings.library);
+    if (track.info?.retention?.status !== 'failed') return;
+    track.info = { ...track.info, retention: { status: 'saved' } };
+    if ('error' in track.info) rememberFailure(track);
+    notify(track);
+    report();
   }
 
   function retry(track?: Track) {
@@ -220,10 +241,11 @@ export function watchParameters(signal: AbortSignal) {
 
   async function run(batch: Ready[], request: ReturnType<typeof originalRequest>, cancellable: boolean) {
     const { save, retain_wem } = request;
+    const library = settings.library;
     const { scope, stamp } = batch[0];
     const items = batch.map(({ id, source }) => ({ id, source }));
     const controller = cancellable ? new AbortController() : undefined;
-    const job = { controller, tracks: batch };
+    const job: Job = { controller, tracks: batch };
     active.add(job);
     const read = AbortSignal.any(controller ? [signal, controller.signal] : [signal]);
     const status: Reading = { pending: true, signal: read };
@@ -238,19 +260,30 @@ export function watchParameters(signal: AbortSignal) {
         throw new Error(
           t('返回的音频参数与请求数量不符。', 'The number of audio details did not match the request.'),
         );
+      // 切库不影响同一份游戏音频的参数，但旧库回执不能标记当前库。
+      const current = retain_wem && settings.library === library;
       const failure = results.find((item) => 'saveError' in item && item.saveError);
       if (
         (save && results.some((item) => !('saveError' in item) || !item.saveError)) ||
-        (retain_wem && results.some((item) => item.retention?.status === 'saved'))
+        (current && results.some((item) => item.retention?.status === 'saved'))
       )
         window.dispatchEvent(new Event('library-changed'));
-      const unsaved = retain_wem && results.find((item) => item.retention?.status === 'failed')?.retention;
+      const unsaved =
+        current &&
+        results.find(
+          (item, i) => item.retention?.status === 'failed' && job.saved?.get(batch[i]) !== settings.library,
+        )?.retention;
       if (unsaved && unsaved.status === 'failed')
         toast(t('原件未保存到媒体库 · ', 'Original not saved to the library · ') + errorWithId(unsaved));
       if (failure && 'error' in failure)
         toast(t('部分声音未能入库 · ', 'Some sounds could not be saved to the library · ') + errorWithId(failure));
       batch.forEach((t, i) => {
-        if (!('error' in results[i]) || !t.info || 'error' in t.info) setInfo(t, results[i]);
+        const result = results[i];
+        const info = 'error' in result && t.info && !('error' in t.info) ? t.info : result;
+        if (!retain_wem) return setInfo(t, info);
+        let retention = current ? result.retention : t.info?.retention;
+        if (job.saved?.get(t) === settings.library) retention = { status: 'saved' };
+        setInfo(t, { ...info, retention });
       });
     } catch (error) {
       if (read.aborted || error instanceof ServiceDisconnected) return;
@@ -348,7 +381,7 @@ export function watchParameters(signal: AbortSignal) {
         (selected.info && !('error' in selected.info))
       )
         return;
-      setInfo(selected, state);
+      setInfo(selected, selected.info?.retention ? { ...state, retention: selected.info.retention } : state);
       report();
     },
   };

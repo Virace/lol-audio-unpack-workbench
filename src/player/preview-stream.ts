@@ -16,6 +16,7 @@ import { cancelRead } from '../shared/read-progress';
 import { trackName } from '../shared/track-labels';
 import { connectOutput, disconnectOutput } from './devices';
 import { settings } from '../settings/preferences';
+import { PreviewSaved } from './preview-activity';
 import type { Track } from '../shared/track-types';
 
 export type Region = { start: number; end?: number };
@@ -31,10 +32,11 @@ const idle: PreviewState = { phase: 'idle', position: 0, duration: null };
 
 // 保存任务比试听会话更长。只留下标题信息，避免持有整套事件图。
 async function reportSave(result: Promise<PreviewSaveResult>, item: Track, source: AbortSignal) {
+  const library = settings.library;
   try {
     const saved = await result;
-    if (lifetime.aborted || source.aborted) return;
-    if (saved.status === 'saved') window.dispatchEvent(new Event('library-changed'));
+    if (lifetime.aborted || source.aborted || library !== settings.library) return;
+    if (saved.status === 'saved') window.dispatchEvent(new PreviewSaved(item));
     if (saved.status === 'failed') {
       toast(
         [
@@ -45,7 +47,7 @@ async function reportSave(result: Promise<PreviewSaveResult>, item: Track, sourc
       );
     }
   } catch (error) {
-    if (lifetime.aborted || source.aborted) return;
+    if (lifetime.aborted || source.aborted || library !== settings.library) return;
     toast(
       errorText(error, t('无法确认试听原件是否已保存 · ', 'Could not confirm whether the original was saved · ')),
     );

@@ -67,7 +67,7 @@ function retentionMessage(info: Track['info']) {
     return (
       t('读取参数时未能保存原件 · ', 'Could not save the original while reading details · ') + errorWithId(receipt)
     );
-  return receipt?.status === 'saved' ? t('读取参数时已保存原件', 'Original saved while reading details') : '';
+  return receipt?.status === 'saved' ? t('原件已保存到媒体库', 'Original saved to the library') : '';
 }
 
 export function TrackDuration({ track }: { track: Track }) {

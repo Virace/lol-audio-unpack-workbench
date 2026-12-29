@@ -51,6 +51,10 @@ function fixture(report, options = {}, saved = {}) {
   let interrupted = false;
   Object.assign(backend.extensions, {
     profile: async () => ({ settings: { ui_language: 'en', ...saved }, favorites: [], directory: 'sample' }),
+    setup: async ({ action, root }) => {
+      log.setup = action;
+      return { paths: { root, output: root + '/out', library: root + '/library' } };
+    },
     profileUpdate: async ({ settings }) => {
       log.prefs.push(settings);
       return { ok: true };
@@ -77,19 +81,19 @@ function fixture(report, options = {}, saved = {}) {
         },
         { once: true },
       );
-      if (options.pause && log.probe.length === 1) await first.promise;
+      if ((options.pause || options.delay) && log.probe.length === 1) await first.promise;
       if (options.pause && scope.champion === 'Akali' && items.some((i) => number(i) > 115)) await late.promise;
       probe.done = Math.round(performance.now());
       return items.map((t) => {
         const n = number(t);
-        if (scope.champion === 'Ashe') return detail(30 + n);
+        if (scope.champion === 'Ashe' && !options.receipts) return detail(30 + n);
         if (options.pause && n === 2 && !interrupted) {
           interrupted = true;
           return { error: 'reading failed' };
         }
         const retention =
-          n === 1
-            ? { status: 'failed', error: 'library full', request_id: 'slot-1' }
+          n === 1 || (options.receipts && n % 2)
+            ? { status: 'failed', error: 'library full', request_id: 'slot-' + n }
             : { status: n === 0 ? 'saved' : 'skipped' };
         return { ...detail(n), ...(retain_wem && { retention }) };
       });
@@ -123,7 +127,9 @@ function fixture(report, options = {}, saved = {}) {
       setVolume() {},
       seek() {},
       ...((save || retain_wem) && {
-        saved: Promise.resolve(i === 1 ? { status: 'failed', error: 'write failed' } : { status: 'saved' }),
+        saved:
+          options.receipts?.[i]?.promise ??
+          Promise.resolve(i === 1 ? { status: 'failed', error: 'write failed' } : { status: 'saved' }),
       }),
     };
   };
@@ -228,6 +234,85 @@ export async function runSources({
       !/library full/.test(text('#results')),
     '切换后仍显示旧位置或保存结果',
   );
+  // 试听保存和可见行取参各自完成。按位置更新旧回执，不能只按当前焦点或媒体编号改写。
+  const receipt = (i) => query(row(i) + ' [data-duration]');
+  const failedSave = (i) => receipt(i)?.dataset.retention === 'failed' && receipt(i).title.includes('slot-' + i);
+  const savedOriginal = (i) =>
+    receipt(i)?.dataset.retention === 'saved' && !receipt(i).title.includes('library full');
+  const receipts = { 1: Promise.withResolvers(), 3: Promise.withResolvers(), 5: Promise.withResolvers() };
+  const recovery = await open({ receipts });
+  await until('同号异物各有保存失败', () => failedSave(1) && failedSave(3) && failedSave(5));
+  await click(row(1) + ' input');
+  await click('#chosen-only');
+  await until('已选也有原位置的失败', () => receipt(0)?.title.includes('slot-1'));
+  await click(row(0));
+  await until('试听已选位置', () => recovery.log.play[0]?.i === 1);
+  receipts[1].resolve({ status: 'saved' });
+  await sleep(80);
+  check(
+    savedOriginal(0) &&
+      seconds(0) === '1.25 s' &&
+      text('#specs').includes('Original saved to the library') &&
+      !text('#specs').includes('slot-1'),
+    '试听已保存，已选和详情仍提示该位置保存失败',
+  );
+  await click('#chosen-only');
+  await until('回到原位置', () => seconds(1) === '1.25 s');
+  check(savedOriginal(1) && failedSave(3) && failedSave(5), '试听成功未更新原位置或清掉同号的其他未保存项');
+  await click(row(3));
+  await until('第三行试听', () => recovery.log.play.at(-1)?.i === 3);
+  receipts[3].resolve({ status: 'skipped' });
+  await click(row(5));
+  await until('切库存有未决回执', () => recovery.log.play.at(-1)?.i === 5);
+  async function changeLibrary(recovery) {
+    await click('#settings');
+    await click('[data-page=delivery]');
+    const field = query('#output');
+    const win = recovery.doc.defaultView;
+    Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(field, 'new-root');
+    field.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await until('允许切库', () => query('#save:enabled') && !query('#output-note .loading-label'));
+    await click('#save');
+    await until('库路径更新', () => recovery.log.setup === 'output' && !query('#dialog[open]'));
+  }
+  await changeLibrary(recovery);
+  receipts[5].resolve({ status: 'saved' });
+  await sleep(170);
+  check(
+    failedSave(3) && failedSave(5) && recovery.log.probe.flatMap((p) => p.ids).filter((i) => i === 1).length === 1,
+    '跳过、切库后的回执清错或重复读取原件',
+  );
+  const previous = await open({ delay: true });
+  await changeLibrary(previous);
+  previous.first.resolve();
+  await until('切库后仍接收音频时长', () => seconds(0) === '0.25 s' && seconds(1) === '1.25 s');
+  check(
+    !receipt(0).dataset.retention && !receipt(1).dataset.retention && !text('body').includes('slot-1'),
+    '切库后旧取参回执仍冒充当前库状态',
+  );
+  const slow = { 1: Promise.withResolvers() };
+  const beforeReply = await open({ receipts: slow, delay: true });
+  await click(row(1));
+  await until('先得到试听', () => beforeReply.log.play.length);
+  slow[1].resolve({ status: 'saved' });
+  await sleep(40);
+  beforeReply.first.resolve();
+  await until('后到的取参', () => failedSave(3));
+  check(savedOriginal(1) && seconds(1) === '1.25 s', '较早发起的取参失败覆盖已经保存的回执');
+  const stale = { 1: Promise.withResolvers() };
+  const leaving = await open({ receipts: stale });
+  await until('原英雄保存失败', () => failedSave(1));
+  await click(row(1));
+  await until('切源前试听', () => leaving.log.play.length);
+  await choose('Ashe');
+  await ready();
+  await until(
+    '新英雄同凭据、同位置号',
+    () => leaving.log.probe.some((p) => p.hero === 'Ashe' && p.done) && failedSave(1),
+  );
+  stale[1].resolve({ status: 'saved' });
+  await sleep(80);
+  check(failedSave(1), '迟到的试听回执清掉新英雄的保存错误');
   for (const [options, prefs, expected] of [
     [{ lobby: true }, {}, 'retain'],
     [{}, { save_visible: false, save_preview: false }, 'off'],
