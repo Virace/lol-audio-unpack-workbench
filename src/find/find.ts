@@ -635,6 +635,20 @@ bindNavigation({
   },
 });
 
+// 整款全选没有指定首选事件。本机按目录规则命名，不受列表排序或媒体视图影响。
+function automaticEvent(m: Search) {
+  return (
+    capabilities.delivery.targets.includes('task') &&
+    m.entry.group === 'champion' &&
+    !m.q.trim() &&
+    m.type === 'ALL' &&
+    !m.raw &&
+    !m.division &&
+    !m.hideShared &&
+    (m.view !== 'events' || !(m.group || m.tag || m.subject))
+  );
+}
+
 function renderSelection() {
   const m = model;
   if (!m || m.signal.aborted) return;
@@ -691,7 +705,8 @@ function renderSelection() {
     checking: !!m.checking,
     canUndo: cart.canUndo,
     onAll: (checked) => {
-      if (capabilities.delivery.multiple && !signal.aborted) cart.update(pool, checked);
+      if (capabilities.delivery.multiple && !signal.aborted)
+        cart.update(pool, { checked, automaticEvent: automaticEvent(m) });
     },
     onReview: toggleReview,
     onUndo: () => cart.undo(),

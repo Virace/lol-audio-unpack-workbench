@@ -89,7 +89,7 @@ export async function runSources(env) {
     starts.push(input);
     const archive = input.action === 'archive';
     const partial = input.kind === 'batch' && input.format === 'wav';
-    const completed = input.kind === 'selection' ? 1 : 3;
+    const completed = input.kind === 'selection' ? input.items.length : 3;
     const status = partial ? 'partial' : 'ok';
     const result = {
       action: input.action,
@@ -317,6 +317,42 @@ export async function runSources(env) {
   }, 'B');
   await exported(() => menu(3, 'bolt', /this sound.*WAV/), 'B', 'wav', 2);
   check(rows()[0].querySelector('input').checked && !rows()[3].querySelector('input').checked, '快导此条改变勾选');
+  // 两个事件共用两个位置。只按“全选”时，不应由事件排序替服务指定文件名。
+  async function selectAll(first, second) {
+    await click('#select-results');
+    await until('选中两个位置', () => query('#select-results').checked);
+    const n = starts.length;
+    await click('button[data-action=export][data-export-count="2"]');
+    await click('#send');
+    await until('提交所选位置', () => starts.length === n + 1 && !query('#send'));
+    const items = starts[n].items;
+    check(
+      items.length === 2 &&
+        [first, second].every((name, i) => {
+          const item = items.find((it) => it.id === 2201 + i && it.source === 'Ashe/' + (i + 1));
+          return item && item.stamp === 'Ashe-stamp' && (name ? item.preferred === name : !('preferred' in item));
+        }),
+      '全选改写手选事件或把首行当作指定事件 ' + JSON.stringify(items),
+    );
+    await click('#select-results');
+    await until('清空勾选', () => !rows().some((row) => row.querySelector('input').checked));
+  }
+  await selectAll('Play_Ashe_R_A', undefined);
+  await selectAll();
+  const win = doc.defaultView;
+  const search = query('#search');
+  const filter = (value) => {
+    Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(search, value);
+    search.dispatchEvent(new win.Event('input', { bubbles: true }));
+  };
+  filter('Play_Ashe_R_B');
+  await until('只保留 B 事件', () => rows().length === 2);
+  await selectAll('Play_Ashe_R_B', 'Play_Ashe_R_B');
+  filter('');
+  await until('恢复事件列表', () => rows().length === 4);
+  await click('#views [data-view=media]');
+  await until('切至媒体', () => rows().length === 2);
+  await selectAll();
   check(!prefs.length, '检索取消或提交覆盖了默认');
   await click('#batch-tab');
   check(

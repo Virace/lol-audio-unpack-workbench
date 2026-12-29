@@ -25,7 +25,13 @@ type ExportOptions = Layout & {
 };
 
 function exportItems(tracks: Item[]) {
-  return tracks.map(({ scope, stamp, id, source, preferred }) => ({ scope, stamp, id, source, preferred }));
+  return tracks.map(({ scope, stamp, id, source, preferred }) => ({
+    scope,
+    stamp,
+    id,
+    source,
+    ...(preferred && { preferred }),
+  }));
 }
 
 function selectionPayload(items: Item[], output: string, options: ExportOptions) {

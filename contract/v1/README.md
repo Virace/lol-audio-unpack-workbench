@@ -135,7 +135,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 
 `previewDelivery(input, context)` 接收去掉 `submission` 的下载参数。它使用和提交相同的完整选择，返回 `files`（按输出顺序的相对目录、文件名和扩展名）、可选 `archive`（ZIP 建议文件名）和 `skipped`（被独有筛选排除的位置数）。`folder` 使用正斜线，平铺为空。预览不触发下载或写入，不预占提交号。详情和冲突避让以同一输入、同一源版本为准。浏览器仍可改变保存名。
 
-- 选择按首次出现的范围与 `stamp` 分组，组内相同 ID 和来源沿用第一次的 `preferred`。自定义 `filename` 只允许单位置文件名，不能带路径。`naming_language` 固定标签语言，`name_language` 决定游戏专名。
+- 选择按首次出现的范围与 `stamp` 分组，组内相同 ID 和来源沿用第一次的 `preferred`。本机英雄目录无筛选时全选，新增位置省略 `preferred`，服务按与 CLI 相同的规则命名。已有手选、定向筛选和历史记录保留原先的事件选择。自定义 `filename` 只允许单位置文件名，不能带路径。`naming_language` 固定标签语言，`name_language` 决定游戏专名。
 - `organized` 启用对象目录后可按 `group_type`、`group_event` 分组。一个位置的不同关联事件分别保留。`unique_only` 只剔除已证实共用的内容。多文件或有目录时自动打包，`zip` 可强制单文件打包。这些开关默认关闭。
 - 无匹配时返回空列表，不提交。范围过期、来源变化或归属不清时拒绝操作。无法生成完整结果时默认拒绝，明确请求[部分交付](delivery.md)时才隔离可归属的失败。取消信号、切源和关闭应阻止迟到的下载。提交仍需唯一的 `submission`，一个包计一次 `download_started`，不代表已写入磁盘。
 
