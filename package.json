@@ -13,7 +13,7 @@
   "scripts": {
     "test:waiting": "node tests/waiting/run.mjs",
     "test:updates": "node tests/updates/run.mjs",
-    "check": "tsc --noEmit && prettier --check \"src/**/*.{js,jsx,ts,tsx}\" \"contract/**/*.{js,ts}\" \"tools/*.mjs\" \"tests/**/*.mjs\" public/workbench.js vite.config.js && node --test tests/site-deploy.mjs",
+    "check": "tsc --noEmit && prettier --check \"src/**/*.{js,jsx,ts,tsx}\" \"contract/**/*.{js,ts}\" \"tools/*.mjs\" \"tests/**/*.mjs\" public/workbench.js vite.config.js && node --test tests/site-deploy.mjs tests/native-startup.mjs",
     "build": "tsc --noEmit && vite build",
     "package": "node tools/package.mjs --build",
     "package:dist": "node tools/package.mjs",

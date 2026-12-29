@@ -175,6 +175,7 @@ function Header({
             <SourceAccess source={source} attach={attach} />
           ) : (
             <NativeSources
+              key={boot?.preselection?.id}
               boot={boot}
               message={message}
               attach={attach}

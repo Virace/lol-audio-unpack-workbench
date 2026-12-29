@@ -4,6 +4,7 @@ import { online, RequestFailure } from '../shared/http';
 import { t } from '../shared/i18n';
 import { operations } from '../shared/operations';
 import { description, lifetime } from '../shared/runtime';
+import { isUpgrade } from './upgrade';
 
 export type Available = Extract<LauUpdateStatus, { result: 'available' }>;
 type State = { status?: LauUpdateStatus; pending?: 'read' | 'check' | 'settings' | 'reminder'; issue?: unknown };
@@ -34,26 +35,6 @@ export function https(value: string | null | undefined) {
   }
 }
 
-// 正式版在同号预览版之后。逐段比较，避免把 pre.10 当作比 pre.2 更早的版本。
-function versionParts(version: string) {
-  if (typeof version !== 'string') return;
-  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-pre\.([1-9]\d*))?$/.exec(version);
-  if (!match) return;
-  const numbers = match.slice(1).filter(Boolean).map(Number);
-  if (!numbers.every(Number.isSafeInteger)) return;
-  if (numbers.length === 3) numbers.push(Infinity);
-  return numbers;
-}
-
-function isUpgrade(version: string, channel: Available['channel']) {
-  const current = versionParts(description.backend.version);
-  const target = versionParts(version);
-  if (!current || !target || (channel !== 'stable' && channel !== 'preview')) return false;
-  if (target[3] !== Infinity && (channel === 'stable' || current[3] === Infinity)) return false;
-  const difference = target.findIndex((part, i) => part !== current[i]);
-  return difference >= 0 && target[difference]! > current[difference]!;
-}
-
 // 用同一线路的检查地址核对完整代理前缀。只比主机或地址首尾会漏掉中间插入的路径。
 function matchesRoute({ route, asset, release, channel }: Available) {
   const selected = route.options.find((option) => option.id === route.selected)?.preview;
@@ -65,7 +46,7 @@ function matchesRoute({ route, asset, release, channel }: Available) {
     const start = preview.pathname.indexOf('/releases/');
     return url.origin === preview.origin && start > 0 && url.pathname === preview.pathname.slice(0, start) + path;
   }
-  // 清单跟随安装渠道，附件固定在本次发行的标签下。两者只共用代理前缀。
+  // 清单跟随本次检查的渠道，附件固定在本次发行的标签下。两者只共用代理前缀。
   const manifest = `https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/${channel}.json`;
   const github = 'https://github.com/Virace/lol-audio-unpack' + path;
   if (route.options.find((option) => option.id === 'github')?.preview !== manifest) return false;
@@ -87,7 +68,7 @@ export function matchesAsset(status: Available) {
     status.phase !== 'idle' ||
     !['win-amd64', 'linux-x86_64', 'macos-arm64'].includes(platform) ||
     status.package !== 'full' ||
-    !isUpgrade(release?.version, status.channel) ||
+    !isUpgrade(description.backend.version, release?.version, status.channel) ||
     !Number.isSafeInteger(asset.bytes) ||
     asset.bytes <= 0 ||
     typeof asset.sha256 !== 'string' ||

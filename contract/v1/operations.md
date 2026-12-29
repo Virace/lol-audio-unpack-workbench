@@ -42,11 +42,26 @@
 | `diagnostics` | 可选扩展 · `diagnostics` · 读或写 | `{}` 读级别、日志目录、`issue` 与 `issue_type`。`prepare:true` 可创建目录，`level` 写入 error、warning、info 或 debug。默认 warning。 |
 | `page-error` | 本机实现 · `diagnostics` · 写 | `name` 和 `frames` 必需。仅记录限长的异常种类和脚本位置，返回 `request_id`。日志上报失败不应再次触发上报。 |
 
-**本机启动。** `Boot.directories.desktop` 及 `separator` 描述系统能力和分隔符。`clients` 优先保留首选和记住的路径，随后是发现结果，按校正后的路径去重。`client` 是本次枚举匹配的首选或 `null`。`discover:false` 时列表为空且 `configured` 可以为 false，恢复来源应同时看 `gamePath`、`explicitGame`、`locale`。`onboarding` 表示既没有已存客户端也没有已存库，`stored` 是库内容检查结果。`paths` 包含当前根目录、库、导出目录，`default` 是默认根目录，`custom` 为空表示使用默认。`outputError` 为空且 `output_error` 为 `null` 表示目录检查无错误。`task` 是当前任务或 `null`。
+**本机启动。** `Boot.directories.desktop` 及 `separator` 描述系统能力和分隔符。`clients` 优先保留首选和记住的路径，随后是发现结果，按校正后的路径去重。`client` 是本次匹配的首选或 `null`。`discover:false` 时不扫描其他目录，但可返回已核实的预选目录。`configured` 可以为 false，恢复来源应同时看 `gamePath`、`explicitGame`、`locale`。`onboarding` 表示还需确认存储位置，统一偏好服务依据已确认的存储根和已有库内容判断。`stored` 是库内容检查结果。`paths` 包含当前根目录、库、导出目录，`default` 是默认根目录，`custom` 为空表示使用默认。`outputError` 为空且 `output_error` 为 `null` 表示存储位置检查无错误。`task` 是当前任务或 `null`。
+
+**一次性预选。** 声明 `preselection` 的本机服务可在 `init` 返回 [`Boot.preselection`](wire-settings.ts)。每个窗口首次接收时保留不透明的 `id`，同一窗口后续 `init` 附 `accepted_preselection`。若服务回显相同标识，按普通偏好继续，刷新和重新打开选择器都不重放。服务重启后的新预选另行接收。未声明时不发这个字段。
+
+| `kind` | 当前窗口的处理 |
+| --- | --- |
+| `game` | 使用顶层目录和配音调用 `open`。有 `preselection.error` 时保留原输入和候选，允许更改目录或配音。只有明确保存才用 `setup.client` 或 `onboard` |
+| `cdn` | 进入[清单检测和配音选择](riot-cdn.md#两个提供方的分工)，确认后再打开 |
+| `locale` | 启动偏好没有对应游戏，停在来源选择页 |
+| `output` | 沿用来源偏好，只预填本次导出目录 |
+
+以上各类均可附 `output`，与本次 `paths.output` 一致。不要将它作为 `setup.root`。若 `preselection.output_error` 存在，提示一次，保留输入并允许继续浏览。
+
+**并发保存。** `settings_revision` 是可选的不透明修订。`init` 返回游戏与存储位置的 `{game,storage}`，提交 `setup` 时回传。`profile` 返回按偏好键区分的修订，`profile-update` 只带修改的键及其修订，只合并这些键的成功回执。`diagnostics` 返回日志级别的单项修订，只在设置 `level` 时回传。过期的同项改动返回 409 `setup_changed`，提示刷新，保留用户的输入。没有修订的服务仍使用原请求格式。
 
 **切换与迁移。** `setup.action=client` 传 `path` 与可选 `locale`。首次 `onboard` 还须给 `root`。`library` 给已有库的 `root`，只切换引用。`output` 给新 `root`，可用空字符串选择默认，必要时迁移媒体库，已交付文件仍留在原处。旧调用省略 `action` 时由已存客户端决定是首次设置还是切换。主任务、独立另存或试听保存未完成时切换会被拒绝。迁移运行或已暂停时停止常规目录、配置、库、试听和任务请求，仍能握手、查询迁移与诊断、释放凭据。只有待恢复的迁移才以 `setup({})` 继续。进度 `done/total` 按文件计，初始均可为 0。`message_code` 标识阶段，`message` 为当前语言说明。
 
-**首次使用本机清单。** 当 `init.onboarding` 为真且本次挂载尚未确认存储位置时，先打开清单，成功后调用 `setup({action:'output',root,onboarding:true,previous_root})`。`previous_root` 沿用 `init.custom` 的原值。服务在设置锁内校验，已有客户端、原位置已变或需迁移时拒绝。成功时只保存存储位置，不设置默认客户端。保存失败不切换来源。
+**首次确认存储位置。** 当 `init.onboarding` 为真且本次挂载尚未确认存储位置时，先打开清单或临时预选的游戏，成功后调用 `setup({action:'output',root,onboarding:true,previous_root})`。`previous_root` 沿用 `init.custom` 的原值。服务在设置锁内校验，原位置已变或需迁移时拒绝。成功时只保存存储位置，不设置默认客户端。保存失败不切换来源。
+
+统一偏好服务在 `profile.settings` 提供已生效的 `format`、`sample_format` 和 `open_browser`，缺省分别为 `wem`、`pcm16` 和 `false`。导出时以本次选择为准。
 
 **偏好和收藏。** `Preferences` 枚举全部可写键。未写入的值由页面使用默认值，主题和颜色模式会从旧配置转换。开关必须为布尔值。`volume` 为 0 至 1，`speed` 为 0.5、0.75、1 或 1.5 倍，`left/right` 为正有限宽度（CSS 像素）或 `null`，`device` 是设备标识。`ui_language` 与声音语言互不影响。收藏的 `key/stamp/source` 是非空字符串。目录来源的 `scope` 保留 `client` 和 `locale`，即使已有 `library` 也要保留。清单收藏提交 `source_ref + source_stamp + locale`。服务入库后返回含 `library` 和 `locale` 的离线位置、原 `origin` 和稳定的 `key`，不持久化会话引用。取消收藏用服务返回的键。`id/asset_id` 是无符号 32 位编号，`bytes` 非负。`owner/context/title/object` 等只用于展示，`preferred` 记录选中的原始事件名。收藏和偏好采用白名单，未列出的字段不要提交。
 
@@ -196,6 +211,8 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 4. `targets` 必须非空，`id` 使用英雄别名或 `map:N`，不得重复。英雄的 `skins` 省略或为 `null` 表示全部，显式数组必须非空。地图不能附皮肤列表。`object/name/mode` 供汇总同一对象及区分模式。服务按目标键排序，使同一英雄的普通版在经典版之前。`filter` 默认 all，另可选 VO、SFX、MUS 或 category，最后一种需要非空 `category`。审计只接受 all 或 category。大厅限定类别 Lobby 不能含地图。`lobby` 控制附带英雄大厅声音，`unique_only` 只处理独立内容，默认均关闭，分别受 `lobby`、`sharing` 限制。
 
 **导出选项。** 本机 `output` 是明确的本机输出目录。`format` 取 wem（保留完整原件，大厅为 OGG）、wav 或 both。`sample_format` 默认 pcm16，还可用 pcm24、pcm32、float 或 auto。`save_as` 标明另存，`hardlink` 控制硬链接，`organized` 切换目录组织方式，`include_version` 控制版本目录，`ignore_revision` 控制是否忽略修订号。`group_type/group_event/separate` 仅在组织目录时生效，分别按类型、事件分组及保留独立副本。按事件分组或分别输出时会保留不同路径。以上开关默认为 false。`start`、`save-single` 和 `export-preview` 按请求的界面语言固定动作标签，游戏名称按[本次选择](#游戏资料与导出名称)生成。切语言只更新显示和后续新选择。
+
+声明 `delivery.keepOgg:true` 时，目录导出的 wav 只转换 WEM，both 额外保留 WEM 原件。OGG 在三种模式下均只写一份原件，预览也只列 `.ogg`。这适用于新提交的导出，历史任务沿用原记录。
 
 **路径预览。** 单条可传 `prefix_lobby`（默认 false）并显示各事件分组计划。批量只查交付顺序的第一个目标的首个有效位置，both 最多返回两个路径，其他格式最多一个。首个目标筛选后为空时返回 `[]`。`folder` 是相对目录，平铺为空串，`stem` 不含后缀，`suffix` 含前导点。实际避让、复用和合并结果以文件记录为准。
 

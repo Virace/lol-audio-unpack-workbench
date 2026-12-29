@@ -154,9 +154,10 @@ function TrackMenu({ options }: { options: Options }) {
             !options.singleSave &&
             item(
               'bolt',
-              options.quickCount > 1
-                ? t(`快速导出 WAV（${options.quickCount} 条）`, `Quick export WAV (${options.quickCount})`)
-                : t('快速导出 WAV', 'Quick export WAV'),
+              (capabilities.delivery.keepOgg
+                ? t('快速导出 WAV / OGG', 'Quick export WAV / OGG')
+                : t('快速导出 WAV', 'Quick export WAV')) +
+                (options.quickCount > 1 ? t(`（${options.quickCount} 条）`, ` (${options.quickCount})`) : ''),
               options.quickWav,
             )}
           {!!capabilities.delivery.formats.length &&

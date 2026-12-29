@@ -102,6 +102,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     !Array.isArray(delivery.formats) ||
     !delivery.formats.includes('wem') ||
     (delivery.multiple !== undefined && typeof delivery.multiple !== 'boolean') ||
+    (delivery.keepOgg !== undefined && typeof delivery.keepOgg !== 'boolean') ||
     (delivery.zip !== undefined && typeof delivery.zip !== 'boolean') ||
     [delivery.progress, delivery.partialZip].some(
       (value) => value !== undefined && (typeof value !== 'boolean' || (value && !delivery.zip)),
@@ -134,6 +135,9 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     if (active) for (const key of required) if (!enabled(key)) throw incompatible(value, key);
   };
   need(enabled('favorites'), 'profile', 'library');
+  need(enabled('preselection'), 'setup');
+  if (enabled('preselection') && caps.riotCdn && typeof provider.inspectPreselection !== 'function')
+    throw incompatible(value, 'inspectPreselection');
   if (enabled('browserPreferences') && (enabled('profile') || enabled('setup')))
     throw incompatible(value, 'browserPreferences');
   if (delivery.zip) {

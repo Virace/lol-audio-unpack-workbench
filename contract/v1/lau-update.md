@@ -11,7 +11,7 @@
 | 方法和操作 | 请求示例 | 行为 |
 | --- | --- | --- |
 | lauUpdateStatus · lau-update-status | `{}` | 只读本机缓存。页面就绪、恢复前台、打开关于或重连时读取。仅 checking 时在前台每秒串行查询一次。 |
-| checkLauUpdate · check-lau-update | `{}` | 点击检查或重试才调用。绕过自动间隔及提醒，立即返回 checking，复用同线路检查。 |
+| checkLauUpdate · check-lau-update | `{}` | 点击检查或重试才调用。绕过自动间隔及提醒，立即返回 checking，复用同渠道、同线路的在途检查。 |
 | lauUpdateNotes · lau-update-notes | `{"revision":"r42","version":"4.1.0"}` | 查看时读签名清单内的完整原文。返回 `{"text":"修复导出问题。"}`，空串表示无日志。按纯文本显示。 |
 | lauUpdateSettings · lau-update-settings | `{"revision":"r42","auto_check":false,"route":{"id":"github"}}` | 原子保存，至少提供一项改动。仅 custom 必带 prefix，例如 `{"revision":"r42","route":{"id":"custom","prefix":"https://proxy.example/"}}`。关闭自动检查保留缓存。换线立即清空结果、链接和成功时间，等用户手查。 |
 | lauUpdateReminder · lau-update-reminder | `{"revision":"r42","version":"4.1.0","action":"later"}` | later 延迟 24 小时，skip 跳过当前本体版本，二者互斥且只影响主动提醒。reset 清除。 |
@@ -35,7 +35,9 @@
 
 route.selected 取 options 中的 id。按 GitHub 直连、已核实的项目 CNB、预设代理、自定义代理排列。各项 preview 为检查地址预览，未设置自定义值时 route.prefix 和 custom 的 preview 均为 null。第三方显示真实主机、拼接预览及黄色风险提示。清单、日志、附件使用同一线路。仅接受公开 HTTPS 前缀，服务端拒绝凭据、查询、片段、内网、回环、降级，逐跳校验重定向与实际连接地址。
 
-当前 LAU 只检查安装渠道的清单。稳定版查 `stable.json`，预览版查 `preview.json`。工作台从状态读取 `channel`，切换下载线路不会切换渠道。当前设置接口只支持自动检查和线路，尚不支持用户切换渠道或主动退回较低版本。
+工作台从状态读取本次检查的 `channel`。支持统一偏好的 LAU 优先采用已保存的渠道，未指定时沿用安装渠道。`lau-update-settings` 可选传 `channel`，值为 `stable` 或 `preview`。切换渠道或线路后撤下旧链接，两项互不改动。旧服务继续只接收自动检查和线路设置。
+
+稳定渠道查 `stable.json`，只接受正式版。预览渠道查 `preview.json`，只接受 `-pre.N` 版本。正式安装也能使用已选预览渠道的更高版本。工作台只提供严格高于当前本体的附件，较低稳定版仅在终端明确手查时提示。
 
 LAU 负责验证签名、清单修订及版本下限。同渠道跨线路防止回退和同修订内容变化。版本号各段按整数比较，同号正式版高于预览版。仅 Web 变化不升级。缺件不降级。
 
@@ -62,10 +64,10 @@ GitHub 直连使用以下两个地址。使用代理时仍保留 `github` 选项
 
 ## Provider checklist
 
-Current LAU builds check only the installed channel. The workbench reads `channel` from the status. Settings support automatic checks and route selection only. Switching routes keeps the same channel.
+Use the status `channel` for each check. LAU builds with shared settings accept an optional `channel` in `lau-update-settings` and use the saved channel when present. The installation channel is the default. Switching routes keeps the same channel. A stable installation can upgrade to a higher `-pre.N` release on the preview channel. Stable checks accept final releases only. The workbench never offers a downgrade.
 
 Set the GitHub option’s `preview` to `https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/{channel}.json` using the status channel (`stable` or `preview`). Keep the asset on the tagged GitHub Release. For a proxy, retain the direct GitHub option and prepend the same full HTTPS prefix to the selected check and download URLs. For `custom`, that prefix must equal `route.prefix`.
 
-After 4.0.0-pre.1, ship one portable archive per platform. Both executables use the same asset. Keep `package: "full"` for the complete feature set and omit the package suffix from the filename. Use the platform extensions above and the exact release tag and route. The 24-hour refresh window applies to the local cache. Signed manifests have no fixed expiry.
+After 4.0.0-pre.1, ship one portable archive per platform. Both launchers use the same asset. Keep `package: "full"` for the complete feature set and omit the package suffix from the filename. Use the platform extensions above and the exact release tag and route. The 24-hour refresh window applies to the local cache. Signed manifests have no fixed expiry.
 
 Advertise all five methods together. Keep startup offline and share checks, preferences and reminders across windows and the terminal. Return a complete snapshot with an opaque revision. Require it for settings, notes and reminders. On a conflict return 409 and refresh without replaying the write. Only a fresh available result may include a verified matching asset. Use the selected route throughout. Never pass credentials or local data to a proxy. Notes are plain text and can fail independently. Only a user click starts the download.

@@ -5,11 +5,21 @@ import { clearLibraryPortraits } from '../shared/common';
 import { refreshText, t, useLanguage } from '../shared/i18n';
 import { localizedMessage } from '../shared/http';
 import { cleanPath, directories } from '../shared/paths';
-import { closeDialog, DialogFooter, dialogSignal, PathField, problem, showDialog, toast } from '../shared/dialog';
+import {
+  closeDialog,
+  DialogFooter,
+  dialogSignal,
+  PathField,
+  problem,
+  showDialog,
+  toast,
+  useDialogCommit,
+} from '../shared/dialog';
 import { Icon } from '../shared/Icon';
 import { DeliveryFields, deliveryPreferences } from '../delivery/DeliveryFields';
 import { OutputDevices } from '../player/OutputDevices';
 import { commitPreferences, settings } from './preferences';
+import { applyLibrarySelection, setupRevision } from './native-startup';
 import { nameFallback } from '../shared/game-names';
 import { explainNames } from '../shared/GameNameToggle';
 import { appearance, restoreLayout } from '../shell/Studio';
@@ -18,6 +28,7 @@ import { SettingsHelp } from './SettingsHelp';
 import { UpdatePanel } from '../updates/UpdatePanel';
 import { migrationView, OutputField, useOutput, type Boot } from './setup';
 import type { TaskContext } from '../tasks/task-types';
+import type { Diagnostics } from '../../contract/v1';
 import './settings.css';
 
 type LibraryContext = Pick<TaskContext, 'blocked'>;
@@ -26,10 +37,11 @@ type SettingsContext = LibraryContext &
     refresh: (page: Page) => void;
   };
 
-function LibraryDialog({ ctx }: { ctx: LibraryContext }) {
+function LibraryDialog({ ctx, boot }: { ctx: LibraryContext; boot?: Boot }) {
   useLanguage();
   const [root, setRoot] = useState('');
   const [pending, setPending] = useState(false);
+  useDialogCommit(pending);
 
   async function connect() {
     if (ctx.blocked())
@@ -41,13 +53,12 @@ function LibraryDialog({ ctx }: { ctx: LibraryContext }) {
           ),
         ),
       );
+    const signal = dialogSignal();
     setPending(true);
     try {
-      await operations.setup({ action: 'library', root: cleanPath(root) });
-      // 跨库切换后旧的播放凭据和选择都应作废。仅本次刷新强制进入媒体库。
-      history.replaceState({ openLibrary: true }, '');
-      location.reload();
+      await applyLibrarySelection(operations, boot, cleanPath(root), signal);
     } catch (error) {
+      if (signal.aborted) return;
       setPending(false);
       problem(error);
     }
@@ -58,6 +69,7 @@ function LibraryDialog({ ctx }: { ctx: LibraryContext }) {
       <PathField
         label={t('媒体库或存储目录', 'Library or storage folder')}
         id="existing-library"
+        disabled={pending}
         value={root}
         onChange={setRoot}
         hint={t(
@@ -72,7 +84,7 @@ function LibraryDialog({ ctx }: { ctx: LibraryContext }) {
         )}
       </p>
       <DialogFooter>
-        <button className="btn btn-sec" id="cancel-library" onClick={closeDialog}>
+        <button className="btn btn-sec" id="cancel-library" disabled={pending} onClick={closeDialog}>
           {t('取消', 'Cancel')}
         </button>
         <button className="btn btn-primary" id="use-library" disabled={pending} onClick={connect}>
@@ -83,18 +95,12 @@ function LibraryDialog({ ctx }: { ctx: LibraryContext }) {
   );
 }
 
-export function openLibrary(ctx: LibraryContext) {
-  showDialog(() => t('打开已有媒体库', 'Open existing library'), <LibraryDialog ctx={ctx} />);
+export function openLibrary(ctx: LibraryContext, boot?: Boot) {
+  showDialog(() => t('打开已有媒体库', 'Open existing library'), <LibraryDialog ctx={ctx} boot={boot} />);
 }
 
 type Page = 'general' | 'player' | 'delivery';
 type Section = Page | 'appearance' | 'help';
-type Diagnostics = {
-  level: 'error' | 'warning' | 'info' | 'debug';
-  issue?: string;
-  issue_type?: string;
-  folder: string;
-};
 type ChoiceProps<K extends string> = {
   id: string;
   label: string;
@@ -214,8 +220,11 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
   });
   const [draft, setDraft] = useState(editablePreferences);
   const [delivery, setDelivery] = useState(deliveryPreferences);
+  const [savedLogs, setSavedLogs] = useState(logs);
   const [level, setLevel] = useState(logs?.level ?? 'warning');
   const [pending, setPending] = useState(false);
+  const committingStorage = !!boot && pending && (value !== boot.custom || !!boot.outputError);
+  useDialogCommit(committingStorage);
   const { theme, color_mode, adaptive_color } = draft;
   useLayoutEffect(() => {
     appearance({ theme, color_mode, adaptive_color });
@@ -281,7 +290,10 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
     const signal = dialogSignal();
     setPending(true);
     try {
-      if (logs && level !== logs.level) await operations.diagnostics({ level });
+      if (savedLogs && level !== savedLogs.level) {
+        const revision = savedLogs.settings_revision;
+        setSavedLogs(await operations.diagnostics({ level, ...(revision && { settings_revision: revision }) }));
+      }
       const changedNames = draft.display_names !== settings.display_names;
       const changedDensity = draft.dense !== settings.dense;
       await commitPreferences({ ...draft, ...delivery });
@@ -292,7 +304,9 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
       if (changedNames) refreshText();
       if (signal.aborted) appearance(settings);
       if (boot && (value !== boot.custom || boot.outputError)) {
-        const result = await operations.setup({ action: 'output', root: value });
+        if (signal.aborted) return;
+        const result = await operations.setup({ action: 'output', root: value, ...setupRevision(boot) });
+        if (signal.aborted) return;
         if (result.moving) return migrationView(() => ctx.refresh('delivery'));
         if (settings.library !== result.paths.library) clearLibraryPortraits();
         Object.assign(settings, result.paths);
@@ -301,6 +315,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
       onSaved();
       if (changedNames) explainNames();
     } catch (error) {
+      if (boot && signal.aborted) return;
       setPending(false);
       problem(error);
     }
@@ -421,7 +436,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
         <section id="pref-delivery" hidden={page !== 'delivery'}>
           {boot && <OutputField boot={boot} value={root} onChange={setRoot} output={output} />}
           {boot && has('library') && (
-            <button className="btn btn-sec btn-xs" id="switch-library" onClick={() => openLibrary(ctx)}>
+            <button className="btn btn-sec btn-xs" id="switch-library" onClick={() => openLibrary(ctx, boot)}>
               {t('打开已有媒体库…', 'Open existing library…')}
             </button>
           )}
@@ -518,7 +533,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
         )}
       </section>
       <DialogFooter>
-        <button className="btn btn-sec" id="cancel-settings" onClick={closeDialog}>
+        <button className="btn btn-sec" id="cancel-settings" disabled={committingStorage} onClick={closeDialog}>
           {t('取消', 'Cancel')}
         </button>
         <button className="btn btn-primary" id="save" disabled={invalid || pending} onClick={save}>

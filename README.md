@@ -11,6 +11,8 @@
 - **在线网页版（免安装）**：直接打开 [lauw.oogoo.top](https://lauw.oogoo.top/)。由 [LAU Web](https://github.com/Virace/lol-audio-unpack-web) 的同源 WASM 后端驱动，支持在浏览器中只读读取**本机游戏目录**（文件留在本地，不上传）或按版本加载 **Riot CDN** 在线清单（GAME 必填、LCU 选填）。
 - **离线桌面版（完整功能）**　从 [LAU 发行页](https://github.com/Virace/lol-audio-unpack/releases) 下载对应系统的 V4 便携包，完整解压后运行 `lau-web`。可直接打开游戏目录、Riot CDN 或已有 V4 媒体库。命令行入口 `lau` 可独立运行。4.0.0-pre.1 请选择 `full` 包，后续版本每个平台只有一份便携包。如需在本地 LAU 中替换为本仓构建的工作台，见[本地交接](RELEASING.md#本地交接)。
 
+支持 `lau web` 的本机版本搭配本页时，可用 `lau web --game ./game --locale zh_CN` 临时打开游戏，或用 `lau web --cdn 16.24` 检测指定版本。预选只在每个窗口首次打开时生效，切换来源后刷新也不会重新套用。`--output ./clips` 只指定初始导出目录，首次使用仍需确认媒体库位置。
+
 ## 主要特性
 
 - **三栏检索与试听**：左栏按英雄、地图或装备定位（支持多语言正式名、称号、外号、拼音与 ID 检索）；中栏按技能、事件、声音类型或媒体 ID 筛选；右栏提供皮肤原画与快捷换肤、音频波形试听、流参数、原始事件及来源追踪。
@@ -48,7 +50,7 @@ aube run check
 aube run build
 ```
 
-- `aube run check`：校验页面、协议、示例和挂载入口的 TypeScript 类型，并检查脚本 Prettier 格式。
+- `aube run check` 校验页面、协议、示例和挂载入口的 TypeScript 类型，检查脚本格式，并运行本机预选、更新渠道和站点交付的回归检查。
 - `aube run build` / `aube run watch`：构建或监听输出至 `dist/`。
 - 修改本机更新后，先构建，再运行 `aube run test:updates`。用专用 BSK 会话和同源模拟服务核对三平台提示、错件、换线和点击目标，不下载附件。构建工作流在制包后运行同一检查。
 - 修改等待反馈、检索或下载后，先构建，再运行 `aube run test:waiting`。命令在 BSK 的 `default` 浏览器中新建专用会话，挂载当前 `dist/`，在本机控制后端回报，完成后关闭该会话。调试可传 `--session <会话 ID>` 复用专用前台空白页或等待检查页。加 `--trace <新文件>` 保存逐帧记录，加 `--fault replay` 验证重播会使检查失败。

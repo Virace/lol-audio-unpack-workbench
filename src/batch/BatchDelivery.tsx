@@ -3,7 +3,7 @@ import { directories } from '../shared/paths';
 import { capabilities, has, hasLobby } from '../shared/runtime';
 import { formatNumber, language, t } from '../shared/i18n';
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { batchFormats as formats, batchSamples as samples } from '../delivery/formats';
+import { batchFormats as formats, batchSamples as samples, oggNote } from '../delivery/formats';
 import { Segments } from '../shared/Segments';
 import { onlyLobby, supportsLobby, type BatchState, type Patch, type Source } from './batch-model';
 import { batchActionLabel } from '../tasks/task-view';
@@ -78,6 +78,7 @@ function FormatFields({ state, patch }: Pick<Props, 'state' | 'patch'>) {
         <Segments options={formatChoices} value={state.format} onChange={changeFormat} batchKey="format" />
       </div>
       <div id="batch-format-fields" ref={field}>
+        {capabilities.delivery.keepOgg && state.format !== 'wem' && <small>{oggNote()}</small>}
         <div className="batch-sample" id="batch-sample" hidden={state.format === 'wem'}>
           <label htmlFor="batch-sample-format">{t('WAV 采样格式', 'WAV samples')}</label>
           <select

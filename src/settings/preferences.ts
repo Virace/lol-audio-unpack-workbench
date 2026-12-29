@@ -1,10 +1,11 @@
 import { operations } from '../shared/operations';
 import { capabilities, has } from '../shared/runtime';
-import { errorText } from '../shared/http';
+import { errorText, RequestFailure } from '../shared/http';
 import { toast } from '../shared/common';
 import { t } from '../shared/i18n';
 import { saveBrowserPreferences } from './browser-preferences';
-import type { Preferences as ProfilePreferences } from '../../contract/v1';
+import type { Preferences as ProfilePreferences, ProfileRevision } from '../../contract/v1';
+import { changedRevisions } from './native-startup';
 type Preferences = Required<Omit<ProfilePreferences, 'collapsed' | 'ui_language'>>;
 
 // 只将发生变化的偏好发给本机程序。输出目录、游戏客户端由 setup 单独管理。
@@ -48,8 +49,10 @@ export function versionLabel(label: string) {
 }
 let saved: Partial<Preferences> = { ...defaults };
 let ready = false;
+let revisions: ProfileRevision | undefined;
 let queue = Promise.resolve();
-export function loadSettings(values: Partial<Preferences>) {
+export function loadSettings(values: Partial<Preferences>, revision?: ProfileRevision) {
+  revisions = revision;
   Object.assign(settings, defaults, values);
   if (has('browserPreferences')) {
     const { formats, samples } = capabilities.delivery;
@@ -59,11 +62,18 @@ export function loadSettings(values: Partial<Preferences>) {
   saved = { ...defaults, ...values, format: settings.format, sample_format: settings.sample_format };
   ready = true;
 }
+export async function updateProfile(changes: Partial<ProfilePreferences>) {
+  const current = revisions;
+  const result = await operations.profileUpdate({ settings: changes, ...changedRevisions(current, changes) });
+  if (current && result.settings_revision) {
+    Object.assign(current, changedRevisions(result.settings_revision, changes).settings_revision);
+  }
+}
 function write(changes: Partial<Preferences>) {
   return queue.then(async () => {
     if (has('browserPreferences')) return saveBrowserPreferences(changes);
     // 没有持久化能力的宿主仍可在本次挂载中调整外观与行高。
-    if (has('profile')) await operations.profileUpdate({ settings: changes });
+    if (has('profile')) await updateProfile(changes);
   });
 }
 
@@ -84,7 +94,7 @@ export function commitPreferences(draft: Partial<Preferences>) {
   const { keys, changes } = changedPreferences(draft, settings);
   if (!keys.length) return queue;
   // 旧版只用一个键，首次切到海克斯时也要记住清爽原先的跟随系统选择。
-  if ('theme' in changes || 'color_mode' in changes) {
+  if (!revisions && ('theme' in changes || 'color_mode' in changes)) {
     changes.theme = draft.theme ?? settings.theme;
     changes.color_mode = draft.color_mode ?? settings.color_mode;
   }
@@ -104,7 +114,9 @@ export function persist(patch: Partial<Preferences> = {}) {
   Object.assign(saved, changes);
   const request = write(changes);
   queue = request.catch((error) => {
-    for (const key of keys) if (saved[key] === changes[key]) delete saved[key];
+    // 过期的草稿只提醒刷新，不能由下一次无关设置的保存顺带重试。
+    if (!(error instanceof RequestFailure && error.record.error_code === 'setup_changed'))
+      for (const key of keys) if (saved[key] === changes[key]) delete saved[key];
     toast(errorText(error, t('本地设置未能保存 · ', 'Could not save local settings · ')));
   });
   return request;

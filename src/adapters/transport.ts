@@ -16,7 +16,7 @@ type Id = { manifest_id: string };
 type ManifestJson = (Id | { game: Id; lcu: Id }) & { bundle_url?: string };
 interface Wire extends Operations<Blob> {
   'manifest-versions': Operation<Record<string, never>, ManifestVersions>;
-  'inspect-manifest': Operation<ManifestJson | FormData, ManifestChoice>;
+  'inspect-manifest': Operation<ManifestJson | { preselection_id: string } | FormData, ManifestChoice>;
   'open-manifest': Operation<{ source_ref: string; locale?: string }, Opened>;
   describe: Operation<Record<string, never>, Description>;
   resources: Operation<{ revision: string }, Resources>;

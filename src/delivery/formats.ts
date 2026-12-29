@@ -39,3 +39,10 @@ export const batchFormats = formatLabels(true);
 export const batchSamples = sampleLabels(true);
 export type ExportFormat = keyof typeof formats;
 export type SampleFormat = keyof typeof samples;
+
+export function oggNote() {
+  return t(
+    '只有 WEM 转为 WAV，OGG 始终保留一份原件。',
+    'Only WEM files convert to WAV. Each original OGG file is exported once.',
+  );
+}

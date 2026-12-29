@@ -2,9 +2,8 @@ import type {
   Capabilities,
   ManifestChoice,
   ManifestEntry,
-  ManifestInput,
   ManifestPair,
-  ManifestPart,
+  StartupPart,
   ManifestVersions,
 } from '../../contract/v1';
 
@@ -28,6 +27,21 @@ export function displayVersion(entry: ManifestEntry) {
 
 export function manifestKey(entry: ManifestIdentity) {
   return entry.lcu ? entry.manifest_id + ':' + entry.lcu.manifest_id : entry.manifest_id;
+}
+
+/** 本机新清单只认本次指定或相同清单的配音。浏览器继续按原来的顺序推荐。 */
+export function manifestLocale(
+  entry: Pick<ManifestChoice, 'locales' | 'locale'>,
+  native: boolean,
+  preferred?: string,
+  previous?: string,
+  current?: string,
+) {
+  const choices = native ? [preferred, previous] : [preferred, previous, current, 'zh_CN', entry.locale];
+  return (
+    choices.find((code) => code && entry.locales.includes(code)) ??
+    (native && entry.locales.length > 1 ? '' : entry.locales[0])
+  );
 }
 
 export function validPairKey(key: unknown): key is string {
@@ -78,10 +92,18 @@ function validPairs(pairs: ManifestPair[]) {
   return true;
 }
 
-export function versionRows({ pairs }: ManifestVersions): ManifestRow[] {
-  if (!validPairs(pairs) || pairs.some(({ channel }, i) => channel !== 'live' && !(channel === 'pbe' && i === 0)))
+export function versionRows({ pairs, stale }: ManifestVersions): ManifestRow[] {
+  if (
+    (stale !== undefined && typeof stale !== 'boolean') ||
+    !validPairs(pairs) ||
+    pairs.some(({ channel }, i) => channel !== 'live' && !(channel === 'pbe' && i === 0 && !stale))
+  )
     throw new Error('Invalid manifest versions');
   return pairs.map(({ game, lcu, channel }) => ({ ...game, lcu, channel }));
+}
+
+export function selectedVersion(rows: ManifestRow[], patch: string) {
+  return rows.find((row) => (row.channel === 'pbe' ? 'pbe' : gameVersion(row.version)) === patch);
 }
 
 export function manifestRows(cdn: Catalog): ManifestRow[] {
@@ -91,12 +113,12 @@ export function manifestRows(cdn: Catalog): ManifestRow[] {
   );
 }
 
-function matches(part: ManifestPart, entry: ManifestEntry) {
-  return 'file' in part || part.manifest_id === entry.manifest_id;
+function matches(part: StartupPart, entry: ManifestEntry) {
+  return !('manifest_id' in part) || part.manifest_id === entry.manifest_id;
 }
 
 // 即使单份请求和配对请求的 GAME ID 相同，也不能复用缺少另一侧身份的回执。
-export function validChoice(input: ManifestInput, value: ManifestChoice) {
+export function validChoice(input: StartupPart | { game: StartupPart; lcu?: StartupPart }, value: ManifestChoice) {
   if (
     !validEntry(value) ||
     typeof value.source_ref !== 'string' ||
@@ -107,10 +129,8 @@ export function validChoice(input: ManifestInput, value: ManifestChoice) {
     (value.locale !== undefined && !value.locales.includes(value.locale))
   )
     return false;
-  if ('game' in input) {
-    return (
-      !!value.lcu && validPair(value, value.lcu) && matches(input.game, value) && matches(input.lcu, value.lcu)
-    );
-  }
-  return value.lcu === undefined && matches(input, value);
+  if (!('game' in input)) return value.lcu === undefined && matches(input, value);
+  if (!matches(input.game, value)) return false;
+  if (!input.lcu) return value.lcu === undefined;
+  return !!value.lcu && validPair(value, value.lcu) && matches(input.lcu, value.lcu);
 }
