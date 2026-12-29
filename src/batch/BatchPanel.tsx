@@ -4,7 +4,7 @@ import { t, useLanguage, useTextRevision } from '../shared/i18n';
 import { sourceLabel } from '../shared/track-labels';
 import { Segments } from '../shared/Segments';
 import { Icon } from '../shared/Icon';
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BatchTargets } from './BatchTargets';
 import { BatchDelivery } from './BatchDelivery';
 import { audioRange } from './audio-range';
@@ -97,7 +97,9 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
   const { source, draft, music } = selection;
   const sourceTitle = sourceLabel(source.label);
   const { state, patch, resetKey } = useDraft(draft, closeHistory);
-  const [dialog, setDialog] = useState<'paste' | Confirmation | null>(null);
+  // 上一个原生窗口可能仍在退场。每次提交只挂载一次全新的确认框，避免复用已关闭的节点和偏好草稿。
+  const nextDialog = useRef(0);
+  const [dialog, setDialog] = useState<'paste' | (Confirmation & { instance: number }) | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [panel, setPanel] = useState('targets');
   const lang = useLanguage();
@@ -169,7 +171,14 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
         has('sharing') && range.hasHero && payload.filter !== 'category'
           ? audioRange(source, payload, range.selected, draft.reviews)
           : undefined;
-      setDialog({ payload, range, audio, state, classicWarning: classics.warning });
+      setDialog({
+        instance: ++nextDialog.current,
+        payload,
+        range,
+        audio,
+        state,
+        classicWarning: classics.warning,
+      });
     } catch (error) {
       report(error);
     }
@@ -278,6 +287,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
       ) : (
         dialog && (
           <ConfirmTask
+            key={dialog.instance}
             {...dialog}
             label={sourceTitle}
             library={ctx.settings.library}

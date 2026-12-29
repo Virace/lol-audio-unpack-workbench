@@ -453,6 +453,29 @@ export async function runSources(env) {
       !query('#remember-batch')?.checked,
     '新来源受旧操作影响或经典计数错误',
   );
+  // 延长已关闭窗口的退场时间，让下一次打开稳定落在卸载之前。
+  const previous = query(dialog);
+  const exiting = Promise.withResolvers();
+  let exitingStarted = false;
+  previous.getAnimations = () => {
+    exitingStarted = true;
+    return [{ finished: exiting.promise }];
+  };
+  await click('#remember-batch');
+  previous.requestClose();
+  await until('上次确认退场', () => exitingStarted && !previous.open);
+  await click('#batch-go');
+  await until('退场时重新打开确认框', () => query(dialog + ' [data-submit-task]:enabled'));
+  exiting.resolve();
+  await sleep(60);
+  check(
+    query(dialog) &&
+      query(dialog) !== previous &&
+      !query('#remember-batch')?.checked &&
+      query(withLobby)?.ariaPressed === 'true' &&
+      log.starts.length === submitted,
+    '旧确认框状态、迟到卸载或取消操作污染下一次确认',
+  );
   await close();
   await select(/^303/);
   await open();
