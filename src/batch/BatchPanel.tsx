@@ -11,6 +11,7 @@ import { audioRange } from './audio-range';
 import { exportChoice, type ExportChoice } from '../settings/operation-choices';
 import { ConfirmTask, PasteTargets, type Confirmation } from './BatchDialogs';
 import { TaskHistory } from '../tasks/TaskHistory';
+import { TaskReceipt } from '../tasks/TaskReceipt';
 import { TaskProgress } from '../tasks/TaskProgress';
 import { active, batchTaskLabel } from '../tasks/task-view';
 import { versionLabel } from '../settings/preferences';
@@ -42,7 +43,6 @@ export type BatchPage = {
   showHistory: () => void;
   closeHistory: () => void;
   refreshKey: number;
-  finished?: { message: () => string; open?: (() => void) | null };
 };
 
 function useDraft(draft: BatchDraft, closeHistory: () => void) {
@@ -99,7 +99,7 @@ function History({ ctx, history, task, closeHistory, refreshKey }: BatchPage) {
 }
 
 function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNullable<BatchPage['selection']> }) {
-  const { ctx, task, signal, history, showHistory, closeHistory, finished, musicRevision } = page;
+  const { ctx, task, signal, history, showHistory, closeHistory, musicRevision } = page;
   const { source, draft, music } = selection;
   const sourceTitle = sourceLabel(source.label);
   const { state, patch, resetKey } = useDraft(draft, closeHistory);
@@ -222,7 +222,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
               t('对象', 'Targets') +
                 (range.waiting ? ' · …' : range.selected.length ? ' · ' + range.selected.length : ''),
             ],
-            ['task', t('任务', 'Task')],
+            ['task', t('导出', 'Export')],
             ...(has('history') ? [['history', t('记录', 'History')] as const] : []),
           ]}
           value={history ? 'history' : panel}
@@ -258,10 +258,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
         <div id="batch-live" className="live-task" hidden={!active(task)} data-job={task?.id}>
           <TaskProgress task={task} inspect={showHistory} cancel={ctx.cancel} />
         </div>
-        <div id="batch-finished" role="status" hidden={!finished}>
-          {finished?.message()}
-          {finished?.open && <button onClick={finished.open}>{t('打开目录', 'Open folder')}</button>}
-        </div>
+        <TaskReceipt batch />
         <BatchDelivery
           source={source}
           state={state}

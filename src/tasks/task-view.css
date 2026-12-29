@@ -7,8 +7,22 @@
 }
 #batch-live, #record-progress, #batch-finished { margin: 12px; }
 :is(#batch-live, #record-progress, #batch-finished):not([hidden]) ~ .right-scroll { padding-top: 0; }
-#batch-finished { color: var(--text-2); font-size: 12px; background: var(--surface); border-radius: 6px; padding: 9px 12px; }
-#batch-finished button { margin-left: 8px; color: var(--primary); }
+.task-receipt {
+  color: var(--text-2); font-size: 12px; background: var(--surface); border-radius: 6px;
+  padding: 8px 10px; line-height: 1.5; overflow-wrap: anywhere;
+}
+[data-retry-scope] { overflow-wrap: anywhere; }
+.task-receipt > div { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.task-receipt button { min-height: 26px; color: var(--primary); }
+.task-receipt .batch-error:not(:empty) { display: block; }
+#batch-finished { flex: none; max-height: min(25vh, 156px); overflow: auto; }
+#find-finished { margin-bottom: 8px; }
+@media (max-width: 679px) {
+  #find:has(> #mini-finished) { grid-template-rows: minmax(0, 1fr) auto var(--mini-player-height); }
+  #mini-finished { grid-column: 1; grid-row: 2; max-height: 22vh; overflow: auto; }
+  #find:has(> #mini-finished) > #inspector { grid-row: 3; }
+  #find:has(> .player-expanded) > #mini-finished { visibility: hidden; }
+}
 .live-task .run-main, .run-now { display: flex; align-items: center; gap: 7px; min-height: 20px; }
 .live-task .run-main { justify-content: space-between; }
 .run-main strong { color: var(--text); flex-shrink: 0; max-width: 100%; }

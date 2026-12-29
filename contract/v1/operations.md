@@ -253,6 +253,8 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 
 `progress` 初始为空，之后是最近一次 `start/media/done`。`index` 是从 1 起的组序，`planned` 为计划组数，`media` 的 `total/completed` 仅指当前处理批次。快速任务可跳过中间状态。日志记录 `submitted/start/done/cancelling/finished` 中实际发生的阶段，成功时 `error` 可为 `null`。任务快照和历史都不保证持有完整运行日志。
 
+按结果的 `totals.batch.completed` 显示完成数量。导出计已写与复用的成品，不再加合并数。仅保存计已登记的位置，`written` 和 `reused` 分列。普通导出的库内统计另读各目标 `originals`。失败的 `archive_errors` 和 `export_errors` 可带 `stage`，`locate/read` 表示未取得，`archive` 表示入库失败，`decode/write` 表示解码或文件输出失败。旧记录无阶段或明细不完整时保留已有错误，不从预览数量反推。重试数量取服务给出的 `retryable`。
+
 结果的 `output` 指输出根，`folder/reveal_file` 用来打开实际交付位置。`targets` 按执行顺序保存，`totals` 汇总 `planned/unstarted/statuses`、位置、同号来源、关系告警和读取开销。`batch` 分开记录总数、完成、新写、复用、无法取用、处理字节和写入字节，可附解码、合并和改名计数。`originals` 记录入库版本、新增与复用。`ReportRow.ids` 是不同媒体编号数量，`scope.ids` 是输入的编号列表。`wad_bytes/query_wad_bytes/catalog_wad_bytes` 分别说明读取、查询和目录开销，避免重复相加。`reason` 与 `reason_code` 说明跳过等原因。
 
 `report` 的三种返回分支如下。

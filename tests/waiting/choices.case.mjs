@@ -189,7 +189,13 @@ function setup(report, log) {
   });
   backend.deliver = async ({ task }) => {
     log.starts.push(task);
-    last = { ...task, id: task.submission, status: 'ok', retryable: true };
+    last = {
+      ...task,
+      id: task.submission,
+      status: 'partial',
+      retryable: { targets: 1, files: 2 },
+      result: { action: task.action, status: 'partial', output: 'old/target', targets: [] },
+    };
     return { status: 'accepted', task: last };
   };
   return backend;
@@ -435,7 +441,21 @@ export async function runSources(env) {
   await sleep(30);
   step('batch');
   check(log.items === 2, '批量中重新读取装备');
-  await click('#batch-history-link');
+  await click('#batch-finished [data-receipt-details]');
+  await until('记录操作', () => query('[data-record-write=retryFailed]'));
+  check(
+    /1 target.*2 (?:files|items).*old\/target/.test(text('[data-retry-scope]')),
+    '失败重试缺原范围、数量或去向',
+  );
+  await click('[data-record-write=retry]');
+  await until('整批重做', () => query('dialog.confirm-action[open]'));
+  check(
+    /old\/target/.test(text('dialog.confirm-action')) && /report/.test(text('dialog.confirm-action')),
+    '整批重试缺原路径与报告提示',
+  );
+  await click('dialog.confirm-action button[value=back]');
+  await until('取消整批重试', () => !query('dialog.confirm-action'));
+  check(!log.retry, '未经确认整批重试');
   await click('[data-record-write=retryFailed]');
   await until('按原任务重试', () => log.retryFailed);
   check(
@@ -443,6 +463,11 @@ export async function runSources(env) {
     '重试被新范围覆盖',
   );
   await click('[data-record-write=repeat]');
+  await until('历史重做', () => query('dialog.confirm-action[open]'));
+  check(
+    /report/.test(text('dialog.confirm-action')) && /existing files/.test(text('dialog.confirm-action')),
+    '重做未说明文件和报告影响',
+  );
   await click('dialog.confirm-action button[value=yes]');
   await until('按记录重跑', () => log.repeat);
   check(

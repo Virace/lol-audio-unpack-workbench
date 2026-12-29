@@ -5,20 +5,17 @@ import { createRoot, type Root } from 'react-dom/client';
 import { BatchPanel } from './BatchPanel';
 import { loadDraft } from './batch-model';
 import { batchMusic } from './batch-matches';
-import { active } from '../tasks/task-view';
 import { has, lifetime as workbenchLifetime } from '../shared/runtime';
 
 let root: Root | undefined;
 let page: BatchPage | undefined;
 let saved: BatchPage['selection'];
 let lifetime: AbortController | undefined;
-let finishTimer: number | undefined;
 
 // 切页保留当前来源的选择与已查音乐。网络、窗口回调和定时器只属于当前挂载。
 export function leaveBatch() {
   lifetime?.abort();
   saved?.music.stop();
-  clearTimeout(finishTimer);
   page = undefined;
   root?.unmount();
   root = undefined;
@@ -65,29 +62,12 @@ export function mountBatch(host: HTMLElement, ctx: BatchPage['ctx']) {
 export function updateTask(task?: Task | null) {
   if (!page) return;
   page.task = task;
-  if (active(task)) page.finished = undefined;
   render();
-}
-
-/**
- * 批量页只短暂反馈完成状态，详情和重试留在任务记录。
- */
-export function batchFinished(message: () => string, open?: (() => void) | null) {
-  if (!page || page.history) return;
-  clearTimeout(finishTimer);
-  page.finished = { message, open };
-  render();
-  finishTimer = window.setTimeout(() => {
-    if (!page) return;
-    page.finished = undefined;
-    render();
-  }, 5500);
 }
 
 export function showHistory() {
   if (!has('history') || !page || page.history) return;
   page.history = true;
-  page.finished = undefined;
   render();
 }
 

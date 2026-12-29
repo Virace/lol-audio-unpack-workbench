@@ -20,7 +20,7 @@ export async function runSources(env) {
   backend.describe = async () => {
     const info = await describe();
     info.capabilities.sources.push('library');
-    info.capabilities.features.push('library', 'batch', 'tasks', 'history', 'retry');
+    info.capabilities.features.push('library', 'batch', 'tasks', 'history', 'retry', 'folder');
     info.capabilities.delivery = {
       targets: ['task'],
       formats: ['wem', 'wav', 'both'],
@@ -56,6 +56,10 @@ export async function runSources(env) {
       prefs.push(settings);
       return { ok: true };
     },
+    folder: async (input) => {
+      report.revealed = input;
+      return true;
+    },
     task: async () => task ?? null,
     batchMusic: async () => [],
     library: async () => {
@@ -83,11 +87,44 @@ export async function runSources(env) {
   });
   backend.deliver = async ({ task: input }) => {
     starts.push(input);
+    const archive = input.action === 'archive';
+    const partial = input.kind === 'batch' && input.format === 'wav';
+    const completed = input.kind === 'selection' ? 1 : 3;
+    const status = partial ? 'partial' : 'ok';
+    const result = {
+      action: input.action,
+      status,
+      ...(!archive && { output: 'out', folder: 'out/actual', reveal_file: 'one.wav' }),
+      totals: {
+        batch: {
+          total: completed + (partial ? 3 : 0),
+          completed,
+          written: completed - 1,
+          reused: 1,
+          unavailable: partial ? 3 : 0,
+          merged: 2,
+        },
+      },
+      targets: [
+        {
+          target: 'Ashe',
+          status,
+          originals: { added: 1, reused: 1, version: '16.24' },
+          ...(partial && {
+            archive_errors: [{ id: 2, source: 'a', stage: 'archive' }],
+            export_errors: [
+              { id: 3, source: 'a', stage: 'locate', file: '' },
+              { id: 4, source: 'a', stage: 'write', file: 'four.wav' },
+            ],
+          }),
+        },
+      ],
+    };
     task = {
       ...input,
       id: input.submission,
-      status: 'ok',
-      result: { action: input.action, status: 'ok', targets: [] },
+      status,
+      result,
     };
     return { status: 'accepted', task };
   };
@@ -174,6 +211,12 @@ export async function runSources(env) {
     '仅保存请求混入了导出预览或输出参数',
   );
   check(!query(save).checked, '仅保存沿用到下次');
+  check(
+    /Saved 3 tracks.*2 new.*1 reused/.test(text('#batch-finished')) &&
+      query('#batch-finished [data-library]') &&
+      !query('#batch-finished [data-folder]'),
+    '入库未按实际新增和复用反馈',
+  );
   await click(format('wav'));
   const wav = await send();
   check(
@@ -184,6 +227,18 @@ export async function runSources(env) {
       wav.output === 'out',
     '纯 WAV 携带原件选项或落点错误',
   );
+  check(
+    /Exported 3 files.*Library.*1 new.*1 reused/.test(text('#batch-finished')) &&
+      ['Unavailable', 'Library errors', 'Export errors', 'Failure details'].every((part) =>
+        text('#batch-finished').includes(part),
+      ),
+    '部分完成混淆文件、原件、读取和写入错误',
+  );
+  if (query('#batch-finished [data-folder]')) {
+    await click('#batch-finished [data-folder]');
+    await until('打开落盘目录', () => report.revealed);
+  }
+  check(report.revealed?.path === 'out/actual' && report.revealed?.file === 'one.wav', '未定位已交付结果');
   await click(format('wem'));
   check(query('[data-field=hardlink]').checked, 'WAV 导出清除了原件硬链接偏好');
   const original = await send();
@@ -232,6 +287,7 @@ export async function runSources(env) {
       '快导或正常导出未沿用默认',
     );
   }
+  check(!query('#find-finished'), '批量结果占用检索操作区');
   await pickA();
   const picked = 'button[data-action=export][data-export-count="1"]';
   await click(picked);
@@ -243,6 +299,14 @@ export async function runSources(env) {
   await click('#hardlink');
   await click('#back');
   await exported(() => menu(2, 'bolt', /1 selected.*WAV/), 'A');
+  await until('快导回执', () => query('#find-finished')?.getClientRects().length);
+  check(
+    /Exported 1 file\b/.test(text('#find-finished')) && query('#find-finished [data-folder]'),
+    '快导缺少成品数量或目录 ' + text('#find-finished'),
+  );
+  await click('#batch-tab');
+  await click('#find-tab');
+  check(query('#find-finished')?.getClientRects().length, '切页丢失快导结果');
   await exported(async () => {
     await click(picked);
     await click('#send');

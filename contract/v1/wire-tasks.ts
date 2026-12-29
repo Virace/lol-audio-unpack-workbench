@@ -156,7 +156,7 @@ export type Totals = {
   lobby_missing_kinds?: string[];
 };
 
-export type ArchiveFailure = ErrorRecord & { id: number; source: string };
+export type ArchiveFailure = ErrorRecord & { id: number; source: string; stage?: string };
 export type ExportFailure = ArchiveFailure & Partial<FileRecord> & { file: string };
 export type FileRecord = {
   id: number;

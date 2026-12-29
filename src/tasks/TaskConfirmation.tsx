@@ -80,6 +80,47 @@ export function confirmCancel(task: Task) {
   }));
 }
 
+export function retryDestination(task: Task) {
+  if (task.action === 'archive') return t('原媒体库', 'Original library');
+  return task.result?.output || t('原任务的导出目录', 'Original export folder');
+}
+
+function ReportWarning({ archive = false }: { archive?: boolean }) {
+  return (
+    <p>
+      {!archive &&
+        t(
+          '不会直接覆盖同名文件，冲突时可能改名或失败。',
+          'Conflicts can rename or block output without overwriting existing files. ',
+        )}
+      {t(
+        '新任务会替换当前任务的详细报告和日志，历史只保留摘要。',
+        'The new task replaces the current detailed report and log. History keeps a summary.',
+      )}
+    </p>
+  );
+}
+
+export function confirmRetry(record: TaskRecord, task: Task) {
+  return confirmAction(() => ({
+    title: t('按原范围重试？', 'Retry the original selection?'),
+    accept: t('重试全部', 'Retry all'),
+    body: (
+      <>
+        <b>{taskLabel(record)}</b>
+        <p>
+          {t(
+            '按原任务的选择和选项重新处理，包含已成功的部分。',
+            'Run the original selection and options again, including successful items.',
+          )}
+        </p>
+        <div className="mono">{retryDestination(task)}</div>
+        <ReportWarning archive={task.action === 'archive'} />
+      </>
+    ),
+  }));
+}
+
 function RepeatPath({ change }: { change: (path: string) => void }) {
   const [path, setPath] = useState('');
   return (
@@ -117,6 +158,7 @@ export async function confirmRepeat(record: TaskRecord, output: string) {
           </p>
           <p>{namingLabel(record)}</p>
           <CopyWarning options={record} />
+          <ReportWarning />
           {record.hardlink && (
             <p>
               {t(

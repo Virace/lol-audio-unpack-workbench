@@ -51,7 +51,7 @@ function useHistory({ task, refreshKey }: Props) {
             : stored;
         setError(undefined);
         setEntries((previous) => {
-          const follow = previous?.observed !== id && status && active({ status });
+          const follow = !previous || (previous.observed !== id && status && active({ status }));
           const selected = follow ? id : previous?.selected?.task_id;
           return {
             rows,
