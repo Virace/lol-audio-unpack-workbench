@@ -141,8 +141,8 @@ html:lang(en) #library-language {
 }
 #library-select-all > span { grid-area: 1 / 1; }
 #library-select-all > [aria-hidden=true] { visibility: hidden; }
-#favorite-count, #favorite-selected { white-space: nowrap; font-variant-numeric: tabular-nums; }
-#favorite-count { display: flex; align-items: center; min-width: calc(7em + 19px); line-height: 18px; }
+#library-all-label, #favorite-count, #favorite-selected { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#favorite-count { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: calc(7em + 19px); line-height: 18px; }
 #library-all-label:lang(en) { min-width: 6em; }
 #favorite-count:lang(en) { min-width: 9em; }
 #find #library-tags {

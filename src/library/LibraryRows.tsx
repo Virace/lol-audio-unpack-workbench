@@ -249,6 +249,8 @@ function SelectionTools({
   const all = useRef<HTMLInputElement>(null);
   const checked = !!selectedHere && selectedHere === enabled;
   const hidden = selectedTotal - selectedHere;
+  const acrossPages = capabilities.delivery.multiple && capabilities.selection === 'session' && pages > 1;
+  const pageCount = pages > 1 && !loading ? formatNumber(enabled) : '';
   useLayoutEffect(() => {
     all.current!.indeterminate = selectedHere > 0 && !checked;
   }, [selectedHere, checked]);
@@ -264,7 +266,11 @@ function SelectionTools({
           onChange={(e) => actions.selectPage(e.target.checked)}
         />
         <span id="library-all-label">
-          {pages > 1 ? text('全选本页', 'Select page') : text('全选结果', 'Select all')}
+          {pages <= 1
+            ? text('全选结果', 'Select all')
+            : pageCount
+              ? text(`全选本页 ${pageCount} 条`, `Select page (${pageCount})`)
+              : text('全选本页', 'Select page')}
         </span>
       </label>
       <span id="favorite-count" className="muted" role="status">
@@ -273,26 +279,31 @@ function SelectionTools({
             <Icon name="spinner" size={13} />
             {count}
           </span>
-        ) : (
+        ) : acrossPages ? null : (
           count
         )}
-      </span>
-      <button
-        id="library-select-all"
-        className="btn btn-ghost btn-xs"
-        hidden={!capabilities.delivery.multiple || capabilities.selection !== 'session' || pages <= 1}
-        disabled={selecting || loading}
-        aria-busy={selecting || undefined}
-        onClick={actions.selectResults}
-      >
-        <span aria-hidden={selecting}>{text('选择全部结果', 'Select all results')}</span>
-        {selecting && (
-          <span className="loading-label">
-            <Icon name="spinner" size={13} />
-            {text('正在选择', 'Selecting')}
-          </span>
+        {acrossPages && (
+          <button
+            id="library-select-all"
+            className="btn btn-ghost btn-xs"
+            disabled={selecting || loading}
+            aria-busy={selecting || undefined}
+            onClick={actions.selectResults}
+          >
+            <span aria-hidden={selecting}>
+              {loading
+                ? text('选择全部结果', 'Select all results')
+                : text(`选择全部结果（${count}）`, `Select all ${count}`)}
+            </span>
+            {selecting && (
+              <span className="loading-label">
+                <Icon name="spinner" size={13} />
+                {text('正在选择', 'Selecting')}
+              </span>
+            )}
+          </button>
         )}
-      </button>
+      </span>
       <span
         id="favorite-selected"
         className="muted"

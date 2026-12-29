@@ -69,6 +69,10 @@ export async function runSources(env) {
     skins: { 1: 'Blue' },
   });
   const gate = Promise.withResolvers();
+  const tail = Promise.withResolvers();
+  const paged = saved.slice(0, 5);
+  // 同号但来源不同的两条在尾页仍是两个可选位置。
+  paged[4] = { ...paged[4], id: paged[3].id };
   let state = 'pending';
   const { init } = backend.extensions;
   Object.assign(backend.extensions, {
@@ -105,6 +109,15 @@ export async function runSources(env) {
       calls.queries.push(input);
       if (state === 'pending') return gate.promise;
       if (state === 'failed') throw Error('sample read failure');
+      if (state === 'paged') {
+        if (input.selection) {
+          const sources = Object.fromEntries(paged.map((t) => [t.source, [[t.id, t.preferred]]]));
+          return { total: 5, selection: [{ scope: paged[0].scope, sources }], warnings: [], warning_details: [] };
+        }
+        if (input.page) await tail.promise;
+        const tracks = input.page ? paged.slice(3) : paged.slice(0, 3);
+        return { ...result(paged), tracks, pages: 2, page: input.page };
+      }
       return result(state === 'empty' ? [] : saved);
     },
     exportPreview: async () => [{ folder: 'out', stem: 'one', suffix: '.wav' }],
@@ -351,6 +364,7 @@ export async function runSources(env) {
   state = 'saved';
   await click('#library-refresh');
   await until('离线记录', () => query('.favorite-play'));
+  check(text('#favorite-count') === '25 条', '单页计数混入了跨页操作文字');
   check(rects('offline-ready') === zh && !query('#library-language').value, '中文库筛选漂移');
   await click('.favorite-play');
   await until('离线试听', () => calls.preview.length === 3);
@@ -366,6 +380,53 @@ export async function runSources(env) {
       gameOpens === 1 &&
       reads === 1,
     '离线试听或导出重新依赖游戏',
+  );
+  // 上面的 25 条样本恰好只有一页。分页后分别核对两个控件的数字和跨页选择。
+  state = 'paged';
+  const start = calls.queries.length;
+  const picked = (n) => until('已选 ' + n, () => query('#favorite-export').dataset.exportCount === String(n));
+  const scope = (n) => {
+    const page = query('#favorite-all').closest('label');
+    const results = query('#library-select-all');
+    const tools = query('.favorite-tools');
+    check(
+      page.offsetWidth && results.offsetWidth && tools.scrollWidth <= tools.clientWidth,
+      '分页选择控件不可见或越出工具栏',
+    );
+    check(page.innerText.match(/\d+/g)?.join() === String(n), '本页未标明可选的 ' + n + ' 条');
+    check(results.innerText.match(/\d+/g)?.join() === '5', '全部结果未标明 5 条');
+    check(tools.innerText.match(/5/g)?.length === 1, '本页旁仍有独立的结果总数');
+  };
+  await click('#library-refresh');
+  await until('分页首页', () => doc.querySelectorAll('.favorite-row').length === 3);
+  scope(3);
+  await click('#favorite-all');
+  await picked(3);
+  await click('#favorite-all');
+  await picked(0);
+  await click('[data-choose="0"]');
+  await picked(1);
+  await click('#library-next');
+  await until('翻页等待', () => query('#favorite-list[aria-busy=true]'));
+  check(
+    !/\d/.test(text('#library-all-label') + text('#library-select-all')) &&
+      query('#favorite-all').disabled &&
+      query('#library-select-all').disabled,
+    '翻页中显示了上一页的数字或仍能全选本页',
+  );
+  tail.resolve();
+  await until('分页末页', () => doc.querySelectorAll('.favorite-row').length === 2);
+  await size(320, 640);
+  scope(2);
+  await click('#favorite-all');
+  await picked(3);
+  await click('#favorite-all');
+  await picked(1);
+  await click('#library-select-all');
+  await picked(5);
+  check(
+    calls.queries.length === start + 3 && calls.queries.at(-1).selection === true,
+    '分页计数或本页选择读取了额外数据',
   );
   report.libraryDone = true;
 }
