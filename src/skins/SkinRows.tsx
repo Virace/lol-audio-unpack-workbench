@@ -75,7 +75,6 @@ export function SkinBadges({ skin, classic, special, shared, types, link, art }:
 export function describeRow({ item: skin, hint }: SkinRow) {
   const title = nameOf(skin);
   const details: string[] = [];
-  if (skin.classic && !title.includes(t('经典', 'Classic'))) details.push(modeName(skin));
   const { positions, unique_positions: unique } = skin.link ?? {};
   if (positions != null && positions > 0) {
     details.push(positions + t(' 个位置', positions === 1 ? ' location' : ' locations'));
@@ -105,6 +104,8 @@ export function SkinOption({ row, index, initial, picks, multiple, sharing, togg
   const checked = picks.has(id);
   const shared = skin.skin && skin.types?.length === 0;
   const { title, note, info } = describeRow(row);
+  const mode = skin.classic && !title.includes(t('经典', 'Classic')) && modeName(skin);
+  const description = [mode, note].filter(Boolean).join(' · ');
   return (
     <div className={'line skin-row' + (child ? ' skin-child' : '')}>
       {child && <Icon name="branch" size={14} />}
@@ -126,7 +127,7 @@ export function SkinOption({ row, index, initial, picks, multiple, sharing, togg
         <span className="mono">{skin.skin}</span>
         <span className="skin-name">
           {title}
-          {note && <small>{note}</small>}
+          {description && <small>{description}</small>}
         </span>
         {sharing && (
           <span className="skin-labels">

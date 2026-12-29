@@ -164,7 +164,7 @@ export function SkinGallery({
           aria-current={!batch && !multiple && applied(card) ? 'true' : undefined}
           data-view={at === index || undefined}
           data-skin={at}
-          title={[caption(card), details.note, details.info].filter(Boolean).join(' · ')}
+          title={[details.title, details.note, details.info].filter(Boolean).join(' · ')}
           onClick={() => {
             if (batch || multiple) select(at);
             if (!batch) activate(card);

@@ -46,7 +46,8 @@ const family = {
     same(0),
     same(2),
     extra(301),
-    extra(302),
+    // 复用实物的两类关系。302 与某款普通音频不同，和 301 同组，前者的事件差异不能套给后者。
+    { ...extra(302), prime: 2, same: false, events_same: false, same_skin_positions: 0, prime_positions: 301 },
     { ...extra(303), independent: null, positions: null, unique_positions: null },
   ],
 };
@@ -139,6 +140,10 @@ export async function runSources({
   await click('#skin-none');
   await mode('Jade_Akali');
   count(0, 3);
+  check(
+    /Unique SFX/.test(text(row(60084301))) && !/different events/i.test(text(row(60084301))),
+    '把 302 相对普通的事件差异当成 301 与 302 的差异',
+  );
   await click('#skin-all');
   count(3, 3);
   await click(row(60084301) + ' .skin-fold');
@@ -266,6 +271,12 @@ export async function runSources({
     () => /1 visible/.test(text('#skin-count')) && /different events/.test(text('.skin-note')),
   );
   check(query('.skin-use:enabled') && !query('.skin-thumb[aria-disabled=true]'), '封面仍禁用全共用');
+  check(
+    /Classic/.test(text('.skin-heading')) &&
+      !/Classic/.test(text('.skin-note')) &&
+      query('.skin-thumb').title.match(/\bClassic\b/g)?.length === 1,
+    '封面标题、说明和提示重复标注经典模式',
+  );
   for (const w of [1100, 320]) {
     frame.style.width = w + 'px';
     frame.style.height = (w === 320 ? 560 : 720) + 'px';

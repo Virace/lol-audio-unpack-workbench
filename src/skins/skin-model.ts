@@ -97,6 +97,11 @@ function matchesSkin(skin: Skin, query: string) {
     .includes(query);
 }
 
+// events_same 只比较经典款与对应普通款，不能用于同模式的主款和炫彩。
+function sharedWithDifferentEvents({ link }: Variant) {
+  return link?.prime != null && link.same === true && link.events_same === false;
+}
+
 // 折叠只改变呈现。每行对应一个真实来源，展开、搜索与全选不替用户补进另一模式。
 export function skinRows(
   variants: Variant[],
@@ -130,7 +135,7 @@ export function skinRows(
   }
   const rows: SkinRow[] = [];
   function append(item: Variant, child: boolean, revealed: boolean) {
-    const { id, link } = item;
+    const { id } = item;
     const kids = children.get(id) ?? [];
     const matched = matchesSkin(item, query);
     const anchored = current === id || !!query;
@@ -139,9 +144,9 @@ export function skinRows(
     const open = expanded.get(id) ?? (!collapse && (!only || kids.some((kid) => !kid.repeat)));
     if (show) {
       const hints: string[] = [];
-      if (item.repeat && link?.events_same === false)
+      if (sharedWithDifferentEvents(item))
         hints.push(t('音频共用，事件声明不同', 'Shared audio, different events'));
-      if (!query && kids.some((k) => k.link?.events_same === false))
+      if (!query && !item.classic && kids.some(sharedWithDifferentEvents))
         hints.push(t('经典音频共用，事件声明不同', 'Classic shares audio, different events'));
       const parent = item.parent == null ? undefined : byId.get(item.parent);
       if (!child && parent?.skin) hints.push(t('主款 ', 'Parent skin ') + nameOf(parent));
