@@ -37,7 +37,7 @@ Local services with hard link checks default to linking originals unless you sav
 
 ## Compatibility
 
-**Web 1.4.0** requires **API 1.3** or a later `1.x` minor release and resource format `1`.
+**Web 1.5.0-pre.1** requires **API 1.3** or a later `1.x` minor release and resource format `1`.
 
 The top left shows the channel and build on the web and preview sites. Open **About** to check the loaded site revision, Workbench, WASM and API versions, follow source commit links or copy version info. Open tabs keep their original version.
 

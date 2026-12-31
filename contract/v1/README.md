@@ -8,7 +8,7 @@
 
 本机服务可在 `describe.capabilities.features` 声明 [hardlinkPreview](operations.md#原件硬链接)，提供只读的 `extensions.hardlinkPreview` 和提交前的明确拒绝信号。API 仍为 1.3，资源格式仍为 1。仅在声明后，工作台才检查目录并在没有已存值时默认勾选硬链接。旧服务缺省关闭，显式保存的开关在两种服务上均优先。浏览器下载与 ZIP 不变。仅保存到媒体库是批量操作，不增加 `delivery.formats` 的取值。
 
-Web 1.4.0 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。握手接受同一主版本内更高的次版本。API 1.0 至 1.2 的提供方须升级后才能挂载，旧版 LAU 可继续使用随包页面。可选能力仍按声明独立启用。
+Web 1.5.0-pre.1 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。握手接受同一主版本内更高的次版本。API 1.0 至 1.2 的提供方须升级后才能挂载，旧版 LAU 可继续使用随包页面。可选能力仍按声明独立启用。
 
 本机新页面按 [StartQuery](wire-tasks.ts) 提交精确导出、批量导出或仅保存到库。仅保存沿用 `archive`，不带格式、命名、路径、分组及硬链接。精确选择保留第一次勾选的事件。共用同一服务的旧包仍可按 `LegacyStartQuery` 提交 `audit`，任务、历史、报告仍能读出该值。新页面只展示旧诊断。已安装和可回退的旧页面仍需服务端旧分支。见[本机任务](operations.md#一次提交包括什么)及[样本](examples/http.ts)。浏览器精确勾选的 ZIP 预览与交付均使用 `unique_only:false`，不再提供二次筛除开关。其他 v1 调用方仍可明确请求独有筛选，回执继续兼容。
 
@@ -168,7 +168,7 @@ The optional v1 [source preparation and read feedback features](reading.md#provi
 
 API 1.3 adds independent [progress and partial download capabilities](delivery.md#provider-checklist). Each requires `delivery.zip`. Send progress only through the optional call context callback. Keep all-or-nothing behavior unless a capable client explicitly requests `allowPartial: true` for preview and delivery. See the [typed sample](examples/delivery.ts). Local HTTP, directory writes and tasks are unchanged.
 
-Web 1.4.0 requires API 1.3 or a later 1.x release and resource format 1. Upgrade older providers before mounting this version. [Riot CDN](riot-cdn.md) is optional. Advertise `riotCdn` only when the provider supports manifest inspection and opening. Without it, directory access remains available and the workbench makes no CDN requests.
+Web 1.5.0-pre.1 requires API 1.3 or a later 1.x release and resource format 1. Upgrade older providers before mounting this version. [Riot CDN](riot-cdn.md) is optional. Advertise `riotCdn` only when the provider supports manifest inspection and opening. Without it, directory access remains available and the workbench makes no CDN requests.
 
 Since 1.3.0, the workbench validates `manifests` whenever `riotCdn` is enabled. An empty array is valid. Advertise `riotCdn.pairs` only when both single GAME and paired inputs are supported. Each pair has a GAME and an LCU entry. Accept IDs and files independently for each role. Check the roles, IDs and numeric major/minor game versions. A paired result adds `lcu` to the existing GAME response. Bind both to one `source_ref` and keep the same `open` call. Reject a broken pair and preserve the active source. When the user leaves LCU blank, the workbench explicitly sends the single GAME request. See the [typed examples](examples/riot-cdn.ts).
 
