@@ -31,9 +31,13 @@ With a local build that supports `lau web`, run `lau web --game ./game --locale 
 | Batch export by champion / map | Info only on desktop browsers, hidden on phones | Background jobs, history & retries |
 | Preferences & source recall | Stored in browser site storage | Persisted in local app config |
 
+The local workbench defaults to WAV and keeps originals in the library. Choose **Original files** or **WAV + originals** to take the originals with you. For batches, **Save to library only** leaves the export folder untouched.
+
+Local services with hard link checks default to linking originals unless you saved a preference. Deleting an export keeps the library original. Editing it in place changes both. Clear the checkbox for independent copies. If the folders are on different volumes, change the folder or choose **Turn off hard links and continue** to make copies the default. WAV files are always separate.
+
 ## Compatibility
 
-**Web 1.4.0** requires **API 1.3** or a later `1.x` minor release and resource format `1`.
+**Web 1.5.0-pre.1** requires **API 1.3** or a later `1.x` minor release and resource format `1`.
 
 The top left shows the channel and build on the web and preview sites. Open **About** to check the loaded site revision, Workbench, WASM and API versions, follow source commit links or copy version info. Open tabs keep their original version.
 

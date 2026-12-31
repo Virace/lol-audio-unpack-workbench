@@ -123,9 +123,17 @@ export function failureStage(stage?: string) {
   return '';
 }
 
+export function linkConflictHint(code?: string) {
+  if (code === 'copy_target_linked' || code === 'hardlink_target_conflict')
+    return t(
+      '请换个文件名或目录，已有链接不会解除。',
+      'Choose a different file name or folder. Existing links are kept.',
+    );
+}
+
 export function recordTitle(record: unknown) {
   if (typeof record !== 'object' || record === null) return String(record);
-  const { issue, id, name, file, source } = record as Record<string, unknown>;
+  const { issue, id, name, file, source, error_code } = record as Record<string, unknown>;
   return (
     [
       issue && issueLabel(String(issue)),
@@ -134,6 +142,7 @@ export function recordTitle(record: unknown) {
       name,
       file || source,
       localizedError(record as ErrorRecord),
+      error_code === 'hardlink_target_conflict' && linkConflictHint(error_code),
     ]
       .filter(Boolean)
       .join(' · ') || t('查看记录', 'View record')

@@ -14,6 +14,7 @@ export const features = {
   'inspect-client': 'setup',
   setup: 'setup',
   'storage-preview': 'setup',
+  'hardlink-preview': 'hardlinkPreview',
   migration: 'migration',
   pick: 'picker',
   folder: 'folder',

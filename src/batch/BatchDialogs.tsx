@@ -1,5 +1,8 @@
 import { Segments } from '../shared/Segments';
 import { Icon } from '../shared/Icon';
+import { PathField } from '../shared/dialog';
+import { cleanPath } from '../shared/paths';
+import { errorText } from '../shared/http';
 import { has } from '../shared/runtime';
 import type { ClassicWarning } from '../shared/classic-champions';
 import type { ClassicSelection } from './use-classic-selection';
@@ -8,12 +11,21 @@ import { formatNumber, t } from '../shared/i18n';
 import { rosterName } from '../shared/roster';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CopyWarning } from '../tasks/TaskWarnings';
-import { batchFormats as formats, batchSamples as samples } from '../delivery/formats';
+import { formats, batchSamples as samples } from '../delivery/formats';
+import { HardlinkHint, linkExplanation } from '../delivery/Hardlinks';
 import { useExportPreview } from '../delivery/preview';
 import { ExportNames, useExportNames } from '../delivery/ExportNames';
 import { ExportPaths } from '../delivery/ExportPaths';
 import { versionLabel } from '../settings/preferences';
-import { targetMode, type BatchPayload, type BatchState, type Entry, type ObjectRange } from './batch-model';
+import {
+  targetMode,
+  type BatchPayload,
+  type BatchState,
+  type Entry,
+  type ObjectRange,
+  type Patch,
+} from './batch-model';
+import type { StartTask } from '../tasks/submission';
 import { batchActionLabel, modeText, targetCount } from '../tasks/task-view';
 import { filterLabels, lobbyLabel, scopeHint } from './batch-labels';
 import type { BatchRange } from './batch-range';
@@ -24,34 +36,67 @@ type DialogProps = {
   title: string;
   children: ReactNode;
   footer: ReactNode;
-  apply: (value: string) => void;
+  apply: (value: string, signal: AbortSignal) => Promise<boolean> | void;
   dismiss: () => void;
 };
 
 function Dialog({ title, children, footer, apply, dismiss }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [controller] = useState(() => new AbortController());
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<unknown>();
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     dialog.querySelector('textarea')?.focus();
-  }, []);
+    return () => controller.abort();
+  }, [controller]);
   function close() {
     const dialog = ref.current!;
-    // 用户确认后立即处理，同一页面内等原生 dialog 的离场动画结束再卸载。
-    if (['apply', 'unique', 'include'].includes(dialog.returnValue)) apply(dialog.returnValue);
+    controller.abort();
     Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished)).then(dismiss);
   }
   return (
-    <dialog className="batch-skins" ref={ref} onClose={close} aria-label={title}>
-      <form method="dialog">
+    <dialog
+      className="batch-skins"
+      ref={ref}
+      onClose={close}
+      onCancel={() => controller.abort()}
+      aria-label={title}
+    >
+      <form
+        method="dialog"
+        inert={pending}
+        onSubmit={async (event) => {
+          const value = event.nativeEvent.submitter?.getAttribute('value');
+          if (!value || !['apply', 'unique', 'include'].includes(value)) return;
+          event.preventDefault();
+          if (pending || controller.signal.aborted) return;
+          setError(undefined);
+          setPending(true);
+          try {
+            const done = await apply(value, controller.signal);
+            if (done !== false) ref.current?.close();
+          } catch (cause) {
+            if (!controller.signal.aborted) setError(cause);
+          } finally {
+            setPending(false);
+          }
+        }}
+      >
         <div className="modal-hd">
           <b>{title}</b>
           <LanguagePicker id="batch-language" />
-          <button value="cancel" className="btn btn-ghost btn-sm" aria-label={t('关闭', 'Close')}>
+          <button value="cancel" formNoValidate className="btn btn-ghost btn-sm" aria-label={t('关闭', 'Close')}>
             <Icon name="close" />
           </button>
         </div>
         <div className="modal-body">{children}</div>
+        {error != null && (
+          <div className="batch-error" role="alert">
+            {errorText(error)}
+          </div>
+        )}
         <div className="modal-ft">{footer}</div>
       </form>
     </dialog>
@@ -195,7 +240,13 @@ type ConfirmProps = Confirmation & {
   library: string;
   label: string;
   busy: boolean;
-  submit: (payload: BatchPayload, remember?: RememberBatch) => void;
+  submit: (
+    payload: BatchPayload,
+    remember: RememberBatch,
+    signal: AbortSignal,
+    onCopy: () => void,
+  ) => ReturnType<StartTask>;
+  patch: Patch;
   dismiss: () => void;
 };
 export function ConfirmTask({
@@ -207,19 +258,23 @@ export function ConfirmTask({
   label,
   busy,
   submit,
+  patch,
   dismiss,
 }: ConfirmProps) {
+  const [path, setPath] = useState<string>();
+  const [copy, setCopy] = useState(false);
   const title = t(
     '确认' + batchActionLabel(payload.action),
     {
       export: 'Confirm export',
-      archive: 'Confirm archive',
+      archive: 'Confirm save to library',
     }[payload.action],
   );
   // 只预览第一个目标，首项为空时仍可提交其余目标。确认与预览共用当次选择。
   const source = useMemo(() => ({ library: false, audio: payload.scope.locale }), [payload.scope.locale]);
   const names = useExportNames(source);
   const isExport = payload.action === 'export';
+  const output = isExport ? (path === undefined ? payload.output : cleanPath(path)) : '';
   const filter = payload.filter;
   const lobby = filter === 'category';
   const [saved] = useState(() => (audio ? exportChoice.get() : 'ask'));
@@ -245,7 +300,7 @@ export function ConfirmTask({
   const noFiles = payload.targets.length === 1 && !error && files?.length === 0;
   const exception = (allShared && !withLobby && saved !== 'include') || tryShared;
   const empty = (audio?.kind === 'empty' && !withLobby) || noFiles;
-  const disabled = busy || checking || empty;
+  const disabled = busy || checking || empty || (isExport && !output);
   const lobbyAlone = withLobby && (audio?.kind === 'empty' || (allShared && (ask || uniqueOnly)));
   const uniqueLabel = lobbyAlone
     ? isExport
@@ -260,14 +315,32 @@ export function ConfirmTask({
   return (
     <Dialog
       title={title}
-      dismiss={dismiss}
-      apply={(value) => {
-        if (disabled) return;
-        if (ask ? value !== 'include' && value !== 'unique' : value !== 'apply') return;
+      dismiss={() => {
+        if (copy) patch({ hardlink: false });
+        dismiss();
+      }}
+      apply={async (value, signal) => {
+        if (disabled) return false;
+        if (ask ? value !== 'include' && value !== 'unique' : value !== 'apply') return false;
         const choice: RememberBatch = {};
         if (remember && ask && (value === 'unique' || value === 'include')) choice.audio = value;
         if (remember && askLobby) choice.lobby = include ? 'include' : 'exclude';
-        submit({ ...request, unique_only: ask ? value === 'unique' : uniqueOnly && !exception }, choice);
+        const result = await submit(
+          {
+            ...request,
+            ...(path !== undefined && { output, save_as: true }),
+            ...(copy && { hardlink: false }),
+            unique_only: ask ? value === 'unique' : uniqueOnly && !exception,
+          },
+          choice,
+          signal,
+          () => setCopy(true),
+        );
+        if (result === 'change' && isExport) {
+          setPath(output);
+          requestAnimationFrame(() => document.getElementById('batch-change-output')?.focus());
+        }
+        return result === 'started';
       }}
       footer={
         <>
@@ -296,7 +369,9 @@ export function ConfirmTask({
                     : t('本次保存共用音频', 'Save shared audio this time')
                   : lobbyAlone
                     ? uniqueLabel
-                    : title}
+                    : isExport
+                      ? title
+                      : batchActionLabel('archive')}
               </button>
             </>
           )}
@@ -422,6 +497,18 @@ export function ConfirmTask({
         ))}
       {isExport && (
         <>
+          {path !== undefined && (
+            <>
+              <PathField
+                id="batch-change-output"
+                label={t('本次另存到', 'Save this batch to')}
+                value={path}
+                onChange={setPath}
+                required
+              />
+              <HardlinkHint output={output} />
+            </>
+          )}
           <ExportNames
             names={names}
             source={source}
@@ -436,7 +523,7 @@ export function ConfirmTask({
               )}
             </div>
           )}
-          <ExportPaths root={payload.output} files={files} error={error} batch />
+          <ExportPaths root={output} files={files} error={error} batch />
         </>
       )}
       <div className="batch-targets">
@@ -474,20 +561,26 @@ export function ConfirmTask({
             <div className="mono">{library}</div>
           </div>
           <div className="batch-hint">
-            {isExport && payload.hardlink
-              ? t(
-                  '原始文件与库内原件须在同一卷，共用一份数据。原地修改会影响原件。WAV 单独保存。',
-                  'Hard links require the same drive as the library. In-place edits affect the original. WAV files are saved separately.',
+            {isExport && payload.hardlink && !copy ? (
+              <>
+                <strong>{t('原件使用硬链接。', 'Hard-linked originals. ')}</strong>
+                {linkExplanation()}
+              </>
+            ) : isExport ? (
+              payload.format === 'wav' ? (
+                t('WAV 独立保存。', 'WAV files are saved separately.')
+              ) : (
+                t(
+                  '原始文件按独立副本导出，额外占用磁盘空间。',
+                  'Originals are exported as independent copies and use extra space.',
                 )
-              : isExport
-                ? t(
-                    '媒体库保留原件，导出文件另占空间。',
-                    'The library keeps the originals. Exports use additional space.',
-                  )
-                : t(
-                    '相同内容只保存一份。已有原件直接复用，完成后查看新增数量。',
-                    'Existing originals are reused. See how many were added when saving finishes.',
-                  )}
+              )
+            ) : (
+              t(
+                '相同内容只保存一份。已有原件直接复用，完成后查看新增数量。',
+                'Existing originals are reused. See how many were added when saving finishes.',
+              )
+            )}
           </div>
         </>
       )}

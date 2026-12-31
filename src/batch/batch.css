@@ -167,6 +167,10 @@
 }
 #batch-options .seg { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #batch-options .seg button { height: 28px; padding-inline: 3px; }
+#batch-options .batch-formats { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+#batch-options .batch-formats button {
+  height: auto; min-height: 30px; padding-block: 4px; white-space: normal; overflow-wrap: anywhere; line-height: 1.35;
+}
 #batch-options .batch-contents { grid-template-columns: repeat(4, minmax(0, 1fr)) 1.25fr; }
 #batch-options:lang(en) .batch-contents { grid-template-columns: .75fr 1fr .85fr 1.05fr 1.15fr; }
 #batch-options:lang(en) .batch-contents button { padding-inline: 1px; }

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { formatNumber, t, useLanguage } from '../shared/i18n';
 import { localizedError, requestSuffix } from '../shared/http';
 import { batchActionLabel, historyError, statusText } from './task-view';
-import { failureStage } from './task-report';
+import { failureStage, linkConflictHint } from './task-report';
 import type { Task, TaskResult } from './task-types';
 
 type Receipt = {
@@ -82,8 +82,12 @@ function summary({ status, action, result }: Receipt) {
     }
     if (row.unavailable) issues.add(t('未取到', 'Unavailable'));
     for (const e of row.archive_errors ?? []) issues.add(failureStage(e.stage) || t('入库失败', 'Library errors'));
-    for (const e of row.export_errors ?? [])
+    for (const e of row.export_errors ?? []) {
       issues.add(failureStage(e.stage) || t('文件导出失败', 'Export errors'));
+      const guidance = linkConflictHint(e.error_code);
+      if (guidance) issues.add(guidance);
+      if (e.error_code === 'hardlink_creation_failed') issues.add(localizedError(e));
+    }
   }
   if (action === 'export' && (added || reused))
     parts.push(t('媒体库', 'Library') + ' · ' + libraryCount(added, reused));

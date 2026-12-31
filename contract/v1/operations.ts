@@ -38,6 +38,8 @@ import type {
   StorageChange,
   SourceChange,
   StoragePreview,
+  HardlinkPreview,
+  HardlinkPreviewQuery,
   Migration,
   Diagnostics,
   LogLevel,
@@ -92,6 +94,7 @@ export interface Operations<Binary = Uint8Array> extends LauUpdateOperations {
     StorageChange | SourceChange | Moving
   >;
   'storage-preview': Operation<{ root: string }, StoragePreview>;
+  'hardlink-preview': Operation<HardlinkPreviewQuery, HardlinkPreview>;
   migration: Operation<Empty, Migration>;
   pick: Operation<{ kind: 'client' | 'directory' }, string>;
   folder: Operation<{ path: string; file?: string }, true>;

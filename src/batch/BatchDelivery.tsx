@@ -1,9 +1,10 @@
 import { Icon } from '../shared/Icon';
-import { directories } from '../shared/paths';
+import { cleanPath, directories } from '../shared/paths';
 import { capabilities, has, hasLobby } from '../shared/runtime';
 import { formatNumber, language, t } from '../shared/i18n';
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { batchFormats as formats, batchSamples as samples, oggNote } from '../delivery/formats';
+import { formats, batchSamples as samples, oggNote } from '../delivery/formats';
+import { HardlinkHint, linkExplanation } from '../delivery/Hardlinks';
 import { Segments } from '../shared/Segments';
 import { onlyLobby, type BatchState, type Patch, type Source } from './batch-model';
 import { batchActionLabel } from '../tasks/task-view';
@@ -46,15 +47,20 @@ function FormatFields({ state, patch }: Pick<Props, 'state' | 'patch'>) {
   const field = useRef<HTMLDivElement>(null);
   const before = useRef<number | null>(null);
   const lang = language();
-  const formatChoices = useMemo(
-    () => options(formats).filter(([id]) => capabilities.delivery.formats.includes(id)),
-    [lang],
-  );
-  const formatLabel = t('导出格式', 'Export format');
-  function changeFormat(format: BatchState['format']) {
-    if (state.format === format) return;
+  type Choice = BatchState['format'] | 'archive';
+  const formatChoices = useMemo(() => {
+    const choices: [Choice, string][] = options(formats).filter(([id]) =>
+      capabilities.delivery.formats.includes(id),
+    );
+    if (has('library')) choices.push(['archive', t('仅保存到媒体库', 'Save to library only')]);
+    return choices;
+  }, [lang]);
+  const selected = state.action === 'archive' ? 'archive' : state.format;
+  const formatLabel = t('导出类型', 'Export type');
+  function changeFormat(format: Choice) {
+    if (selected === format) return;
     before.current = field.current?.getBoundingClientRect().height ?? null;
-    patch({ format });
+    patch(format === 'archive' ? { action: 'archive' } : { action: 'export', format });
   }
   useLayoutEffect(() => {
     const node = field.current;
@@ -70,58 +76,57 @@ function FormatFields({ state, patch }: Pick<Props, 'state' | 'patch'>) {
       { duration: 180, easing: 'cubic-bezier(.2,.75,.2,1)' },
     );
     return () => animation.cancel();
-  }, [state.format]);
+  }, [selected]);
   return (
     <>
       <b>{formatLabel}</b>
-      <div className="seg" role="group" aria-label={formatLabel}>
-        <Segments options={formatChoices} value={state.format} onChange={changeFormat} batchKey="format" />
+      <div className="seg batch-formats" role="group" aria-label={formatLabel}>
+        <Segments options={formatChoices} value={selected} onChange={changeFormat} batchKey="format" />
       </div>
-      <div id="batch-format-fields" ref={field}>
-        {capabilities.delivery.keepOgg && state.format !== 'wem' && <small>{oggNote()}</small>}
-        <div className="batch-sample" id="batch-sample" hidden={state.format === 'wem'}>
-          <label htmlFor="batch-sample-format">{t('WAV 采样格式', 'WAV samples')}</label>
-          <select
-            className="input"
-            data-field="sample_format"
-            id="batch-sample-format"
-            value={state.sample_format}
-            onChange={(event) =>
-              patch({ sample_format: event.currentTarget.value as BatchState['sample_format'] })
-            }
-          >
-            {!capabilities.delivery.samples?.includes(state.sample_format) && (
-              <option disabled value={state.sample_format}>
-                {samples[state.sample_format]} · {t('不可用', 'Unavailable')}
-              </option>
-            )}
-            {options(samples)
-              .filter(([id]) => capabilities.delivery.samples?.includes(id))
-              .map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
+      {state.action === 'export' && (
+        <div id="batch-format-fields" ref={field}>
+          {capabilities.delivery.keepOgg && state.format !== 'wem' && <small>{oggNote()}</small>}
+          <div className="batch-sample" id="batch-sample" hidden={state.format === 'wem'}>
+            <label htmlFor="batch-sample-format">{t('WAV 采样格式', 'WAV samples')}</label>
+            <select
+              className="input"
+              data-field="sample_format"
+              id="batch-sample-format"
+              value={state.sample_format}
+              onChange={(event) =>
+                patch({ sample_format: event.currentTarget.value as BatchState['sample_format'] })
+              }
+            >
+              {!capabilities.delivery.samples?.includes(state.sample_format) && (
+                <option disabled value={state.sample_format}>
+                  {samples[state.sample_format]} · {t('不可用', 'Unavailable')}
                 </option>
-              ))}
-          </select>
-        </div>
-        <div id="batch-hardlink" hidden={state.format === 'wav' || !has('library')}>
-          <label className="batch-option">
-            <input
-              type="checkbox"
-              data-field="hardlink"
-              checked={state.hardlink}
-              onChange={(event) => patch({ hardlink: event.currentTarget.checked })}
-            />
-            {t('原件使用硬链接', 'Use hard links for originals')}
-          </label>
-          <div className="batch-hint">
-            {t(
-              '同一盘上共用一份数据，节省空间。删除导出文件不影响原件，原地修改会改动原件。WAV 单独保存。',
-              'Saves space on the same drive. Deleting an export leaves the original intact. Editing it in place also changes the original. WAV files are saved separately.',
-            )}
+              )}
+              {options(samples)
+                .filter(([id]) => capabilities.delivery.samples?.includes(id))
+                .map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+            </select>
           </div>
+          {state.format !== 'wav' && has('library') && (
+            <div id="batch-hardlink">
+              <label className="batch-option">
+                <input
+                  type="checkbox"
+                  data-field="hardlink"
+                  checked={state.hardlink}
+                  onChange={(event) => patch({ hardlink: event.currentTarget.checked })}
+                />
+                {t('原件使用硬链接', 'Use hard links for originals')}
+              </label>
+              <div className="batch-hint">{linkExplanation()}</div>
+            </div>
+          )}
         </div>
-      </div>
+      )}
     </>
   );
 }
@@ -130,11 +135,9 @@ function ExportOptions({ state, range, patch, reset, browse, library }: Props) {
   const grouped = !state.saveAs || state.organized;
   return (
     <>
-      {state.action === 'export' && (
-        <div className="batch-fields">
-          <FormatFields state={state} patch={patch} />
-        </div>
-      )}
+      <div className="batch-fields">
+        <FormatFields state={state} patch={patch} />
+      </div>
       <div className="batch-fields batch-delivery">
         {state.action === 'export' && (
           <>
@@ -193,30 +196,26 @@ function ExportOptions({ state, range, patch, reset, browse, library }: Props) {
             <div className="batch-hint" id="batch-output-hint">
               {outputHint(state)}
             </div>
+            {state.format !== 'wav' && <HardlinkHint output={cleanPath(state.output)} />}
           </>
         )}
         {has('library') && (
           <>
-            <label className="batch-option">
-              <input
-                id="batch-library-only"
-                type="checkbox"
-                checked={state.action === 'archive'}
-                onChange={(e) => patch({ action: e.currentTarget.checked ? 'archive' : 'export' })}
-              />
-              {t('仅保存到媒体库', 'Save to library only')}
-            </label>
             {state.action === 'export' ? (
               <div className="batch-hint">
-                {t('导出时原件也会保存在媒体库。', 'Exporting also saves originals to the library.')}
+                {t(
+                  '原件会同时保存在媒体库，可随时重新导出。',
+                  'Originals are also saved in the library for future exports.',
+                )}
               </div>
             ) : (
               <>
+                <b>{t('媒体库位置', 'Library location')}</b>
                 <div className="batch-hint mono">{library}</div>
                 <div className="batch-hint">
                   {t(
-                    '保留原件和来源，相同内容只存一份。不另建导出文件。',
-                    'Save originals and their sources once. No separate files are exported.',
+                    '保存原件和来源，供以后离线查找、试听和导出。不创建导出文件。',
+                    'Save originals and sources for offline search, playback and export. No files are exported now.',
                   )}
                 </div>
               </>

@@ -17,8 +17,9 @@ import {
 } from '../shared/dialog';
 import { Icon } from '../shared/Icon';
 import { DeliveryFields, deliveryPreferences } from '../delivery/DeliveryFields';
+import { HardlinkHint } from '../delivery/Hardlinks';
 import { OutputDevices } from '../player/OutputDevices';
-import { commitPreferences, settings } from './preferences';
+import { commitPreferences, sessionOutput, settings } from './preferences';
 import { exportChoice, lobbyChoice, mapNotice } from './operation-choices';
 import { applyLibrarySelection, setupRevision } from './native-startup';
 import { nameFallback } from '../shared/game-names';
@@ -42,6 +43,8 @@ function LibraryDialog({ ctx, boot }: { ctx: LibraryContext; boot?: Boot }) {
   useLanguage();
   const [root, setRoot] = useState('');
   const [pending, setPending] = useState(false);
+  // 存储预览可能因迁移限制而拒绝一个可打开的库。切库始终以实际打开结果为准。
+  const { paths } = useOutput(has('hardlinkPreview') && cleanPath(root) && !pending ? boot : undefined, root);
   useDialogCommit(pending);
 
   async function connect() {
@@ -78,6 +81,7 @@ function LibraryDialog({ ctx, boot }: { ctx: LibraryContext; boot?: Boot }) {
           'Folder containing library.json, or its parent storage folder',
         )}
       />
+      {paths && <HardlinkHint library={paths.library} output={paths.output} />}
       <p>
         {t(
           '以后将使用这里的媒体库和对应的默认导出目录。原目录中的文件会留在原处。收藏和设置仍由本机保存。',
@@ -322,7 +326,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
         if (signal.aborted) return;
         if (result.moving) return migrationView(() => ctx.refresh('delivery'));
         if (settings.library !== result.paths.library) clearLibraryPortraits();
-        Object.assign(settings, result.paths);
+        Object.assign(settings, result.paths, { output: sessionOutput || result.paths.output });
       }
       if (!signal.aborted) {
         closeDialog();
@@ -490,7 +494,9 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
               onChange={setLobby}
             />
           )}
-          {boot && <OutputField boot={boot} value={root} onChange={setRoot} output={output} />}
+          {boot && page === 'delivery' && (
+            <OutputField boot={boot} value={root} onChange={setRoot} output={output} />
+          )}
           {boot && has('library') && (
             <button className="btn btn-sec btn-xs" id="switch-library" onClick={() => openLibrary(ctx, boot)}>
               {t('打开已有媒体库…', 'Open existing library…')}

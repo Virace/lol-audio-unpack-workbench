@@ -192,6 +192,7 @@ export const http = {
     output: { paths, custom: paths.root, source },
   },
   'storage-preview': { input: { root: paths.root }, output: { moving: false, paths } },
+  'hardlink-preview': { input: { library: paths.library, output }, output: { status: 'available' } },
   migration: { input: {}, output: { status: 'running', done: 8, total: 12 } },
   pick: { input: { kind: 'directory' }, output },
   folder: { input: { path: output, file: file.file }, output: true },
@@ -372,6 +373,12 @@ export const http = {
   },
   'clear-exports': { input: {}, output: { ok: true } },
 } satisfies Examples;
+
+/** 提交前仅按输出目录复核生效库，确认可用后显式请求原件硬链接。 */
+export const linkedExport = {
+  'hardlink-preview': { input: { output }, output: { status: 'available' } },
+  start: { input: { ...exportOne, output, hardlink: true, submission }, output: running },
+} satisfies Pick<Examples, 'hardlink-preview' | 'start'>;
 
 /** skinArt 请求沿用 cover，皮肤号使用序号。 */
 export const skinImage = {

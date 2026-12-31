@@ -88,7 +88,9 @@
 
 ## 批量与交付
 
-[批量页](src/batch/BatchPanel.tsx)按对象组织任务，与检索共用[皮肤选择](src/skins/skins.tsx)。[任务控制器](src/tasks/task-controller.ts)负责受理、轮询和操作权限。右栏固定为音频导出，与[检索导出](src/delivery/ExportDialog.tsx)共用格式与采样选项。勾选「仅保存到媒体库」后收起输出字段。旧版事件检查只读。主任务的[回执](src/tasks/TaskReceipt.tsx)区分成品、库内新增和复用，切页保留到关闭或下一次任务受理。[声音类型](src/shared/track-types.ts)保留查询范围、媒体位置和大厅音频类别。
+[批量页](src/batch/BatchPanel.tsx)按对象组织任务，与检索共用[皮肤选择](src/skins/skins.tsx)。右栏的「导出类型」提供 WAV、原始文件、WAV + 原件、仅保存到媒体库。前三项与[检索导出](src/delivery/ExportDialog.tsx)共用格式与采样选项。仅保存时收起输出字段并保留草稿，不改变默认格式。旧版事件检查只读。主任务的[回执](src/tasks/TaskReceipt.tsx)区分成品、库内新增和复用，切页保留到关闭或下一次任务受理。[声音类型](src/shared/track-types.ts)保留查询范围、媒体位置和大厅音频类别。
+
+声明 [hardlinkPreview](contract/v1/operations.md#原件硬链接) 的本机服务支持[目录提示](src/delivery/Hardlinks.tsx)。设置按解析后的两条路径提示，临时导出按实际输出目录提示。两者都不修改勾选。[任务控制器](src/tasks/task-controller.ts)负责最终复核、受理、轮询和操作权限。快导改目录保留原选择，批量改目录留在当前确认框。明确关闭长期偏好时，先保存这一键及修订，成功后再按副本提交。已受理的失败按回执处理，历史重跑与重试保留原选项。
 
 批量导出与仅保存共用[确认框](src/batch/BatchDialogs.tsx)。[范围比较](src/batch/audio-range.ts)只读当前来源已核的单款位置和共用关系，不预取新目录。大厅和共用音频分别选择、分别记忆，设置可单独恢复询问。数量缺证据时不展示，关系未知时不套偏好。单目标预览为空时禁止提交，允许本次改为包含共用后重新预览。首条路径不代表多目标整批结果。按原任务重试不读取当前选择。
 

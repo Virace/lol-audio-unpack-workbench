@@ -18,7 +18,8 @@ import {
   useDialogCommit,
 } from '../shared/dialog';
 import { useTaskBlocked } from '../tasks/ExportButton';
-import { settings, versionLabel } from './preferences';
+import { sessionOutput, settings, versionLabel } from './preferences';
+import { HardlinkHint } from '../delivery/Hardlinks';
 import { clientLocale, setupRevision } from './native-startup';
 import type { Boot, Preselection, RememberedClient as Client } from '../../contract/v1';
 import type { Source } from '../shared/game-source';
@@ -98,6 +99,8 @@ type OutputProps = {
 
 export function OutputField({ boot, value, onChange, output, busy }: OutputProps & { busy?: boolean }) {
   const blocked = useTaskBlocked();
+  const override = sessionOutput || boot.preselection?.output;
+  const destination = override || output.paths?.output;
   return (
     <div className="storage-paths">
       <PathField
@@ -122,14 +125,13 @@ export function OutputField({ boot, value, onChange, output, busy }: OutputProps
         <dt>{t('本地媒体库', 'Local library')}</dt>
         <dd id="library-path">{output.paths?.library || t('待选择', 'Choose a folder')}</dd>
         <dt>
-          {boot.preselection?.output
+          {override
             ? t('本次导出目录', 'Export folder for this session')
             : t('默认导出目录', 'Default export folder')}
         </dt>
-        <dd id="exports-path">
-          {boot.preselection?.output || output.paths?.output || t('待选择', 'Choose a folder')}
-        </dd>
+        <dd id="exports-path">{destination || t('待选择', 'Choose a folder')}</dd>
       </dl>
+      {output.paths && destination && <HardlinkHint library={output.paths.library} output={destination} />}
     </div>
   );
 }
@@ -379,7 +381,9 @@ function useSourceStorage(boot: Boot, source: Source | null) {
     );
     if (signal.aborted) return;
     if (result.moving) throw new Error(changed);
-    Object.assign(settings, result.paths, { output: boot.preselection?.output ?? result.paths.output });
+    Object.assign(settings, result.paths, {
+      output: sessionOutput || boot.preselection?.output || result.paths.output,
+    });
   }
   const manifestStorage: SourceProps['storage'] =
     boot.onboarding && (!source || !!boot.outputError || boot.paths.root !== settings.root)

@@ -6,7 +6,7 @@
 
 向接入方提供同一构建的发行清单和 `-contract.zip`。从包内 [contract/v1/README.md](contract/v1/README.md#后端接入与兼容性) 查看握手要求、接口类型、兼容范围和通用示例。LAU 本机安装另需 `-static.zip`。
 
-下游按发行清单筛选兼容包。Web 1.4.0 要求 API 1.3 或更高的 1.x 次版本，旧版 LAU 继续使用随包页面。[在线工作台](#在线工作台)要求随站交付的 WASM 支持双清单输入和资源格式 1，候选列表允许为空。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
+下游按发行清单筛选兼容包。Web 1.5.0-pre.1 要求 API 1.3 或更高的 1.x 次版本，旧版 LAU 继续使用随包页面。[在线工作台](#在线工作台)要求随站交付的 WASM 支持双清单输入和资源格式 1，候选列表允许为空。固定标签或手动安装不自动改选，损坏的附件或清单仍须中止。详见[兼容矩阵和 CDN 约定](contract/v1/riot-cdn.md#下游选包)。
 
 ## 协议变更与定版
 
@@ -29,18 +29,18 @@ aube run package
 
 随包页面使用 LAU 本机后端候选。本地站点预览和部署都使用随站点交付的 WASM 候选。网站根目录的 `/versions.json` 记录装配版本，与游戏清单无关。
 
-以 Web 1.4.0 为例，三个文件都在 `release/` 下。
+以 Web 1.5.0-pre.1 为例，三个文件都在 `release/` 下。
 
 | 文件 | 用途 |
 | --- | --- |
-| `lol-audio-unpack-workbench-1.4.0-static.zip` | 供 LAU 开发环境和 V4 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
-| `lol-audio-unpack-workbench-1.4.0-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
-| `lol-audio-unpack-workbench-1.4.0-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
+| `lol-audio-unpack-workbench-1.5.0-pre.1-static.zip` | 供 LAU 开发环境和 V4 便携包使用。扁平页面在 `dist/`，项目许可、依赖版本与许可正文在 `licenses/` |
+| `lol-audio-unpack-workbench-1.5.0-pre.1-contract.zip` | 含同一份页面和许可，另带 `contract/v1/` 的类型、操作说明和接入示例。先读 [接入指南](contract/v1/README.md)，按说明导入 `dist/workbench.js` 的 `mountWorkbench` |
+| `lol-audio-unpack-workbench-1.5.0-pre.1-manifest.json` | 两份 ZIP 的名称、大小、SHA-256 和逐文件清单，另记版本、源码来源、兼容范围和入口 |
 
-将同次构建的清单与静态包放在一起。接入[统一便携包更新](contract/v1/lau-update.md#线路和包)时，核对清单中的两包摘要。同号的已发行 Web 1.4.0 会拒绝新文件名。先确认 [LAU 主仓](https://github.com/Virace/lol-audio-unpack)的本地源码包含 `tools/workbench.py`，并支持清单指定的 API 和资源格式。早期 V4 版本自带页面，无法直接安装独立工作台。以下命令在支持独立安装的 LAU 源码根目录执行。先停止本机服务，再将示例路径替换为实际清单路径。
+将同次构建的清单与静态包放在一起。接入[统一便携包更新](contract/v1/lau-update.md#线路和包)时，核对清单中的两包摘要。已发行的 Web 1.4.0 会拒绝新文件名。请使用本预览版的配套附件。先确认 [LAU 主仓](https://github.com/Virace/lol-audio-unpack)的本地源码包含 `tools/workbench.py`，并支持清单指定的 API 和资源格式。早期 V4 版本自带页面，无法直接安装独立工作台。以下命令在支持独立安装的 LAU 源码根目录执行。先停止本机服务，再将示例路径替换为实际清单路径。
 
 ```sh
-uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.4.0-manifest.json
+uv run --locked python -B tools/workbench.py install /path/to/release/lol-audio-unpack-workbench-1.5.0-pre.1-manifest.json
 uv run --locked python -B tools/workbench.py verify
 uv run --locked lau-web
 ```
@@ -74,7 +74,7 @@ uv run --locked lau-web
 
 ~~~sh
 aube run package --out-dir .temp/site-review
-aube run site .temp/site-review/lol-audio-unpack-workbench-1.4.0-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.2-manifest.json --out-dir .temp/site-review --serve
+aube run site .temp/site-review/lol-audio-unpack-workbench-1.5.0-pre.1-manifest.json /path/to/lol-audio-unpack-web-0.0.1-pre.2-manifest.json --out-dir .temp/site-review --serve
 ~~~
 
 [装配器](tools/site.mjs)默认写入 `release/site-<id>/`。`--out-dir` 可改用其他本地输出目录。加 `--serve` 后只监听 `127.0.0.1`，默认由系统分配端口，可另加 `--port 43120`。终端打印地址、组合 ID 和 PID，按 Ctrl+C 停止。重启已核验的组合用 `node tools/site-preview.mjs .temp/site-review/site-<id> 43120`。端口占用时选另一端口。预览只提供启动时读入的公开文件，重新装配不会改变运行中的快照。

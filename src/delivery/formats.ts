@@ -1,17 +1,15 @@
 import { t } from '../shared/i18n';
 
-// 分段按钮使用短标签。选项的键固定，文案在渲染时按当前界面语言读取。
-function formatLabels(short: boolean) {
-  return {
-    wav: 'WAV',
-    get wem() {
-      return t('原始文件', 'Original');
-    },
-    get both() {
-      return short ? t('两种格式', 'Both') : t('原件和 WAV', 'Original and WAV');
-    },
-  };
-}
+// 仅保存是批量操作，不能成为文件格式或快导偏好。
+export const formats = {
+  wav: 'WAV',
+  get wem() {
+    return t('原始文件', 'Original files');
+  },
+  get both() {
+    return t('WAV + 原件', 'WAV + originals');
+  },
+};
 
 function sampleLabels(short: boolean) {
   return {
@@ -33,9 +31,7 @@ function sampleLabels(short: boolean) {
   };
 }
 
-export const formats = formatLabels(false);
 export const samples = sampleLabels(false);
-export const batchFormats = formatLabels(true);
 export const batchSamples = sampleLabels(true);
 export type ExportFormat = keyof typeof formats;
 export type SampleFormat = keyof typeof samples;

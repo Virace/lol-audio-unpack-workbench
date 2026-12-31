@@ -36,6 +36,7 @@
 | `open` | 公共能力 · `sources` 含 game · 读 | 本机传 `path` 和可选 `locale`。只有一种语言时可省，`null` 或空串也表示未指定。多语言时让用户选。成功返回 `LocalSource`，可能在后台缓存头像，未更改首选客户端。 |
 | `setup` | 本机实现 · `setup` · 写 | 明确提交 `client`、`onboard`、`library` 或 `output`。成功得 `paths`、`custom`，涉及客户端时还返回 `source`。开始迁移只返回 `{moving:true}`。 |
 | `storage-preview` | 本机实现 · `setup` · 读 | `{root}` 得到候选 `paths` 及是否需迁移 `moving`，不创建目录。目标已有另一份库时拒绝迁入。 |
+| `hardlink-preview` | 本机实现 · `hardlinkPreview` · 读 | `{output, library?}` 返回 `{status}`。仅查询两条路径所在卷的硬链接条件，见[原件硬链接](#原件硬链接)。 |
 | `migration` | 可选扩展 · `migration` · 读 | `{}` 得空闲 `{}` 或迁移快照。`running` 等待，`paused` 需恢复，`failed` 检查错误与实际目录，`done` 后重读启动状态。 |
 | `pick` | 可选扩展 · `picker` · 系统 | `kind` 取 `client` 或 `directory`，由用户点击触发，一次一个对话框。返回路径字符串，取消为 `""`，系统不支持或失败时保留手填。 |
 | `folder` | 可选扩展 · `folder` · 系统 | `path` 是存在的本机目录。可给同层文件名 `file`，仅定位已有的 .wem、.ogg 或 .wav，其他情况仍可打开目录。成功返回 `true`。 |
@@ -225,6 +226,28 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 **路径预览。** 单条可传 `prefix_lobby`（默认 false）并显示各事件分组计划。批量只查交付顺序的第一个目标的首个有效位置，both 最多返回两个路径，其他格式最多一个。首个目标筛选后为空时返回 `[]`。`folder` 是相对目录，平铺为空串，`stem` 不含后缀，`suffix` 含前导点。实际避让、复用和合并结果以文件记录为准。
 
 **独立另存。** 主任务必须仍是 `running` 的 batch，且 `side_busy` 为 false。另存输出不可与媒体库或主任务输出相同、包含或被包含。返回值带独立的 `request_id/task_id` 和可空的 `record_id`。这次操作不替换主任务、日志、报告和重试范围，取消主任务也不撤销另存。失败或回包丢失后先核对目录与历史。
+
+### 原件硬链接
+
+仅在声明 `hardlinkPreview` 时使用。沿用[同源请求及语言头](#调用与失败)向 `/api/hardlink-preview` 发送 POST，或调用 `extensions.hardlinkPreview(input, context)`。只接受以下两种请求，路径均为服务所在机器的绝对本地路径。见[类型](wire-settings.ts)与[示例](examples/http.ts)。
+
+- 设置时传 `{library, output}`。取 `storage-preview` 或当前配置解析出的 `paths.library` 和实际输出目录，考虑 CLI 配置和当前窗口的 `--output`。切库后按生效路径复核。即使默认格式为 WAV 也提示跨卷，提示不阻止保存。
+- 导出时只传 `{output}`，由服务使用生效库。目录编辑时防抖，变更或关闭时取消旧读并丢弃迟到结果。提交硬链接请求前按最终路径重新检查。服务只查询已有目录或最近存在的父目录，不创建文件、目录或任务，不写偏好，也不预留路径或授予写权限。
+
+| `status` | 本次请求 |
+| --- | --- |
+| `available` | 同卷且支持，仍可能遇到写入错误。 |
+| `unknown` | 同卷但支持情况未知，按原选择尝试。 |
+| `different_volume` | 跨卷，提示额外空间并等待选择。 |
+| `unsupported` | 文件系统明确不支持，提示原因并等待选择。 |
+
+预览失败、无结果、权限错误、断线或迁移中均不自动改为复制。新导出可保留原选择更改目录，也可明确选择关闭并继续。长期偏好开启时先用 `profile-update` 仅保存 `settings.hardlink=false` 和该键的 `settings_revision`，成功后按副本提交一次。保存冲突时保留操作，不提交。仅本次开启时只撤销本次选择。取消不提交、不写偏好。
+
+`start` 的 `wem` 和 `both` 显式传 `hardlink:true` 才为原件请求硬链接，复制传 `false` 或省略。服务不从偏好推断，不接受检查用的 `library` 顶层参数。`archive`、`save-single` 和纯 `wav` 均省略 `hardlink`，即使包含按 `keepOgg` 保留的一份 OGG。WAV 文件始终独立。
+
+`start` 在受理前返回 HTTP 400 且 `error_code` 为 `hardlink_volume_mismatch` 或 `hardlink_unsupported` 时，按对应冲突再次让用户选择。响应丢失先用 `task` 和 `submission` 核实受理情况。受理后 `hardlink_creation_failed` 可能伴随部分成功，只按回执报告，禁止自动复制或重跑。自动命名冲突时服务保留旧件并尝试摘要后缀。`copy_target_linked` 表示副本目标已有链接，`hardlink_target_conflict` 表示链接目标已有其他文件，均应换名或换目录。取消勾选不会解除已有链接。
+
+`repeat` 传 `exports` 的数字记录 ID，保留原选项。另存记录可重选目录，默认目录记录使用当前服务配置，忽略窗口临时覆盖。`retry` 和 `retry-failed` 只传当前任务 ID。原记录要求链接且条件不满足时，提示恢复条件、调整相应目录或按副本新建导出，不能用当前偏好改写历史。
 
 ## 当前任务、报告和历史
 

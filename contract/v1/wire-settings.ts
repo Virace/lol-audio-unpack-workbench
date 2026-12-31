@@ -3,6 +3,11 @@ import type { ExportFormat, SampleFormat, Task } from './wire-tasks';
 import type { Localized, NameLocales, TrackNames } from './wire-catalog';
 
 export type StoragePaths = { root: string; library: string; output: string };
+/** 设置草稿使用解析后的库目录，提交前省略 library，按当前生效的库核对。 */
+export type HardlinkPreviewQuery = { output: string; library?: string };
+export type HardlinkPreview = {
+  status: 'available' | 'different_volume' | 'unsupported' | 'unknown';
+};
 export type RememberedClient = Client & { locale?: string };
 /** 仅本机 preselection。文件只给出显示名，读取仍由本次启动的服务按角色授权。 */
 export type Preselection = {

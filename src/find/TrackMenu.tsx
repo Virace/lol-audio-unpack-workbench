@@ -5,6 +5,7 @@ import { copyText } from '../shared/dialog';
 import { t, useLanguage } from '../shared/i18n';
 import { capabilities, has } from '../shared/runtime';
 import { formats, type ExportFormat } from '../delivery/formats';
+import { settings } from '../settings/preferences';
 import { Locked, originalHint } from '../shared/Locked';
 
 type Options = {
@@ -162,7 +163,12 @@ function TrackMenu({ options }: { options: Options }) {
               quickLabel +
                 ' · ' +
                 formats[quickFormat] +
-                (capabilities.delivery.keepOgg && quickFormat === 'wav' ? ' / OGG' : ''),
+                (capabilities.delivery.keepOgg && quickFormat === 'wav' ? ' / OGG' : '') +
+                (has('library') && quickFormat !== 'wav'
+                  ? settings.hardlink
+                    ? t(' · 硬链接', ' · Hard links')
+                    : t(' · 独立副本', ' · Copies')
+                  : ''),
               options.quickExport,
             )}
           {!!capabilities.delivery.formats.length &&

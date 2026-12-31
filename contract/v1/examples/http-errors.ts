@@ -22,6 +22,7 @@ export const failures = {
   open: ['指定了未安装的音频语言，重新取 locales', 400, 'audio_locale_unavailable'],
   setup: ['交付仍在运行，等任务终态后重新核对路径', 409, 'setup_task_busy'],
   'storage-preview': ['待迁往的目录已有另一份库，不得覆盖', 400, 'storage_library_exists'],
+  'hardlink-preview': ['传入存储根 root，未指定实际导出目录 output', 400, 'invalid_workbench_request'],
   migration: ['迁移中断，status 为 paused，需恢复后再访问库', 200],
   pick: ['另一窗口正在选目录，等待对方完成', 409, 'picker_busy'],
   folder: ['把音频文件本身作为 path，应传所在目录', 400, 'local_folder_required'],
