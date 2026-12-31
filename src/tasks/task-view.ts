@@ -1,5 +1,5 @@
 import type { Overall, Task, TaskStatus, TaskSummary } from './task-types';
-import { batchFormats, formats, type ExportFormat } from '../delivery/formats';
+import { formats, type ExportFormat } from '../delivery/formats';
 import { formatNumber, t } from '../shared/i18n';
 import { localizedMessage } from '../shared/http';
 import { label } from '../shared/labels';
@@ -47,7 +47,7 @@ export function targetCount(count: number) {
 }
 
 export function batchTaskLabel(action: Task['action'], count: number, format?: ExportFormat | null) {
-  return [batchActionLabel(action), targetCount(count), action === 'export' && format && batchFormats[format]]
+  return [batchActionLabel(action), targetCount(count), action === 'export' && format && formats[format]]
     .filter(Boolean)
     .join(' · ');
 }

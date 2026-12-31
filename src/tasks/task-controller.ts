@@ -1,16 +1,18 @@
 import { problem, toast } from '../shared/dialog';
-import { localizedError, requestSuffix, type ErrorRecord } from '../shared/http';
+import { errorWithId, localizedError, requestSuffix, type ErrorRecord } from '../shared/http';
+import { initOptions } from '../settings/native-startup';
 import { t } from '../shared/i18n';
 import { directories } from '../shared/paths';
 import { updateAvailability } from './ExportButton';
 import { globalProgress } from './TaskProgress';
 import { clearReceipt, publishReceipt } from './TaskReceipt';
-import { confirmCancel, confirmRepeat, confirmRetry } from './TaskConfirmation';
+import { confirmCancel, confirmCopy, confirmRepeat, confirmRetry } from './TaskConfirmation';
+import { checkHardlinks, linkReason, type LinkConflict } from '../delivery/Hardlinks';
 import { updateTask, refreshHistory } from '../batch/batch';
 import { active, canSaveOne, historyError, statusText, taskLabel } from './task-view';
 import { operations } from '../shared/operations';
 import { capabilities, has, lifetime } from '../shared/runtime';
-import { singleQuery, startQuery, type SelectionPayload, type Submission } from './submission';
+import { singleQuery, startQuery, type SelectionPayload, type StartTask } from './submission';
 import type { Task, TaskRecord, TaskResult } from './task-types';
 
 type Host = {
@@ -44,6 +46,32 @@ class SaveError extends Error {
 
 const canOpenFolder = () => has('folder') && directories.desktop;
 
+// 只有这两种 400 能确定服务在登记任务之前拒绝了硬链接。断线和任务内的失败不能改为复制。
+function rejectedLink(error: unknown): LinkConflict | undefined {
+  if (
+    !has('hardlinkPreview') ||
+    !error ||
+    typeof error !== 'object' ||
+    !('status' in error) ||
+    error.status !== 400
+  )
+    return;
+  const record = 'record' in error ? error.record : error;
+  if (!record || typeof record !== 'object' || !('error_code' in record)) return;
+  if (record.error_code === 'hardlink_volume_mismatch') return 'different_volume';
+  if (record.error_code === 'hardlink_unsupported') return 'unsupported';
+}
+
+function historyConflict(status: LinkConflict) {
+  return new Error(
+    linkReason(status) +
+      t(
+        '历史任务保留原选项。请恢复原目录的硬链接条件，或按副本新建导出。',
+        ' History keeps the original options. Restore hard link support for the folder or start a new export using copies.',
+      ),
+  );
+}
+
 function openResult(ctx: Host, result: TaskResult) {
   const path = result.folder || result.output;
   if (path && canOpenFolder()) ctx.openFolder(path, result.reveal_file);
@@ -76,6 +104,7 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
   let timer: number | undefined;
   let menuAction: string | undefined;
   let generation = 0,
+    preparing = false,
     pending = false,
     saving = false,
     checking = false;
@@ -84,10 +113,16 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
   const channel =
     has('tasks') && typeof BroadcastChannel === 'function' ? new BroadcastChannel('lau-tasks') : null;
   const blocked = () =>
-    pending || checking || saving || active(ctx.task) || !!ctx.task?.side_busy || !!ctx.task?.disconnected;
+    preparing ||
+    pending ||
+    checking ||
+    saving ||
+    active(ctx.task) ||
+    !!ctx.task?.side_busy ||
+    !!ctx.task?.disconnected;
   const allowed = (count: number) =>
     (count === 1 || capabilities.delivery.multiple === true) &&
-    (!blocked() || (count === 1 && !pending && !checking && !saving && canSaveOne(ctx.task)));
+    (!blocked() || (count === 1 && !preparing && !pending && !checking && !saving && canSaveOne(ctx.task)));
 
   function syncExport() {
     // 另一窗口也可能开始或结束任务，已展开的菜单不继续提供旧操作。
@@ -180,6 +215,11 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
       // 未收到提交回包时先取回当前状态，不自动再发一次写入。
       pending = false;
       if (lifetime.aborted) throw error;
+      if (rejectedLink(error)) {
+        ownSubmission = undefined;
+        render();
+        throw error;
+      }
       checking = true;
       await poll();
       if (lifetime.aborted) throw error;
@@ -216,11 +256,48 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
     }
   }
 
-  async function start(payload: Submission) {
+  const start: StartTask = async (payload, signal, onCopy) => {
     const submission = crypto.randomUUID();
     const query = startQuery(payload, submission);
-    return submit(() => operations.start(query), submission);
-  }
+    if (signal.aborted || lifetime.aborted || blocked()) return 'cancel';
+    if (query.action !== 'export' || !query.hardlink || !has('hardlinkPreview')) {
+      await submit(() => operations.start(query), submission);
+      return 'started';
+    }
+    preparing = true;
+    render();
+    try {
+      let status = await checkHardlinks({ output: query.output }, signal);
+      if (signal.aborted || lifetime.aborted) return 'cancel';
+      if (status === 'available' || status === 'unknown') {
+        preparing = false;
+        try {
+          await submit(() => operations.start(query), submission);
+          return 'started';
+        } catch (error) {
+          const conflict = rejectedLink(error);
+          if (!conflict) throw error;
+          status = conflict;
+          preparing = true;
+          render();
+        }
+      }
+      if (signal.aborted || lifetime.aborted) return 'cancel';
+      const choice = await confirmCopy(status, query.output, AbortSignal.any([signal, lifetime]));
+      if (choice !== 'yes') return choice === 'back' ? 'change' : 'cancel';
+      if (signal.aborted || lifetime.aborted) return 'cancel';
+      onCopy?.();
+      preparing = false;
+      const copy = { ...query, hardlink: false };
+      await submit(() => operations.start(copy), submission);
+      return 'started';
+    } finally {
+      if (preparing) {
+        preparing = false;
+        render();
+      }
+    }
+  };
 
   async function retry(record: TaskRecord, failedOnly: boolean) {
     if (
@@ -235,7 +312,18 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
     if (failedOnly ? !ctx.task.retryable : !(await confirmRetry(record, ctx.task))) return;
     if (lifetime.aborted || ctx.task?.id !== record.task_id || blocked()) return;
     const run = failedOnly ? operations.retryFailed : operations.retry;
-    return submit(() => run({ id: record.task_id }));
+    const output = ctx.task.result?.output;
+    if (has('hardlinkPreview') && (record.hardlink ?? record.options.hardlink) && output) {
+      const status = await checkHardlinks({ output }, lifetime);
+      if (status === 'different_volume' || status === 'unsupported') throw historyConflict(status);
+      if (ctx.task?.id !== record.task_id || blocked()) return;
+    }
+    try {
+      return await submit(() => run({ id: record.task_id }));
+    } catch (error) {
+      const conflict = rejectedLink(error);
+      throw conflict ? historyConflict(conflict) : error;
+    }
   }
 
   async function independent(payload: SelectionPayload, taskId: string) {
@@ -280,10 +368,33 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
     const { id } = record;
     if (!id)
       throw new Error(t('这条任务记录已不存在，请刷新列表', 'This record no longer exists. Refresh the list.'));
-    const output = await confirmRepeat(record, ctx.settings.output);
+    // 默认目录的历史重跑只接受当前服务配置，不受本窗口首次接收的 --output 影响。
+    let destination = ctx.settings.output;
+    if (!record.save_as && has('hardlinkPreview')) {
+      preparing = true;
+      render();
+      try {
+        const info = await operations.init(initOptions(has('preselection')), lifetime);
+        if (info.moving)
+          throw new Error(t('媒体库正在迁移，请稍后重试。', 'The library is moving. Try again later.'));
+        if (info.output_error || info.outputError)
+          throw new Error(info.output_error ? errorWithId(info.output_error) : info.outputError);
+        destination = info.paths.output;
+      } finally {
+        preparing = false;
+        render();
+      }
+    }
+    if (lifetime.aborted || blocked()) return;
+    const output = await confirmRepeat(record, destination);
     if (!output || blocked()) return;
     const submission = crypto.randomUUID();
-    return submit(() => operations.repeat({ id, output, submission }), submission);
+    try {
+      return await submit(() => operations.repeat({ id, output, submission }), submission);
+    } catch (error) {
+      const conflict = rejectedLink(error);
+      throw conflict ? historyConflict(conflict) : error;
+    }
   }
 
   if (channel)

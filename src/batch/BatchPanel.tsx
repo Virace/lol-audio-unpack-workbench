@@ -156,7 +156,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
     ctx
       .pick('directory')
       .then((output) => {
-        if (output && !signal.aborted) patch({ output, saveAs: true });
+        if (output && !signal.aborted && draft.state === state) patch({ output, saveAs: true });
       })
       .catch(report);
   }
@@ -183,7 +183,12 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
       report(error);
     }
   }
-  function submit(payload: ReturnType<typeof buildPayload>, remember?: RememberBatch) {
+  async function submit(
+    payload: ReturnType<typeof buildPayload>,
+    remember: RememberBatch,
+    dialogSignal: AbortSignal,
+    onCopy: () => void,
+  ) {
     if (
       signal.aborted ||
       ctx.blocked() ||
@@ -192,21 +197,20 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
       dialog.state !== draft.state ||
       classics.pending
     )
-      return;
+      return 'cancel' as const;
     const { range } = dialog;
-    if (remember?.audio) exportChoice.save(remember.audio);
-    if (remember?.lobby) lobbyChoice.save(remember.lobby);
     const label = batchTaskLabel(
       payload.action,
       range.selected.length,
       'format' in payload ? payload.format : undefined,
     );
-    ctx
-      .start({ ...payload, label })
-      .then(() => {
-        if (!signal.aborted && dialog.state === draft.state) patch(deliveryDefaults(ctx.settings));
-      })
-      .catch(report);
+    const result = await ctx.start({ ...payload, label }, AbortSignal.any([signal, dialogSignal]), onCopy);
+    if (result === 'started') {
+      if (remember.audio) exportChoice.save(remember.audio);
+      if (remember.lobby) lobbyChoice.save(remember.lobby);
+      if (!signal.aborted && dialog.state === draft.state) patch(deliveryDefaults(ctx.settings));
+    }
+    return result;
   }
   function dismiss() {
     setDialog((current) => (current === dialog ? null : current));
@@ -293,6 +297,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
             library={ctx.settings.library}
             busy={busy}
             submit={submit}
+            patch={patch}
             dismiss={dismiss}
           />
         )

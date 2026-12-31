@@ -54,6 +54,7 @@ export type Feature =
   | 'bookmarks'
   | 'profile'
   | 'setup'
+  | 'hardlinkPreview'
   | 'preselection'
   | 'library'
   | 'favorites'

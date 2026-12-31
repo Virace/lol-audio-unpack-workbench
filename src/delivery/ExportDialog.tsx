@@ -1,16 +1,28 @@
-import { has } from '../shared/runtime';
-import { useMemo, useRef, useState } from 'react';
+import { has, listingSignal } from '../shared/runtime';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatNumber, t } from '../shared/i18n';
 import { cleanPath } from '../shared/paths';
 import { fileLabel, useExportPreview } from './preview';
 import { ExportNames, exportNameOptions, exportSource, useExportNames } from './ExportNames';
 import { ExportPaths } from './ExportPaths';
 import { DeliveryFields, deliveryPreferences } from './DeliveryFields';
-import { clearProblem, closeDialog, DialogFooter, PathField, problem, showDialog, toast } from '../shared/dialog';
+import { HardlinkHint } from './Hardlinks';
+import {
+  clearProblem,
+  closeDialog,
+  DialogFooter,
+  dialogSignal,
+  PathField,
+  problem,
+  showDialog,
+  toast,
+  untilDialogOpens,
+} from '../shared/dialog';
 import { useExportAvailability } from '../tasks/ExportButton';
 import { formats, type ExportFormat, type SampleFormat } from './formats';
 import { settings } from '../settings/preferences';
 import type { Task } from '../tasks/task-types';
+import type { StartTask } from '../tasks/submission';
 import { canSaveOne, organizedOptions, selectionLabel } from '../tasks/task-view';
 import { CopyWarning, copyWarnings } from '../tasks/TaskWarnings';
 import type { SelectionItem as Item } from '../shared/track-types';
@@ -39,12 +51,11 @@ function selectionPayload(items: Item[], output: string, options: ExportOptions)
   return { kind: 'selection', action: 'export', label, items, output, ...options } as const;
 }
 
-type Selection = ReturnType<typeof selectionPayload>;
 type ExportContext = {
   task: Task | null;
   allowed: (count: number) => boolean;
-  start: (payload: Selection) => Promise<unknown>;
-  independent: (payload: Selection, taskId: string) => Promise<unknown>;
+  start: StartTask;
+  independent: (payload: ReturnType<typeof selectionPayload>, taskId: string) => Promise<unknown>;
 };
 
 function formatOptions(
@@ -60,16 +71,21 @@ function formatOptions(
 
 export async function quickExport(ctx: ExportContext, tracks: Item[]) {
   if (!tracks.length || !ctx.allowed(tracks.length)) return;
+  const signal = AbortSignal.any([listingSignal(), untilDialogOpens()]);
+  const format = settings.format;
   try {
-    await ctx.start(
+    const result = await ctx.start(
       selectionPayload(exportItems(tracks), settings.output, {
         ...formatOptions(deliveryPreferences()),
         ...organizedOptions(true, false, settings),
         ...exportNameOptions(exportSource(tracks)),
       }),
+      signal,
     );
+    if (result === 'change' && !signal.aborted)
+      deliver(ctx, tracks, format, true, !!tracks[0].scope.library, true);
   } catch (error) {
-    problem(error);
+    if (!signal.aborted) problem(error);
   }
 }
 
@@ -153,18 +169,25 @@ type Props = {
   source: ReturnType<typeof exportSource>;
   initialFormat: ExportFormat;
   alongside?: string;
+  editPath?: boolean;
 };
 
-function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
+function ExportDialog({ ctx, items, source, initialFormat, alongside, editPath = false }: Props) {
   const [destination, setDestination] = useState<Destination>({
-    alternate: !!alongside,
-    path: '',
-    keepFolders: false,
+    alternate: !!alongside || editPath,
+    path: editPath ? settings.output : '',
+    keepFolders: editPath,
     withVersion: false,
   });
   const [preferences, setPreferences] = useState(() => deliveryPreferences(initialFormat));
   const [filename, setFilename] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const focusPath = useRef(editPath);
+  useLayoutEffect(() => {
+    if (submitting || !focusPath.current) return;
+    focusPath.current = false;
+    document.getElementById('destination')?.focus();
+  }, [submitting]);
   const submit = useRef<HTMLButtonElement>(null);
   const { blocked, singleSave, singleAllowed, taskId } = useExportAvailability();
   const allowed = alongside ? singleSave && singleAllowed && taskId === alongside : !blocked;
@@ -208,20 +231,28 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
       save_as: alternate,
       filename: single ? filename.trim() : undefined,
     });
+    const signal = dialogSignal();
     setSubmitting(true);
     try {
       if (alongside) await ctx.independent(payload, alongside);
-      else await ctx.start(payload);
+      else {
+        const result = await ctx.start(payload, signal, () => setPreferences({ ...preferences, hardlink: false }));
+        if (result === 'change') {
+          focusPath.current = true;
+          if (!alternate) setDestination({ ...destination, alternate: true, path: root, keepFolders: true });
+        }
+        if (result !== 'started') return;
+      }
       if (submit.current) closeDialog();
     } catch (error) {
-      problem(error);
+      if (!signal.aborted) problem(error);
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="export-form">
+    <div className="export-form" inert={submitting}>
       <DestinationFields alongside={!!alongside} values={destination} onChange={setDestination} />
       {single && (
         <label className="field" htmlFor="filename">
@@ -247,6 +278,7 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
         fallback={files?.some((file) => file.name_fallback)}
       />
       <ExportPaths root={root} filename={filename} files={files} single={single} error={error} />
+      {!alongside && format !== 'wav' && <HardlinkHint output={root} />}
       <small id="export-rule" hidden={!merge && !copyWarnings(layout).length}>
         <CopyWarning options={layout} />
         {merge &&
@@ -257,7 +289,10 @@ function ExportDialog({ ctx, items, source, initialFormat, alongside }: Props) {
       </small>
       {has('library') && retainOriginals && (
         <small className="export-library">
-          {t('原件同时保留在本地媒体库', 'Originals also saved in')}
+          {t(
+            '原件会同时保存在媒体库，可随时重新导出。',
+            'Originals are also saved in the library for future exports.',
+          )}
           <span className="mono">{settings.library}</span>
         </small>
       )}
@@ -309,6 +344,7 @@ export function deliver(
   format: ExportFormat,
   picked = false,
   favorites = false,
+  editPath = false,
 ) {
   if (!tracks.length) return;
   if (!ctx.allowed(tracks.length))
@@ -336,6 +372,7 @@ export function deliver(
       source={exportSource(tracks)}
       initialFormat={format}
       alongside={alongside}
+      editPath={editPath}
     />,
   );
 }

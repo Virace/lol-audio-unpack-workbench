@@ -13,6 +13,11 @@ import { capabilities, has } from '../shared/runtime';
 
 export type SelectionPayload = SelectionJob & { label: string; items: SelectionItem[] };
 export type Submission = (BatchJob & { label: string }) | SelectionPayload;
+export type StartTask = (
+  payload: Submission,
+  signal: AbortSignal,
+  onCopy?: () => void,
+) => Promise<'started' | 'change' | 'cancel'>;
 
 function checkPositions(items: SelectionItem[]): asserts items is LocalSelection[] {
   if (!items.length || items.some((item) => !item.stamp || !item.source))
@@ -95,17 +100,16 @@ export function startQuery(payload: Submission, submission: string): StartQuery 
 
 export function singleQuery(payload: SelectionPayload, alongside: string): SaveSingleQuery {
   checkExport(payload);
-  const { items, save_as, hardlink, group_event } = payload;
+  const { items, save_as, hardlink, group_event, ...options } = payload;
   checkPositions(items);
   if (items.length !== 1 || !save_as || hardlink || group_event)
     throw new Error(
       t('批量处理期间只能单条另存到其他目录。', 'Save one sound to a separate folder while the batch runs.'),
     );
   return {
-    ...payload,
+    ...options,
     items: [items[0]],
     save_as,
-    hardlink,
     group_event,
     alongside,
     submission: crypto.randomUUID(),

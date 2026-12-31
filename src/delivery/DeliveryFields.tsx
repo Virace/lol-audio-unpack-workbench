@@ -2,6 +2,7 @@ import { capabilities, has } from '../shared/runtime';
 import { Locked } from '../shared/Locked';
 import { formats, samples, oggNote, type ExportFormat, type SampleFormat } from './formats';
 import { settings } from '../settings/preferences';
+import { linkExplanation } from './Hardlinks';
 import { t, useLanguage } from '../shared/i18n';
 
 export type DeliveryPreferences = {
@@ -76,7 +77,7 @@ export function DeliveryFields({
     <div className="export-options">
       <SelectBox
         id="format"
-        label={exporting ? t('保存格式', 'Format') : t('默认导出格式', 'Default export format')}
+        label={exporting ? t('导出类型', 'Export type') : t('默认导出格式', 'Default export format')}
         labels={formats}
         value={values.format}
         disabled={disabled}
@@ -119,26 +120,24 @@ export function DeliveryFields({
       {!has('setup') && !capabilities.delivery.targets.includes('task') && (
         <Locked label={t('原件使用硬链接', 'Use hard links for originals')} />
       )}
-      {capabilities.delivery.targets.includes('task') && has('library') && (
-        <div id="link-option" hidden={values.format === 'wav' || alongside}>
-          <label>
-            <input
-              type="checkbox"
-              id="hardlink"
-              checked={values.hardlink}
-              disabled={disabled}
-              onChange={(event) => onChange({ ...values, hardlink: event.target.checked })}
-            />
-            {t('原件使用硬链接', 'Use hard links for originals')}
-          </label>
-          <small>
-            {t(
-              '仅限同一卷。原地修改会同时改动库内原件，WAV 始终独立保存。',
-              'Both folders must be on the same volume. Editing a linked file in place also changes the library original. WAV files are always separate.',
-            )}
-          </small>
-        </div>
-      )}
+      {capabilities.delivery.targets.includes('task') &&
+        has('library') &&
+        values.format !== 'wav' &&
+        !alongside && (
+          <div id="link-option">
+            <label>
+              <input
+                type="checkbox"
+                id="hardlink"
+                checked={values.hardlink}
+                disabled={disabled}
+                onChange={(event) => onChange({ ...values, hardlink: event.target.checked })}
+              />
+              {t('原件使用硬链接', 'Use hard links for originals')}
+            </label>
+            <small>{linkExplanation()}</small>
+          </div>
+        )}
     </div>
   );
 }

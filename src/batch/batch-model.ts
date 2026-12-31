@@ -1,7 +1,8 @@
-import { batchFormats as formats, batchSamples as samples } from '../delivery/formats';
+import { formats, batchSamples as samples } from '../delivery/formats';
 import type { BatchTarget } from '../../contract/v1/operations';
 import type { settings } from '../settings/preferences';
 import type { Task, TaskContext } from '../tasks/task-types';
+import type { StartTask } from '../tasks/submission';
 import type { Family, SkinSelection } from '../skins/skin-model';
 import { organizedOptions } from '../tasks/task-view';
 import { cleanPath } from '../shared/paths';
@@ -16,7 +17,7 @@ export type BatchContext = Omit<TaskContext, 'source'> & {
   task?: Task | null;
   choose: () => void;
   pick: (kind: 'directory') => Promise<string | null>;
-  start: (payload: BatchPayload & { label: string }) => Promise<unknown>;
+  start: StartTask;
 };
 
 type Target = Required<Pick<BatchTarget, 'id' | 'skins'>>;

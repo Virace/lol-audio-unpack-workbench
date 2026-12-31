@@ -2,7 +2,7 @@ import { directory, sourceFixture } from './fixture.mjs';
 
 // 目录和库为同一服务。空配置仅保留原件硬链接偏好，不替用户指定格式。
 export async function runSources(env) {
-  const { click, until, check, ready, query, mount, watchSearch, text, report, choose } = env;
+  const { click, until, check, ready, query, mount, watchSearch, text, report, choose, sleep } = env;
   const { backend } = sourceFixture(
     report,
     [{ id: 'Ashe', name: '艾希', group: 'champion', number: 22 }],
@@ -148,7 +148,13 @@ export async function runSources(env) {
     '缺省格式应直接显示 WAV',
   );
   await click('[data-b=toggle][data-value=Ashe]');
-  const save = '#batch-library-only';
+  const save = format('archive');
+  check(
+    doc.querySelectorAll('[data-b=format]').length === 4 &&
+      text(save) === 'Save to library only' &&
+      text(format('both')) === 'WAV + originals',
+    '批量导出类型须同时列出四个互斥选项',
+  );
   const dialog = 'dialog.batch-skins[open]';
   const close = async () => {
     await click(dialog + ' button[value=cancel]');
@@ -171,13 +177,15 @@ export async function runSources(env) {
   await click(save);
   check(
     !query('#batch-output') &&
-      !query(format('both')) &&
+      query(save).ariaPressed === 'true' &&
+      query(format('both')).ariaPressed === 'false' &&
+      !query('#batch-sample-format') &&
       !query('[data-field=hardlink]') &&
       !query('[data-field=group_event]') &&
       text('#batch-go').includes('Save to library'),
     '仅保存时仍有导出控件',
   );
-  await click(save);
+  await click(format('both'));
   check(
     query(format('both')).ariaPressed === 'true' &&
       query('[data-field=group_event]').checked &&
@@ -210,7 +218,7 @@ export async function runSources(env) {
       previews.length === before,
     '仅保存请求混入了导出预览或输出参数',
   );
-  check(!query(save).checked, '仅保存沿用到下次');
+  check(query(save).ariaPressed === 'false' && query(format('wav')).ariaPressed === 'true', '仅保存沿用到下次');
   check(
     /Saved 3 tracks.*2 new.*1 reused/.test(text('#batch-finished')) &&
       query('#batch-finished [data-library]') &&
@@ -368,10 +376,11 @@ export async function runSources(env) {
     '旧诊断误作导出或丢失检查对象',
   );
   const readProfile = backend.extensions.profile;
-  for (const explicit of ['wem', 'both']) {
+  for (const explicit of ['wem', 'both', undefined]) {
     backend.extensions.profile = async () => {
       const profile = await readProfile();
-      profile.settings.format = explicit;
+      profile.settings.format = explicit ?? 'wem';
+      if (!explicit) delete profile.settings.hardlink;
       return profile;
     };
     task = null;
@@ -379,13 +388,366 @@ export async function runSources(env) {
     await choose('Ashe');
     await ready();
     await pickA();
+    if (!explicit) {
+      const n = starts.length;
+      await menu(2, 'bolt', /Original files/);
+      await until('旧服务缺省快导', () => starts.length === n + 1);
+      check(!starts.at(-1).hardlink && !prefs.length, '旧服务未保存过硬链接时应默认关闭');
+      break;
+    }
     await exported(
-      () => menu(2, 'bolt', explicit === 'wem' ? /1 selected.*Original$/ : /1 selected.*Original and WAV/),
+      () => menu(2, 'bolt', explicit === 'wem' ? /1 selected.*Original files/ : /1 selected.*WAV \+ originals/),
       'A',
       explicit,
     );
     await click('#batch-tab');
     await until('批量默认格式', () => query(format(explicit))?.ariaPressed === 'true');
   }
+  // 复用前面的双事件目录。服务端给出卷判定，故意让同一个路径先后返回不同结果。
+  const probes = [];
+  const writes = [];
+  const saved = { ui_language: 'en', format: 'both', sample_format: 'pcm24' };
+  let status = 'different_volume';
+  let conflict = true;
+  let rejectStart;
+  let loseResponse = false;
+  let alongside;
+  const native = backend.describe;
+  const init = backend.extensions.init;
+  const accept = backend.deliver;
+  const rejected = [];
+  const delayed = Promise.withResolvers();
+  const pendingQuick = Promise.withResolvers();
+  let configured = '/clips';
+  backend.describe = async () => {
+    const info = await native();
+    info.capabilities.features.push('hardlinkPreview', 'saveSingle');
+    return info;
+  };
+  Object.assign(backend.extensions, {
+    init: async () => ({
+      ...(await init()),
+      paths: { root: '/home', library: '/collection', output: configured },
+      task,
+    }),
+    profile: async () => ({
+      settings: { ...saved },
+      directory: '/config',
+      favorites: [],
+      settings_revision: { hardlink: 'h1', format: 'f1' },
+    }),
+    profileUpdate: async (input) => {
+      writes.push(input);
+      if (conflict) throw Error('settings changed');
+      Object.assign(saved, input.settings);
+      return { ok: true, settings_revision: { hardlink: 'h2' } };
+    },
+    storagePreview: async ({ root }) => ({
+      paths: { root, library: '/resolved', output: '/configured' },
+      moving: false,
+    }),
+    hardlinkPreview: async (input, context) => {
+      probes.push({ input, signal: context.signal });
+      if (input.output === '/slow') return delayed.promise;
+      if (status === 'pending') return pendingQuick.promise;
+      if (status === 'denied') throw Error('read denied');
+      return { status };
+    },
+    saveSingle: async (input) => {
+      alongside = input;
+      return { status: 'ok', action: 'export' };
+    },
+  });
+  backend.deliver = async (input) => {
+    if (rejectStart) {
+      rejected.push(input.task);
+      const error_code = rejectStart;
+      rejectStart = undefined;
+      throw { status: 400, error_code };
+    }
+    const accepted = await accept(input);
+    if (loseResponse) {
+      loseResponse = false;
+      task.status = task.result.status = 'partial';
+      task.result.targets[0].export_errors = [
+        { stage: 'write', error_code: 'hardlink_creation_failed', error: 'Link failed' },
+        { stage: 'write', error_code: 'hardlink_target_conflict', error: 'Name in use' },
+      ];
+      throw Object.assign(new doc.defaultView.Error('Reply lost'), { status: 0 });
+    }
+    return accepted;
+  };
+  const input = (selector, value) => {
+    const win = doc.defaultView;
+    const field = query(selector);
+    Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(field, value);
+    field.dispatchEvent(new win.Event('input', { bubbles: true }));
+  };
+  async function restart(current = null) {
+    task = current;
+    doc = await mount(backend);
+    await choose('Ashe');
+    await ready();
+    await pickA();
+  }
+  const warning = 'dialog.confirm-action[open]';
+  const change = warning + ' [value=back]';
+  const proceed = warning + ' [value=yes]';
+  const quick = () => menu(2, 'bolt', /selected.*WAV \+ originals/);
+  const base = starts.length;
+  await restart();
+  await click('#settings');
+  await click('[data-page=delivery]');
+  check(query('#hardlink')?.checked && !writes.length, '新版服务未默认勾选或启动时写回了缺省值');
+  query('#format').value = 'wav';
+  query('#format').dispatchEvent(new doc.defaultView.Event('change', { bubbles: true }));
+  input('#output', '/draft');
+  await until('设置草稿的跨卷说明', () => /different volumes/.test(text('.storage-paths .hardlink-hint')));
+  const draft = probes.at(-1).input;
+  check(
+    !query('#hardlink') && draft.library === '/resolved' && draft.output === '/configured',
+    'WAV 设置未按解析后的两条路径提示',
+  );
+  await click('#cancel-settings');
+  await click('#select-results');
+  await until('跨事件全选', () => query('#select-results').checked);
+  status = 'pending';
+  await quick();
+  await until('等待快导检查', () => probes.at(-1).input.output === '/clips');
+  const stale = probes.at(-1);
+  await click('#settings');
+  await until('设置已打开', () => query('#cancel-settings'));
+  pendingQuick.resolve({ status: 'different_volume' });
+  await sleep(40);
+  check(stale.signal.aborted && !query(warning), '旧快导确认覆盖了新窗口');
+  await click('#cancel-settings');
+  status = 'different_volume';
+  const mark = probes.length;
+  for (let i = 0; i < 2; ++i) {
+    await quick();
+    await until('每次快导重新提示', () => query(warning));
+    query(warning).requestClose();
+    await until('取消快导', () => !query('dialog.confirm-action'));
+  }
+  check(starts.length === base && !writes.length, '关闭确认提交了任务或偏好');
+  check(
+    probes.length === mark + 2 &&
+      probes.slice(mark).every(({ input }) => input.output === '/clips' && Object.keys(input).join() === 'output'),
+    '每次快导都应只按实际输出目录复核',
+  );
+  await quick();
+  await click(change);
+  await until('保留选择改目录', () => query('#destination')?.value === '/clips');
+  check(
+    query('#hardlink').checked && query('#keep-folders').checked && /2 selected/.test(text('#dialog-title')),
+    '改目录丢失快导范围或分组',
+  );
+  input('#destination', '/slow');
+  await until('发出慢检查', () => probes.at(-1).input.output === '/slow');
+  const slow = probes.at(-1);
+  status = 'available';
+  input('#destination', '/same/new');
+  await until('复查同卷', () => probes.at(-1).input.output === '/same/new');
+  delayed.resolve({ status: 'different_volume' });
+  await sleep(40);
+  check(
+    slow.signal.aborted && !query('.export-form .hardlink-hint') && query('#hardlink').checked,
+    '旧路径结果污染新目录',
+  );
+  status = 'denied';
+  await click('#send');
+  await until('检查失败保留操作', () => /read denied/.test(text('#problem')));
+  check(!writes.length && starts.length === base && !query(warning), '检查失败不应改为副本');
+  status = 'unknown';
+  await click('#send');
+  await until('未能确认能力仍按原请求导出', () => starts.length === base + 1 && !query('#send'));
+  const changed = starts.at(-1);
+  check(
+    changed.hardlink &&
+      changed.output === '/same/new' &&
+      changed.items.length === 2 &&
+      changed.items[0].preferred === 'Play_Ashe_R_A' &&
+      !writes.length,
+    '改目录后没有保留硬链接和原勾选',
+  );
+  // 模拟服务已受理但回包丢失。必须按 submission 找回部分成功的回执，不得再启动副本任务。
+  loseResponse = true;
+  await quick();
+  await until('恢复含硬链接失败的原任务', () => text('#find-finished').includes('Link failed'));
+  check(
+    starts.length === base + 2 &&
+      !writes.length &&
+      !query(warning) &&
+      text('#find-finished').includes('different file name'),
+    '受理后错误地自动重跑、降级或漏掉同名冲突提示',
+  );
+  check(starts.at(-1).output === '/clips' && starts.at(-1).hardlink, '另存改变了默认目录');
+  status = 'available';
+  rejectStart = 'hardlink_unsupported';
+  await quick();
+  await until('提交时能力变化', () => /file system/.test(text(warning)));
+  await click(proceed);
+  await until('偏好冲突留在当前操作', () => /settings changed/.test(text(warning)));
+  check(
+    rejected.length === 1 && rejected[0].hardlink && starts.length === base + 2 && writes.length === 1,
+    '偏好保存冲突仍继续或重复提交',
+  );
+  conflict = false;
+  await click(proceed);
+  await until('副本只受理一次', () => starts.length === base + 3 && !query(warning));
+  const copy = starts.at(-1);
+  check(
+    writes.length === 2 &&
+      writes.every(
+        ({ settings, settings_revision }) =>
+          Object.keys(settings).join() === 'hardlink' &&
+          settings.hardlink === false &&
+          Object.keys(settings_revision).join() === 'hardlink' &&
+          settings_revision.hardlink === 'h1',
+      ),
+    '关闭未按键提交偏好和原修订',
+  );
+  check(
+    copy.hardlink === false &&
+      !('library' in copy) &&
+      copy.output === '/clips' &&
+      copy.sample_format === 'pcm24' &&
+      JSON.stringify(copy.items) === JSON.stringify(changed.items),
+    '副本丢失选项或混入库草稿',
+  );
+  await restart();
+  const count = probes.length;
+  await quick();
+  await until('重开按副本快导', () => starts.length === base + 4);
+  check(!starts.at(-1).hardlink && probes.length === count, '已保存关闭仍要求快导检查');
+  await click('#batch-tab');
+  await click('[data-b=toggle][data-value=Ashe]');
+  check(!query('[data-field=hardlink]').checked, '关闭未同步批量页');
+  await click('[data-field=hardlink]');
+  status = 'different_volume';
+  await click('#batch-go');
+  await click(dialog + ' [data-submit-task]');
+  await click(change);
+  await until('批量可在确认框修正', () => query('#batch-change-output'));
+  const planned = previews.length;
+  input('#batch-change-output', '/another');
+  await click(dialog + ' [data-submit-task]');
+  await click(proceed);
+  await until('临时选链接只撤销本次', () => !query('dialog.batch-skins') && starts.length === base + 5);
+  check(
+    !starts.at(-1).hardlink &&
+      starts.at(-1).output === '/another' &&
+      starts.at(-1).targets[0].id === 'Ashe' &&
+      planned === previews.length &&
+      writes.length === 2,
+    '临时开启错误写回或丢失目标',
+  );
+  // 历史重跑以配置目录和原记录为准，即使当前页的默认路径和硬链接偏好都不同。
+  const past = {
+    ...audit,
+    id: 17,
+    task_id: 'past',
+    label: 'Past export',
+    action: 'export',
+    hardlink: true,
+    format: 'wem',
+    options: { format: 'wem', hardlink: true },
+  };
+  let repeated;
+  configured = '/new-default';
+  Object.assign(backend.extensions, {
+    exports: async () => [past],
+    taskDetail: async () => past,
+    repeat: async (query) => {
+      repeated = query;
+      return task;
+    },
+  });
+  await click('#batch-history-link');
+  await click('[data-record-write=repeat]');
+  await until('历史使用当前生效的配置', () => text(warning).includes(configured));
+  await click(proceed);
+  await until('历史引导改默认目录', () => /Change the default/.test(text(warning + ' .batch-error')));
+  check(!repeated && probes.at(-1).input.output === configured, '历史错误地采用了副本偏好或窗口路径');
+  status = 'available';
+  await click(proceed);
+  await until('历史恢复链接后重跑', () => repeated);
+  check(
+    repeated.id === 17 &&
+      repeated.output === configured &&
+      Object.keys(repeated).sort().join() === 'id,output,submission' &&
+      writes.length === 2,
+    '历史重跑改写请求或默认偏好',
+  );
+  let retried;
+  backend.extensions.retryFailed = async (input) => {
+    retried = input;
+    return { id: 'replacement', status: 'ok', action: 'export', kind: 'batch' };
+  };
+  await restart({
+    ...past,
+    id: past.task_id,
+    retryable: { targets: 1, files: 1 },
+    result: { status: 'partial', action: 'export', output: '/previous', targets: [] },
+  });
+  await click('#batch-tab');
+  await click('#batch-history-link');
+  status = 'unsupported';
+  await click('[data-record-write=retryFailed]');
+  await until('失败项保留原路径', () => /Restore hard link support/.test(text('[data-action-error]')));
+  check(!retried && probes.at(-1).input.output === '/previous' && !query(warning), '失败项重试改用了新偏好');
+  status = 'available';
+  await click('[data-record-write=retryFailed]');
+  await until('按原 ID 重试失败项', () => retried);
+  check(retried.id === 'past' && Object.keys(retried).join() === 'id', '失败项扩大了重试范围');
+  saved.hardlink = true;
+  await restart({
+    id: 'busy',
+    status: 'running',
+    kind: 'batch',
+    action: 'export',
+    overall: {},
+    progress: {},
+    label: 'Batch',
+  });
+  const previous = probes.length;
+  await menu(2, 'download', /Save this sound/);
+  input('#destination', '/independent');
+  check(!query('#hardlink'), '批量期间另存出现硬链接');
+  await click('#send');
+  await until('旁路独立另存', () => alongside && !query('#send'));
+  check(
+    alongside.alongside === 'busy' &&
+      !('hardlink' in alongside) &&
+      probes.length === previous &&
+      writes.length === 2,
+    '旁路另存检查或请求了硬链接',
+  );
+  const linked = backend.describe;
+  backend.describe = async () => {
+    const info = await linked();
+    info.capabilities.features.push('lobby');
+    return info;
+  };
+  task = null;
+  doc = await mount(backend);
+  await click('#batch-tab');
+  await click('[data-b=toggle][data-value=Ashe]');
+  await until('显式开启重启后仍勾选', () => query('[data-field=hardlink]')?.checked);
+  await click(format('wav'));
+  await click('#batch-go');
+  await until('WAV 默认包含大厅', () => query('#batch-lobby [data-value=include][aria-pressed=true]'));
+  const beforeMixed = probes.length;
+  await click(dialog + ' [data-submit-task]');
+  await until('混合大厅的批量 WAV', () => !query('dialog.batch-skins') && starts.length === base + 6);
+  const mixed = starts.at(-1);
+  check(
+    mixed.lobby &&
+      mixed.format === 'wav' &&
+      !('hardlink' in mixed) &&
+      probes.length === beforeMixed &&
+      writes.length === 2,
+    '含 OGG 的 WAV 请求触发了硬链接或改变了偏好',
+  );
   report.deliveryDone = true;
 }

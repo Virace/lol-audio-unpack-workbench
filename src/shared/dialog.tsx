@@ -19,9 +19,12 @@ const Commit = createContext<((active: boolean) => void) | null>(null);
 let timer: number;
 let sequence = 0;
 let session = new AbortController();
+let nextOpen = new AbortController();
 
 // close 事件在下一帧派发。关闭或替换时先同步通知等待授权的操作，避免迟到结果作用于新弹窗。
 export const dialogSignal = () => session.signal;
+// 无弹窗的快导不能在新窗口打开后再弹出旧目录的确认框。
+export const untilDialogOpens = () => nextOpen.signal;
 
 /** 本机提交开始后，关闭弹窗不能撤销写入。只在提交期间同时禁用关闭和 Esc。 */
 export function useDialogCommit(active: boolean) {
@@ -194,6 +197,8 @@ export function showDialog(
   footer?: ReactNode,
   lockClose = false,
 ) {
+  nextOpen.abort();
+  nextOpen = new AbortController();
   cancelRead(session, 'dialog');
   session = new AbortController();
   flushSync(() =>

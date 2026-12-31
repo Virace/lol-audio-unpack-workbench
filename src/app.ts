@@ -1,4 +1,4 @@
-import { capabilities, has, invalidateListing } from './shared/runtime';
+import { capabilities, has, invalidateListing, lifetime } from './shared/runtime';
 import { chooseWebSource, listenForDrops } from './shell/source-access';
 import { closeMobilePlayer, stop } from './player/player';
 import { deliverDirect } from './delivery/DirectExport';
@@ -26,7 +26,8 @@ import { taskController } from './tasks/task-controller';
 import { mountBatch, leaveBatch, showHistory } from './batch/batch';
 import { mountFind, showFavorites, suspendFind } from './find/find';
 import { clearSourceTransition, playSourceTransition } from './shell/source-transition';
-import { settings, loadSettings, persist } from './settings/preferences';
+import { settings, loadSettings, loadStorage, persist, sessionOutput } from './settings/preferences';
+import { checkHardlinks, linkHint } from './delivery/Hardlinks';
 import {
   acceptStartup,
   applyClientSelection,
@@ -39,7 +40,6 @@ import { revealChange } from './shared/interaction';
 
 let connecting = false;
 let message: ErrorRecord | undefined;
-let initialOutput: string | undefined;
 let boot: Boot,
   profileDirectory = '';
 const host = {
@@ -223,7 +223,7 @@ async function applySetup(
     result.source?.source_stamp === ctx.source?.source_stamp &&
     result.source?.name_stamp === ctx.source?.name_stamp &&
     result.source?.label === ctx.source?.label;
-  const output = initialOutput && initialOutput === settings.output ? initialOutput : result.paths.output;
+  const output = sessionOutput || result.paths.output;
   Object.assign(settings, result.paths, { output });
   closeDialog();
   if (!same) attach(result.source, true, !('temporary' in result));
@@ -337,10 +337,23 @@ async function init(): Promise<void> {
       return;
     }
     boot = info;
+    const switchedLibrary = history.state?.openLibrary;
     const resumed = acceptStartup(boot);
-    initialOutput = boot.preselection?.output;
     Object.assign(directories, boot.directories);
-    Object.assign(settings, boot.paths);
+    loadStorage(boot);
+    // 切库按重新打开后的实际布局检查。迁移预览会拒绝已存在的另一份库。
+    if (switchedLibrary && has('hardlinkPreview') && !boot.outputError) {
+      const { library, output } = settings;
+      const current = () => token === pendingSource && settings.library === library && settings.output === output;
+      void checkHardlinks({ library, output }, lifetime).then(
+        (status) => {
+          if (current()) toast(linkHint(status));
+        },
+        (error) => {
+          if (current()) toast(errorText(error));
+        },
+      );
+    }
     render();
     if (info.preselection?.output_error) toast(errorWithId(info.preselection.output_error));
     if (has('tasks')) tasks.showTask(boot.task, false);

@@ -40,6 +40,7 @@
 dialog.confirm-action { width: min(396px, 94vw); }
 .confirm-action .modal-body { line-height: 1.7; font-size: 13px; overflow-wrap: anywhere; }
 .confirm-action .modal-ft { flex-wrap: wrap; }
+.confirm-action .modal-ft button { white-space: normal; height: auto; min-height: 32px; }
 .copy-hint { color: var(--warn); font-size: 12px; line-height: 1.6; }
 /* 上方空白能随可用高度收缩，展开、换行和缩窗时都给进度卡留出空间。 */
 .task-anchor {

@@ -80,7 +80,10 @@ export function optionsFor(record: TaskRecord) {
           o.group_type && t('按类型', 'By type'),
           o.group_event && t('按事件', 'By event'),
           o.separate && !o.group_event && t('按来源', 'By source'),
-          o.hardlink && t('原件硬链接', 'Hard-linked originals'),
+          (o.format === 'wem' || o.format === 'both') &&
+            ((record.hardlink ?? o.hardlink)
+              ? t('原件硬链接', 'Hard-linked originals')
+              : t('原件独立副本', 'Independent copies')),
           o.filename,
         ]
       : [];

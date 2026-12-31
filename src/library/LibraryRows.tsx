@@ -216,7 +216,7 @@ function Empty({ empty, actions }: Table) {
             <>
               <br />
               {text(
-                '想保留整套声音，在批量处理中勾选“仅保存到媒体库”。',
+                '想保留整套声音，在批量处理的“导出类型”中选择“仅保存到媒体库”。',
                 'To keep a whole set, select “Save to library only” in Batch.',
               )}
             </>

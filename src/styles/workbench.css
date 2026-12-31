@@ -188,6 +188,7 @@ input[type="checkbox"] { accent-color: var(--primary); }
 .event-select:lang(en) span { translate: 0 -.5px; }
 #dialog:has(.export-form) { border-radius: var(--picker-radius); }
 .export-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.hardlink-hint { display: block; color: var(--primary); line-height: 1.55; overflow-wrap: anywhere; }
 #dialog .modal-body:has(> .direct-export) {
   position: relative;
   display: flex;

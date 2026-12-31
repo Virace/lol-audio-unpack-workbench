@@ -6,6 +6,8 @@
 
 ## 后端接入与兼容性
 
+本机服务可在 `describe.capabilities.features` 声明 [hardlinkPreview](operations.md#原件硬链接)，提供只读的 `extensions.hardlinkPreview` 和提交前的明确拒绝信号。API 仍为 1.3，资源格式仍为 1。仅在声明后，工作台才检查目录并在没有已存值时默认勾选硬链接。旧服务缺省关闭，显式保存的开关在两种服务上均优先。浏览器下载与 ZIP 不变。仅保存到媒体库是批量操作，不增加 `delivery.formats` 的取值。
+
 Web 1.4.0 的[最低要求](compatibility.json)为 API 1.3 和资源格式 1。握手接受同一主版本内更高的次版本。API 1.0 至 1.2 的提供方须升级后才能挂载，旧版 LAU 可继续使用随包页面。可选能力仍按声明独立启用。
 
 本机新页面按 [StartQuery](wire-tasks.ts) 提交精确导出、批量导出或仅保存到库。仅保存沿用 `archive`，不带格式、命名、路径、分组及硬链接。精确选择保留第一次勾选的事件。共用同一服务的旧包仍可按 `LegacyStartQuery` 提交 `audit`，任务、历史、报告仍能读出该值。新页面只展示旧诊断。已安装和可回退的旧页面仍需服务端旧分支。见[本机任务](operations.md#一次提交包括什么)及[样本](examples/http.ts)。浏览器精确勾选的 ZIP 预览与交付均使用 `unique_only:false`，不再提供二次筛除开关。其他 v1 调用方仍可明确请求独有筛选，回执继续兼容。
@@ -115,6 +117,7 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 | --- | --- |
 | `library`、`favorites`、`autoSave` | `library` 与 `sources` 内的同名值一致。收藏需要库和 `profile`。自动保存需要库及明确开启的用户偏好 |
 | `retainWem` | 本机 `setup`、`library`、`parameters`。参数与试听分别接受 `retain_wem:true`，不得为保存额外读取原件 |
+| `hardlinkPreview` | 本机 `setup`、`profile`、`library`、`tasks` 和 `delivery.targets` 中的 `task`。提供 `hardlink-preview`，只在请求明确指定时创建硬链接，保留旧文件和任务回执 |
 | `setup`、`migration`、`picker`、`folder` | 本机设置使用 `setup`，迁移依赖设置。工作台在当前站点记住首次教程已完成或跳过。选目录和打开文件夹分别声明，受当前系统可用性限制 |
 | `preselection` | 依赖 `setup`。同时声明 `riotCdn` 时提供 [`inspectPreselection`](riot-cdn.md#两个提供方的分工) |
 | `tasks`、`batch`、`saveSingle` | 交付到 `task` 需要任务查询，批量和任务旁路另存还需要 `task` 交付。任务优先于直接交付 |
@@ -148,6 +151,8 @@ uv run --locked python -B -m lol_audio_unpack.web.resources --output lau-resourc
 工作台也接受地图的 `name_en`（地图名）和 `title_en`（默认模式名）。检索和批量处理共用一份来源名单，媒体库复用相同的字段解释，详见[名单与界面语言](operations.md#英雄名单与界面语言)。
 
 ## English quick start
+
+Local providers with `setup`, `profile`, `library`, `tasks` and a `task` delivery target can advertise [hardlinkPreview](operations.md#原件硬链接) on API 1.3 with resource format 1. Implement the read-only `hardlink-preview` operation and reject known volume or file system conflicts before accepting a task. The workbench defaults to hard links only when this feature is present and there is no saved preference. Honor the explicit `hardlink` flag on each export. Browser downloads and ZIP files are unaffected.
 
 New local tasks use [StartQuery](wire-tasks.ts) for selection exports, batch exports and library-only saves. An `archive` request carries the source, targets and audio filters without output options. Keep `audit` available to installed and rollback clients via `LegacyStartQuery` and preserve diagnostic history. See the [HTTP examples](examples/http.ts).
 

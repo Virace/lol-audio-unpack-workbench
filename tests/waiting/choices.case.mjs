@@ -269,7 +269,7 @@ export async function runSources(env) {
   check(query(button('apply') + ':disabled'), '不含共用和包含共用都为空仍可提交');
   await close();
   log.empty = '';
-  await click('#batch-library-only');
+  await click('[data-b=format][data-value=archive]');
   await open(false, true);
   check(
     !query('#remember-batch') && /Save shared/.test(text(button('apply'))) && /no|nothing/i.test(text(dialog)),
@@ -299,7 +299,7 @@ export async function runSources(env) {
   await open();
   await send('apply', false);
   await restore();
-  await click('#batch-library-only');
+  await click('[data-b=format][data-value=archive]');
   await open(false, true);
   check(
     /Save.*20 sounds/.test(text(button('unique'))) &&

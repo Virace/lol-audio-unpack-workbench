@@ -149,7 +149,11 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
   need(enabled('prepareSource'), 'portraits');
   need(enabled('autoSave'), 'library');
   need(enabled('retainWem'), 'setup', 'library', 'parameters');
-  if ((enabled('batch') || enabled('saveSingle')) && !delivery.targets.includes('task'))
+  need(enabled('hardlinkPreview'), 'setup', 'profile', 'library', 'tasks');
+  if (
+    (enabled('batch') || enabled('saveSingle') || enabled('hardlinkPreview')) &&
+    !delivery.targets.includes('task')
+  )
     throw incompatible(value, 'delivery.targets');
   need(enabled('migration'), 'setup');
   need(
