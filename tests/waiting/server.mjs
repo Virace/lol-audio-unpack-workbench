@@ -1,64 +1,15 @@
-import { execFile, spawn } from 'node:child_process';
+import { withBrowser } from '../browser.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { extname } from 'node:path';
 
 export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-async function testTab(session) {
-  const bsk = (args) =>
-    promisify(execFile)('bsk', [...args, '--session', session], { windowsHide: true, timeout: 30000 });
-  const { stdout } = await bsk(['tab', 'list', '--scope', 'agent', '--json']);
-  const tab = JSON.parse(stdout).tabs.find((t) => t.active);
-  if (!tab) throw Error('未找到 BSK 专用会话的活动标签');
-  const target = ['--tab-id', String(tab.tab_id)];
-  // 初始空白页不能同步。导航后只在同一测试标签上更新控制上下文。
-  let blank = tab.url === 'about:blank';
-  return async (url) => {
-    const args = ['navigate', url, ...target];
-    if (!blank) {
-      const result = await bsk(['cooperate', 'sync', ...target, '--json']);
-      const { context_id, state } = JSON.parse(result.stdout);
-      if (!context_id || state.title !== 'LAU waiting test' || !/^http:\/\/127\.0\.0\.1:\d+\/$/.test(state.url))
-        throw Error('需要专用的 BSK 空白页或本地等待检查页');
-      args.push('--context', context_id);
-    }
-    await bsk(args);
-    blank = false;
-  };
+export async function runChecks({ session, ...options }) {
+  return withBrowser('waiting', session, (visit) => runScenarios(visit, options));
 }
-
-// 隔离运行器每组从空配置启动，只打开当前回环测试页，不连接已有浏览器。
-async function isolated(origin, result) {
-  const base = process.env.RUNNER_TEMP || '.temp';
-  mkdirSync(base, { recursive: true });
-  const profile = mkdtempSync(resolve(base, 'waiting-'));
-  const child = spawn(
-    process.env.WAITING_CHROME,
-    [
-      '--headless=new',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--window-size=1440,900',
-      '--user-data-dir=' + profile,
-      origin + '/',
-    ],
-    { windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] },
-  );
-  const stopped = new Promise((_, reject) => {
-    child.once('error', reject);
-    child.once('exit', (code, signal) => reject(Error('浏览器提前退出 ' + (signal ?? code))));
-  });
-  try {
-    return await Promise.race([result, stopped]);
-  } finally {
-    child.kill();
-  }
-}
-
-export async function runChecks({ files, session, trace, plan, fault, params = {}, timeout = 70000 }) {
+async function runScenarios(visit, { files, trace, plan, fault, params = {}, timeout = 70000 }) {
   const types = {
     '.js': 'text/javascript',
     '.mjs': 'text/javascript',
@@ -74,13 +25,13 @@ export async function runChecks({ files, session, trace, plan, fault, params = {
     'page.mjs',
     'measure.mjs',
     'fixture.mjs',
+    'family-fixture.mjs',
     'phases.mjs',
     ...plan.map((name) => name + '.case.mjs'),
   ]) {
     if (!files.has('/' + name)) files.set('/' + name, readFileSync(new URL(name, import.meta.url)));
   }
   const reports = [];
-  const navigate = session && (await testTab(session));
   for (const scenario of plan) {
     const result = await run(scenario);
     reports.push(result);
@@ -139,9 +90,7 @@ export async function runChecks({ files, session, trace, plan, fault, params = {
     const origin = 'http://127.0.0.1:' + server.address().port;
     const timer = setTimeout(() => done.reject(Error('未收到浏览器测试结果')), timeout);
     try {
-      const data = navigate
-        ? (await Promise.all([navigate(origin + '/'), done.promise]))[1]
-        : await isolated(origin, done.promise);
+      const data = await visit(origin, done.promise);
       return JSON.parse(data);
     } finally {
       clearTimeout(timer);

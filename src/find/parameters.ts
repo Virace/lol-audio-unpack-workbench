@@ -2,10 +2,10 @@ import { online, RequestFailure, ServiceDisconnected, errorText, errorWithId } f
 import { t } from '../shared/i18n';
 import { $, toast } from '../shared/common';
 import { operations } from '../shared/operations';
-import { has } from '../shared/runtime';
+import { has, originalRequest } from '../shared/runtime';
 import { cancelRead } from '../shared/read-progress';
 import { mode } from '../shared/navigation';
-import { loadingTrack, subscribePreview } from '../player/preview-activity';
+import { loadingTrack, PreviewSaved, subscribePreview } from '../player/preview-activity';
 import { settings } from '../settings/preferences';
 import type { AudioInfo, Track } from '../shared/track-types';
 import type { Probe } from '../../contract/v1/operations';
@@ -13,7 +13,7 @@ import type { Probe } from '../../contract/v1/operations';
 type Failure = Extract<Probe, { error: string }>;
 type Reading = { pending: true; signal?: AbortSignal };
 type Ready = Track & { stamp: string };
-type Job = { tracks: Ready[]; controller?: AbortController };
+type Job = { tracks: Track[]; controller?: AbortController; saved?: Map<Track, string> };
 type Notice = { issues: Failure[]; available: number; retrying: number };
 
 // 探测要打开完整原件。只让一条大音频占用额外内存，其他名额仍可用于短音效。
@@ -23,25 +23,45 @@ const large = (track: Track) => (track.bytes ?? Infinity) > 4 * 1024 ** 2;
 const subscribers = new WeakMap<Track, Set<() => void>>();
 const reading = new WeakMap<Track, Reading>();
 const retries = new WeakMap<Track, (track: Track) => void>();
-export const audioInfo = (track: Track) => reading.get(track) ?? track.info;
-export const retryParameters = (track: Track) => retries.get(track)?.(track);
+// 勾选清单使用脱离事件图的快照。只在当前目录存活时把快照的参数订阅指向原位置。
+const aliases = new WeakMap<Track, { positions: Map<string, Track>; key: string }>();
+// version 是收藏或清单快照的显示标签，不能用来拆分同一条目录记录。
+function positionKey(t: Track) {
+  return JSON.stringify([t.scope, t.stamp, t.position ?? [t.id, t.source]]);
+}
+function primary(track: Track) {
+  const link = aliases.get(track);
+  return link?.positions.get(link.key) ?? track;
+}
+export function audioInfo(track: Track) {
+  const original = primary(track);
+  return reading.get(original) ?? original.info;
+}
+export function retryParameters(track: Track) {
+  const original = primary(track);
+  retries.get(original)?.(original);
+}
 
 export function subscribeInfo(track: Track, listener: () => void) {
-  const listeners = subscribers.get(track) ?? new Set();
-  subscribers.set(track, listeners);
+  const original = primary(track);
+  const listeners = subscribers.get(original) ?? new Set();
+  subscribers.set(original, listeners);
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
+function notify(track: Track) {
+  for (const listener of subscribers.get(track) ?? []) listener();
+}
 function pending(track: Track, status?: Reading) {
   if (status) reading.set(track, status);
   else reading.delete(track);
-  for (const listener of subscribers.get(track) ?? []) listener();
+  notify(track);
 }
 
-// 同一物理位置可能显示在多条事件下。结果只跟随本次目录中的位置对象。
+// 一个检索会话只索引实际出现过的位置。切源和重开不会复用上一份凭据或未完成的结果。
 export function watchParameters(signal: AbortSignal) {
   const observed = new WeakMap<Element, Track>();
   const visible = new Map<Element, Track>();
@@ -57,9 +77,27 @@ export function watchParameters(signal: AbortSignal) {
   const probe = has('parameters');
   const background = !has('setup') && probe && !has('autoSave');
   const dialog = background ? document.querySelector<HTMLDialogElement>('#dialog') : null;
-  const canSave = (t: Track) => has('autoSave') && settings.save_visible && !t.scope.library && mode === 'find';
-  const needsSave = (t: Track) => canSave(t) && !t.saveAttempted;
+  const positions = new Map<string, Track>();
+  function reference(t: Track) {
+    if (!probe || !t.stamp || t.issue || t.scope.library) return t;
+    const key = positionKey(t);
+    const known = positions.get(key);
+    if (!known) {
+      aliases.delete(t);
+      positions.set(key, t);
+      return t;
+    }
+    if (known !== t) {
+      aliases.set(t, { positions, key });
+      if (!known.info && t.info && !('error' in t.info)) known.info = t.info;
+    }
+    return known;
+  }
+  const intent = (t: Track) =>
+    originalRequest(t, settings.save_visible && mode === 'find' && (!t.saveAttempted || has('retainWem')));
+  const needsSave = (t: Track) => !has('retainWem') && !t.saveAttempted && intent(t).save;
   if (probe) {
+    if (has('retainWem')) window.addEventListener('library-changed', savedPreview, { signal });
     window.addEventListener('preferences', schedule, { signal });
     window.addEventListener('resume-find', schedule, { signal });
     window.addEventListener('workbench-connection', schedule, { signal });
@@ -108,14 +146,32 @@ export function watchParameters(signal: AbortSignal) {
     pending(track);
   }
 
+  function savedPreview(event: Event) {
+    if (!(event instanceof PreviewSaved)) return;
+    const track = positions.get(positionKey(event.item));
+    if (!track) return;
+    // 已经发出的取参可能最后才返回。成功回执仅覆盖这一轮保存失败，不影响后续重试。
+    for (const job of active)
+      if (job.tracks.includes(track)) (job.saved ??= new Map()).set(track, settings.library);
+    if (track.info?.retention?.status !== 'failed') return;
+    track.info = { ...track.info, retention: { status: 'saved' } };
+    if ('error' in track.info) rememberFailure(track);
+    notify(track);
+    report();
+  }
+
   function retry(track?: Track) {
     if (!probe || !online || signal.aborted || dialog?.open) return;
-    for (const entry of wanted()) {
-      if ((track && entry !== track) || !failed.has(entry) || reading.has(entry)) continue;
+    for (const entry of track ? [track] : wanted()) {
+      if (!failed.has(entry) || reading.has(entry)) continue;
       requested.add(entry);
       pending(entry, queued);
     }
-    schedule();
+    // 用户可能在可见性回调前按下当前行的重试。
+    if (track && requested.has(track)) {
+      clearTimeout(timer);
+      load();
+    } else schedule();
   }
 
   const hidden = () => background && (dialog?.open || $('find').hidden);
@@ -124,10 +180,10 @@ export function watchParameters(signal: AbortSignal) {
     if (!probe || signal.aborted) return;
     if (active.size || requested.size) {
       const targets = wanted();
-      for (const { controller, tracks } of active) {
-        if (controller && (hidden() || !tracks.some((track) => targets.has(track))))
-          cancelRead(controller, dialog?.open ? 'dialog' : 'out-of-view');
-      }
+      if (hidden())
+        for (const { controller } of active) {
+          if (controller) cancelRead(controller, dialog?.open ? 'dialog' : 'out-of-view');
+        }
       for (const track of requested) {
         if (reading.get(track) === queued && (hidden() || !targets.has(track))) {
           requested.delete(track);
@@ -142,7 +198,13 @@ export function watchParameters(signal: AbortSignal) {
   function load() {
     timer = undefined;
     if (!online || signal.aborted || hidden()) return;
-    const queue = [...new Set([...requested, ...wanted()])].filter((t): t is Ready => {
+    const targets = wanted();
+    for (const t of requested) targets.add(t);
+    // 等新一帧的可见行接管同一位置后才撤掉无订阅的后台读取，开弹窗和切源仍立即中止。
+    for (const { controller, tracks } of active) {
+      if (controller && !tracks.some((t) => targets.has(t))) cancelRead(controller, 'out-of-view');
+    }
+    const queue = [...targets].filter((t): t is Ready => {
       if (!t.stamp || t.issue) return false;
       if (requested.has(t)) return reading.get(t) === queued;
       return !reading.has(t) && (!t.info || needsSave(t));
@@ -156,32 +218,34 @@ export function watchParameters(signal: AbortSignal) {
         if (active.size >= (playing ? 2 : 6)) break;
         if (track.key === playing || (hasLarge && large(track))) continue;
         hasLarge ||= large(track);
-        void run([track], false, true);
+        void run([track], { save: false }, true);
       }
       return;
     }
     if (active.size) return;
-    // 本机仍按同一来源和入库意图分批。重试只读参数，不能重复提交入库。
+    // 本机按来源和入库意图分批。只在重取参数时复用实际拿到的 WEM，不能重放旧的显式入库。
     const { scope, stamp } = queue[0];
     const retrying = requested.has(queue[0]);
-    const save = !retrying && needsSave(queue[0]);
-    const batch = queue
-      .filter(
-        (t) =>
-          t.scope === scope &&
-          t.stamp === stamp &&
-          requested.has(t) === retrying &&
-          (retrying || needsSave(t) === save),
-      )
-      .slice(0, 16);
-    void run(batch, save, retrying);
+    const action = (t: Track) => (retrying && !has('retainWem') ? { save: false } : intent(t));
+    const request = action(queue[0]);
+    const batch: Ready[] = [];
+    for (const track of queue) {
+      if (track.scope !== scope || track.stamp !== stamp || requested.has(track) !== retrying) continue;
+      const policy = action(track);
+      if (policy.save !== request.save || policy.retain_wem !== request.retain_wem) continue;
+      batch.push(track);
+      if (batch.length === 16) break;
+    }
+    void run(batch, request, retrying);
   }
 
-  async function run(batch: Ready[], save: boolean, cancellable: boolean) {
+  async function run(batch: Ready[], request: ReturnType<typeof originalRequest>, cancellable: boolean) {
+    const { save, retain_wem } = request;
+    const library = settings.library;
     const { scope, stamp } = batch[0];
     const items = batch.map(({ id, source }) => ({ id, source }));
     const controller = cancellable ? new AbortController() : undefined;
-    const job = { controller, tracks: batch };
+    const job: Job = { controller, tracks: batch };
     active.add(job);
     const read = AbortSignal.any(controller ? [signal, controller.signal] : [signal]);
     const status: Reading = { pending: true, signal: read };
@@ -190,19 +254,36 @@ export function watchParameters(signal: AbortSignal) {
         if (save) track.saveAttempted = true;
         if (!track.info || 'error' in track.info) pending(track, status);
       }
-      const results = await operations.parameters({ scope, stamp, items, save }, read);
+      const results = await operations.parameters({ scope, stamp, items, ...request }, read);
       if (read.aborted) return;
       if (results.length !== batch.length)
         throw new Error(
           t('返回的音频参数与请求数量不符。', 'The number of audio details did not match the request.'),
         );
+      // 切库不影响同一份游戏音频的参数，但旧库回执不能标记当前库。
+      const current = retain_wem && settings.library === library;
       const failure = results.find((item) => 'saveError' in item && item.saveError);
-      if (save && results.some((item) => !('saveError' in item) || !item.saveError))
+      if (
+        (save && results.some((item) => !('saveError' in item) || !item.saveError)) ||
+        (current && results.some((item) => item.retention?.status === 'saved'))
+      )
         window.dispatchEvent(new Event('library-changed'));
+      const unsaved =
+        current &&
+        results.find(
+          (item, i) => item.retention?.status === 'failed' && job.saved?.get(batch[i]) !== settings.library,
+        )?.retention;
+      if (unsaved && unsaved.status === 'failed')
+        toast(t('原件未保存到媒体库 · ', 'Original not saved to the library · ') + errorWithId(unsaved));
       if (failure && 'error' in failure)
         toast(t('部分声音未能入库 · ', 'Some sounds could not be saved to the library · ') + errorWithId(failure));
       batch.forEach((t, i) => {
-        if (!('error' in results[i]) || !t.info || 'error' in t.info) setInfo(t, results[i]);
+        const result = results[i];
+        const info = 'error' in result && t.info && !('error' in t.info) ? t.info : result;
+        if (!retain_wem) return setInfo(t, info);
+        let retention = current ? result.retention : t.info?.retention;
+        if (job.saved?.get(t) === settings.library) retention = { status: 'saved' };
+        setInfo(t, { ...info, retention });
       });
     } catch (error) {
       if (read.aborted || error instanceof ServiceDisconnected) return;
@@ -252,7 +333,7 @@ export function watchParameters(signal: AbortSignal) {
   function reset() {
     clearTimeout(timer);
     timer = undefined;
-    for (const { controller } of active) if (controller && !signal.aborted) cancelRead(controller, 'selection');
+    if (signal.aborted) positions.clear();
     observer?.disconnect();
     visible.clear();
     selected = null;
@@ -262,6 +343,7 @@ export function watchParameters(signal: AbortSignal) {
     failed.clear();
     issues = undefined;
     report();
+    if (!signal.aborted && active.size) schedule();
   }
   signal.addEventListener('abort', reset, { once: true });
   return {
@@ -275,7 +357,9 @@ export function watchParameters(signal: AbortSignal) {
     },
     snapshot: () => notice,
     observe(row: HTMLElement, track: Track) {
-      observed.set(row, track);
+      const original = reference(track);
+      observed.set(row, original);
+      rememberFailure(original);
       if (!track.issue) observer?.observe(row);
     },
     unobserve(row: HTMLElement) {
@@ -284,8 +368,8 @@ export function watchParameters(signal: AbortSignal) {
       if (visible.delete(row) && (active.size || failed.size)) schedule();
     },
     select(track: Track | null) {
-      selected = track;
-      if (track) rememberFailure(track);
+      selected = track && reference(track);
+      if (selected) rememberFailure(selected);
       schedule();
     },
     played(state: AudioInfo) {
@@ -297,7 +381,7 @@ export function watchParameters(signal: AbortSignal) {
         (selected.info && !('error' in selected.info))
       )
         return;
-      setInfo(selected, state);
+      setInfo(selected, selected.info?.retention ? { ...state, retention: selected.info.retention } : state);
       report();
     },
   };

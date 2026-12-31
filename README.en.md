@@ -9,7 +9,9 @@ Standalone frontend workbench for [LoL Audio Unpack](https://github.com/Virace/l
 ## Quick Start
 
 - **Online Workbench (No Install)**: Open [lauw.oogoo.top](https://lauw.oogoo.top/). Powered by the same-origin WASM backend from [LAU Web](https://github.com/Virace/lol-audio-unpack-web), it reads a **local game folder** in read-only mode (game files stay on your device) or loads audio directly from **Riot CDN** manifests (GAME required, LCU optional).
-- **Offline Desktop App (Full Features)**: Download the V4 `full` archive for your OS from [LAU Releases](https://github.com/Virace/lol-audio-unpack/releases), extract it, and run `lau-web`. Supports local game folders, Riot CDN, and existing V4 libraries. To install a build from this repository into a local LAU checkout, see [Packaging & Handoff](RELEASING.md#handoff-in-english).
+- **Offline Desktop App** — Download the V4 portable archive for your system from [LAU Releases](https://github.com/Virace/lol-audio-unpack/releases), extract it in full, and run `lau-web`. It supports local game folders, Riot CDN, and existing V4 libraries. The `lau` CLI runs independently. For 4.0.0-pre.1, choose the `full` archive. Later V4 releases provide one archive per platform. To install a build from this repository into a local LAU checkout, see [Packaging & Handoff](RELEASING.md#handoff-in-english).
+
+With a local build that supports `lau web`, run `lau web --game ./game --locale zh_CN` to open a game temporarily or `lau web --cdn 16.24` to check a specific patch. Each window applies this choice once. Refreshing after switching sources leaves the startup choice behind. Use `--output ./clips` for the initial export folder. You still confirm the library location on first use.
 
 ## Key Features
 
@@ -48,8 +50,9 @@ aube run check
 aube run build
 ```
 
-- `aube run check`: Runs TypeScript checks across the UI, contract, examples, and public entry point, plus Prettier checks on scripts.
+- `aube run check` runs TypeScript and Prettier checks plus regression tests for local startup choices, update channels and site delivery.
 - `aube run build` / `aube run watch`: Builds (or watches) static output into `dist/`.
+- After changes to LAU updates, build first and run `aube run test:updates`. A dedicated BSK session and a mock same-origin service check the three platforms, invalid assets, route changes and click targets without downloading archives. The build workflow runs this check after packaging.
 - After changes to waiting feedback, search, or downloads, build first and run `aube run test:waiting`. The command creates a dedicated session in BSK's `default` browser, mounts the current `dist/` output, controls backend responses locally and closes the session it created. To debug, pass `--session <session-id>` with a dedicated foreground blank tab or waiting test page. Add `--trace <new-file>` to save frame data or `--fault replay` to confirm a restart fails the check.
 - The [build workflow](.github/workflows/release.yml) runs the same command after packaging and before upload. Isolated runners set `WAITING_CHROME` to the Chrome executable name or path and use a fresh profile for each group. The default checks cover slow searches, stage changes, handoffs and concurrent downloads. New `*.case.mjs` files run automatically. Register required operations in [run.mjs](tests/waiting/run.mjs) so that missing or incomplete cases fail the check.
 - Run `node tests/waiting/site.mjs --session <session-id> --site <site-zip>` in a dedicated foreground session to test both archived components against the real Riot CDN. It opens Amumu with the 16.24 manifest pair and switches to Ahri. By default it enters as soon as the early entry button appears. Add `--full` to wait for portraits or `--trace <new-file>` to save frame data.

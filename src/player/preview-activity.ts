@@ -1,6 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import type { PreviewState } from '../../contract/v1/playback';
+import type { Track } from '../shared/track-types';
 import { t } from '../shared/i18n';
+
+// 试听保存成功时带回原位置，只清掉这一条的旧错误。其他入库通知不带位置。
+export class PreviewSaved extends Event {
+  constructor(readonly item: Track) {
+    super('library-changed');
+  }
+}
 
 export function playControl(phase: PreviewState['phase'], row = false) {
   if (phase === 'loading') return { state: phase, icon: 'stop', label: t('取消加载', 'Cancel loading') } as const;

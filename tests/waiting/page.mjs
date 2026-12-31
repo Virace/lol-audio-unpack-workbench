@@ -72,11 +72,7 @@ function ready() {
 const watchSearch = (name, options) => watch(doc, report, name, options);
 const target = (hero) => query('.roster-item.active')?.dataset.entry === hero;
 
-async function run() {
-  localStorage.setItem('lau.tour.v1', 'done');
-  localStorage.setItem('lau.preferences.v1', JSON.stringify({ ui_language: 'zh', theme: 'hextech' }));
-  const test = await import('./' + scenario + '.case.mjs');
-  const { backend, calls } = await (test.backend ?? fixture)(report);
+async function mount(backend) {
   instance = mountWorkbench(host, backend);
   await instance.ready;
   doc = host.querySelector('iframe').contentDocument;
@@ -85,6 +81,17 @@ async function run() {
   report.viewport = [doc.documentElement.clientWidth, doc.documentElement.clientHeight];
   report.theme = doc.body.dataset.theme;
   report.lang = doc.documentElement.lang;
+  return doc;
+}
+
+async function run() {
+  localStorage.setItem('lau.tour.v1', 'done');
+  localStorage.setItem('lau.preferences.v1', JSON.stringify({ ui_language: 'zh', theme: 'hextech' }));
+  const test = await import('./' + scenario + '.case.mjs');
+  const actions = { until, click, text, query, watchSearch, sleep, check, choose, ready, target, busy, report };
+  if (test.runSources) return test.runSources({ ...actions, mount });
+  const { backend, calls } = await (test.backend ?? fixture)(report);
+  await mount(backend);
   await click('.door.right');
   await test.setup?.({ query, click, doc, until, sleep });
   await click('.manifest .cta', /检测|Check/);
@@ -110,25 +117,7 @@ async function run() {
 
   const call = (op, hero, index = 0) =>
     until(op + ' ' + hero, () => calls.filter((c) => c.op === op && c.input.champion === hero)[index]);
-  await test.run({
-    first,
-    doc,
-    until,
-    click,
-    text,
-    query,
-    watchSearch,
-    call,
-    sleep,
-    check,
-    choose,
-    ready,
-    target,
-    busy,
-    calls,
-    report,
-    fault,
-  });
+  await test.run({ ...actions, first, doc, call, calls, fault });
 }
 
 try {

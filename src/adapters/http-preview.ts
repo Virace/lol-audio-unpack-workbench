@@ -85,7 +85,7 @@ class HttpPreview implements PreviewSession {
     private readonly input: PreviewInput,
     signal: CallContext['signal'],
   ) {
-    if (input.save) this.saved = new Promise((resolve) => (this.saveResult = resolve));
+    if (input.save || input.retain_wem) this.saved = new Promise((resolve) => (this.saveResult = resolve));
     const { audio } = this;
     const options = { signal: this.events.signal };
     const release = () => this.release();
@@ -168,9 +168,10 @@ class HttpPreview implements PreviewSession {
     const {
       item: { id, stamp, scope, source },
       save,
+      retain_wem,
     } = this.input;
     // 注册请求已发出时须接住回执。中止 fetch 会失去 key，无法释放服务端刚分配的凭据。
-    const key = await operations.preview({ id, stamp, scope, source, save });
+    const key = await operations.preview({ id, stamp, scope, source, save, ...(retain_wem && { retain_wem }) });
     if (this.events.signal.aborted) {
       void operations.release({ key }).catch(() => {});
       return;

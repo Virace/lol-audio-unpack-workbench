@@ -106,10 +106,10 @@ export class SoundSelection {
     if (this.history.length > 12) this.history.shift();
   }
 
-  update(rows: Candidate[], checked?: boolean) {
+  update(rows: Candidate[], all?: { checked: boolean; automaticEvent: boolean }) {
     const live = available(rows);
     if (!live.length) return;
-    const remove = checked === undefined ? live.every(({ t }) => this.items.has(choice(t))) : !checked;
+    const remove = all ? !all.checked : live.every(({ t }) => this.items.has(choice(t)));
     const limit = webSelectionLimit();
     if (!remove && limit && this.items.size + live.length > limit) {
       const added = live.reduce((count, { t }) => count + Number(!this.items.has(choice(t))), 0);
@@ -124,6 +124,7 @@ export class SoundSelection {
       if (remove) this.items.delete(key);
       else if (!this.items.has(key)) {
         const item = selectedTrack(this.describe(row));
+        if (all?.automaticEvent) delete item.preferred;
         this.items.set(choice(item), item);
       }
     }

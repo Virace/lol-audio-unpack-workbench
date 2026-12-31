@@ -7,6 +7,7 @@ import { fileError, hasLcu, type ManifestDraft, type Role } from './manifest-inp
 
 type Props = ManifestMenuProps & {
   loading: boolean;
+  loadVersions?: boolean;
   manual?: ManifestDraft;
   paired: boolean;
   supported: boolean;
@@ -30,7 +31,17 @@ export function MissingLcu({ paired }: { paired: boolean }) {
   );
 }
 
-export function ManifestPicker({ manual, paired, supported, edit, rows, selected, select, loading }: Props) {
+export function ManifestPicker({
+  manual,
+  paired,
+  supported,
+  edit,
+  rows,
+  selected,
+  select,
+  loading,
+  loadVersions,
+}: Props) {
   const upload = useRef<HTMLInputElement>(null);
   const gameInput = useRef<HTMLInputElement>(null);
   const target = useRef<Role>('game');
@@ -60,7 +71,7 @@ export function ManifestPicker({ manual, paired, supported, edit, rows, selected
     files(role, e.dataTransfer.files);
   }
 
-  function field(role: Role, value: string | File) {
+  function field(role: Role, value: ManifestDraft[Role]) {
     const label = role.toUpperCase();
     const pick = t('选择 ' + label + ' 清单文件', 'Choose ' + label + ' manifest file');
     const clear = t('移除 ' + label + ' 文件', 'Remove ' + label + ' file');
@@ -116,7 +127,7 @@ export function ManifestPicker({ manual, paired, supported, edit, rows, selected
     <div>
       <div className="label modes">
         <b>{manual ? t('游戏清单', 'Manifests') : t('游戏版本', 'Game version')}</b>
-        {(rows.length > 0 || (loading && !manual)) && (
+        {(rows.length > 0 || (loading && !manual) || loadVersions) && (
           <div>
             {manual ? (
               <button

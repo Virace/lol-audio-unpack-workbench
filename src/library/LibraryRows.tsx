@@ -1,3 +1,4 @@
+import { settings } from '../settings/preferences';
 import { has, capabilities } from '../shared/runtime';
 import { Icon } from '../shared/Icon';
 import { memo, useLayoutEffect, useRef, type MouseEvent } from 'react';
@@ -69,7 +70,10 @@ function rowLabels(t: Track) {
       ? skins.slice(0, 3).join(separator) +
         text(' 等 ' + skins.length + ' 款', ' and ' + (skins.length - 3) + ' more')
       : skins?.join(separator);
-  const source = skins && skins.length > 1 ? owner + ' · ' + skinLabel : owner;
+  const mode = t.mode && label(t.mode);
+  const source = [owner, mode && !owner.includes(mode) && mode, skins && skins.length > 1 && skinLabel]
+    .filter(Boolean)
+    .join(' · ');
   const event = trackEvent(t) || t.preferred || label('unlinked_events');
   const original = !t.event || t.preferred === t.event ? t.category : t.preferred;
   const title = trackName(t);
@@ -199,14 +203,23 @@ function Empty({ empty, actions }: Table) {
       <div className="empty">
         <b>{text('这里还没有保存的声音', 'Your library is empty')}</b>
         <p>
-          {text(
-            '收藏或导出后，可以在这里找回原件。',
-            'The original audio appears here when you favorite or export a track.',
-          )}
-          <br />
-          {text(
-            '想保留整套声音，在批量处理中选择“保存到媒体库”。',
-            'To keep a whole set, choose “Save to library” in Batch.',
+          {has('retainWem') && settings.save_visible && settings.save_preview
+            ? text(
+                '浏览时加载成功的游戏音频会保存在这里。',
+                'Game audio loaded successfully as you browse is saved here.',
+              )
+            : text(
+                '收藏或导出后，可以在这里找回原件。',
+                'The original audio appears here when you favorite or export a track.',
+              )}
+          {has('batch') && (
+            <>
+              <br />
+              {text(
+                '想保留整套声音，在批量处理中勾选“仅保存到媒体库”。',
+                'To keep a whole set, select “Save to library only” in Batch.',
+              )}
+            </>
           )}
         </p>
       </div>
@@ -236,6 +249,8 @@ function SelectionTools({
   const all = useRef<HTMLInputElement>(null);
   const checked = !!selectedHere && selectedHere === enabled;
   const hidden = selectedTotal - selectedHere;
+  const acrossPages = capabilities.delivery.multiple && capabilities.selection === 'session' && pages > 1;
+  const pageCount = pages > 1 && !loading ? formatNumber(enabled) : '';
   useLayoutEffect(() => {
     all.current!.indeterminate = selectedHere > 0 && !checked;
   }, [selectedHere, checked]);
@@ -251,7 +266,11 @@ function SelectionTools({
           onChange={(e) => actions.selectPage(e.target.checked)}
         />
         <span id="library-all-label">
-          {pages > 1 ? text('全选本页', 'Select page') : text('全选结果', 'Select all')}
+          {pages <= 1
+            ? text('全选结果', 'Select all')
+            : pageCount
+              ? text(`全选本页 ${pageCount} 条`, `Select page (${pageCount})`)
+              : text('全选本页', 'Select page')}
         </span>
       </label>
       <span id="favorite-count" className="muted" role="status">
@@ -260,26 +279,31 @@ function SelectionTools({
             <Icon name="spinner" size={13} />
             {count}
           </span>
-        ) : (
+        ) : acrossPages ? null : (
           count
         )}
-      </span>
-      <button
-        id="library-select-all"
-        className="btn btn-ghost btn-xs"
-        hidden={!capabilities.delivery.multiple || capabilities.selection !== 'session' || pages <= 1}
-        disabled={selecting || loading}
-        aria-busy={selecting || undefined}
-        onClick={actions.selectResults}
-      >
-        <span aria-hidden={selecting}>{text('选择全部结果', 'Select all results')}</span>
-        {selecting && (
-          <span className="loading-label">
-            <Icon name="spinner" size={13} />
-            {text('正在选择', 'Selecting')}
-          </span>
+        {acrossPages && (
+          <button
+            id="library-select-all"
+            className="btn btn-ghost btn-xs"
+            disabled={selecting || loading}
+            aria-busy={selecting || undefined}
+            onClick={actions.selectResults}
+          >
+            <span aria-hidden={selecting}>
+              {loading
+                ? text('选择全部结果', 'Select all results')
+                : text(`选择全部结果（${count}）`, `Select all ${count}`)}
+            </span>
+            {selecting && (
+              <span className="loading-label">
+                <Icon name="spinner" size={13} />
+                {text('正在选择', 'Selecting')}
+              </span>
+            )}
+          </button>
         )}
-      </button>
+      </span>
       <span
         id="favorite-selected"
         className="muted"

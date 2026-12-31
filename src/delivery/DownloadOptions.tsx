@@ -8,7 +8,6 @@ import { has } from '../shared/runtime';
 type Names = NonNullable<DirectPreview['name_language']> | 'ui';
 type Options = {
   organized: boolean;
-  unique_only: boolean;
   zip: boolean;
   filename: string;
   names: Names;
@@ -18,7 +17,6 @@ type Options = {
 export function downloadOptions(multiple: boolean): Options {
   return {
     organized: multiple,
-    unique_only: false,
     zip: false,
     filename: '',
     names: settings.export_names,
@@ -30,12 +28,11 @@ type Props = {
   options: Options;
   onChange: (options: Options) => void;
   single: boolean;
-  champion: boolean;
   disabled: boolean;
   forceZip: boolean;
 };
 
-export function DownloadOptions({ options, onChange, single, champion, disabled, forceZip }: Props) {
+export function DownloadOptions({ options, onChange, single, disabled, forceZip }: Props) {
   const locales = gameLocales();
   const update = (patch: Partial<Options>) => onChange({ ...options, ...patch });
   return (
@@ -64,18 +61,6 @@ export function DownloadOptions({ options, onChange, single, champion, disabled,
           />
           {t('按对象和皮肤分目录', 'Group by target and skin')}
         </label>
-        {champion && (
-          <label>
-            <input
-              type="checkbox"
-              id="unique-only"
-              checked={options.unique_only}
-              disabled={disabled}
-              onChange={(event) => update({ unique_only: event.target.checked })}
-            />
-            {t('仅导出独有音频', 'Unique sounds only')}
-          </label>
-        )}
         <label>
           <input
             type="checkbox"
@@ -93,14 +78,6 @@ export function DownloadOptions({ options, onChange, single, champion, disabled,
           'Multiple files or folders are bundled in a ZIP automatically.',
         )}
       </small>
-      {options.unique_only && (
-        <small>
-          {t(
-            '普通皮肤排除与上级皮肤共用的音频，经典模式排除与普通版共用的音频。无法确认时保留。',
-            'Skins exclude sounds shared with parent skins. Classic excludes sounds shared with the standard version. Unverified sounds are kept.',
-          )}
-        </small>
-      )}
       <div className="export-names">
         {has('gameNames') && (
           <label className="line space">

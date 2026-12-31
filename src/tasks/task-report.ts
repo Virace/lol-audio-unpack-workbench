@@ -114,12 +114,22 @@ export function resultInfo(row: Totals) {
   return lines;
 }
 
+// 老报告可能没有阶段，保留原始错误，不推断失败是在读盘还是写盘。
+export function failureStage(stage?: string) {
+  if (stage === 'locate' || stage === 'read') return t('未取到', 'Unavailable');
+  if (stage === 'archive') return t('入库失败', 'Library errors');
+  if (stage === 'decode') return t('解码失败', 'Decode errors');
+  if (stage === 'write') return t('文件导出失败', 'Export errors');
+  return '';
+}
+
 export function recordTitle(record: unknown) {
   if (typeof record !== 'object' || record === null) return String(record);
   const { issue, id, name, file, source } = record as Record<string, unknown>;
   return (
     [
       issue && issueLabel(String(issue)),
+      failureStage((record as { stage?: string }).stage),
       id != null && `ID ${id}`,
       name,
       file || source,

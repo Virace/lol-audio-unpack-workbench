@@ -8,17 +8,26 @@ import { AudioLocales } from '../source/AudioLocales';
 import { ActionButton } from '../shared/ActionButton';
 import { Icon } from '../shared/Icon';
 import { cleanPath, directories } from '../shared/paths';
-import { clearProblem, closeDialog, DialogFooter, PathField, problem, showDialog } from '../shared/dialog';
+import {
+  clearProblem,
+  closeDialog,
+  DialogFooter,
+  PathField,
+  problem,
+  showDialog,
+  useDialogCommit,
+} from '../shared/dialog';
 import { useTaskBlocked } from '../tasks/ExportButton';
 import { settings, versionLabel } from './preferences';
-import type { Boot, RememberedClient as Client } from '../../contract/v1';
+import { clientLocale, setupRevision } from './native-startup';
+import type { Boot, Preselection, RememberedClient as Client } from '../../contract/v1';
 import type { Source } from '../shared/game-source';
 import { ManifestForm, ManifestSources } from '../source/ManifestSources';
 import type { SourceProps } from '../source/manifest-session';
 export { migrationView } from './Migration';
 
 export type { Boot };
-type Apply = (path: string, locale: string, root?: string) => Promise<void>;
+type Apply = (path: string, locale: string, root: string | undefined, onCommit: () => void) => Promise<void>;
 
 type Preview = { value: string; paths?: Boot['paths']; moving?: boolean; error?: unknown };
 
@@ -112,8 +121,14 @@ export function OutputField({ boot, value, onChange, output, busy }: OutputProps
       <dl>
         <dt>{t('本地媒体库', 'Local library')}</dt>
         <dd id="library-path">{output.paths?.library || t('待选择', 'Choose a folder')}</dd>
-        <dt>{t('默认导出目录', 'Default export folder')}</dt>
-        <dd id="exports-path">{output.paths?.output || t('待选择', 'Choose a folder')}</dd>
+        <dt>
+          {boot.preselection?.output
+            ? t('本次导出目录', 'Export folder for this session')
+            : t('默认导出目录', 'Default export folder')}
+        </dt>
+        <dd id="exports-path">
+          {boot.preselection?.output || output.paths?.output || t('待选择', 'Choose a folder')}
+        </dd>
       </dl>
     </div>
   );
@@ -129,6 +144,10 @@ function select(active: Client | null, code?: string | null): Selection {
 }
 
 function initialClient(boot: Boot) {
+  if (boot.preselection?.kind === 'game') {
+    // 错误的配音不能被唯一可用包替换，目录无效时也不代选另一份安装。
+    return { active: boot.client, locale: boot.preselection.error ? '' : (boot.locale ?? '') };
+  }
   const usable = boot.clients.filter((c) => c.locales.length);
   const preferred = usable.find((c) => c.path === boot.client?.path);
   return preferred ? select(preferred, boot.locale) : select(usable.length === 1 ? usable[0] : null);
@@ -161,14 +180,11 @@ function clientNote({ active, locale }: Selection, usable: boolean, status: Insp
 type OptionProps = Selection & { client: Client; index: number; choose: (selection: Selection) => void };
 
 function ClientOption({ client, index, active, locale, choose }: OptionProps) {
-  const current = active === client;
+  const selected = clientLocale(client, active, locale);
+  const current = selected !== undefined;
   return (
     <div className={'client-option' + (current ? ' current' : '')}>
-      <button
-        className="client-path"
-        data-client={index}
-        onClick={() => choose(select(client, current ? locale : undefined))}
-      >
+      <button className="client-path" data-client={index} onClick={() => choose(select(client, selected))}>
         <b>
           {sourceLabel(client.edition)} · {versionLabel(sourceLabel(client.version))}
         </b>
@@ -176,7 +192,7 @@ function ClientOption({ client, index, active, locale, choose }: OptionProps) {
       </button>
       <AudioLocales
         locales={client.locales}
-        value={current ? locale : ''}
+        value={selected ?? ''}
         client={index}
         onChange={(code) => choose(select(client, code))}
       />
@@ -194,10 +210,13 @@ function ClientPicker({
   useLanguage();
   const [clients, setClients] = useState(boot.clients);
   const [selection, setSelection] = useState(() => initialClient(boot));
-  const [path, setPath] = useState('');
-  const [status, setStatus] = useState<Inspection>('idle');
+  const [committing, setCommitting] = useState(false);
+  useDialogCommit(committing);
+  const failedPath = boot.preselection?.kind === 'game' && !boot.client ? boot.gamePath : '';
+  const [path, setPath] = useState(failedPath || '');
+  const [status, setStatus] = useState<Inspection>(failedPath ? 'failed' : 'idle');
   const usable = clients.some((client) => client.locales.length);
-  const [manual, setManual] = useState(!usable);
+  const [manual, setManual] = useState(!usable || !!failedPath);
   const field = useRef<HTMLDivElement>(null);
   const focusPath = useRef(false);
   const blocked = useTaskBlocked();
@@ -257,9 +276,10 @@ function ClientPicker({
     if (disabled || !active) return;
     setLoading(true);
     try {
-      await apply(active.path, locale, boot.onboarding ? output.value : undefined);
+      await apply(active.path, locale, boot.onboarding ? output.value : undefined, () => setCommitting(true));
     } catch (error) {
       if (!field.current?.closest('dialog')?.open) return;
+      setCommitting(false);
       setLoading(false);
       problem(error);
     }
@@ -316,7 +336,7 @@ function ClientPicker({
       </small>
       {boot.onboarding && <OutputField {...storage} busy={loading} />}
       <DialogFooter>
-        <button id="cancel-client" className="btn btn-sec" onClick={closeDialog}>
+        <button id="cancel-client" className="btn btn-sec" disabled={committing} onClick={closeDialog}>
           {t('取消', 'Cancel')}
         </button>
         <ActionButton
@@ -348,11 +368,18 @@ function useSourceStorage(boot: Boot, source: Source | null) {
   const changed = t('存储位置已变化，请重新打开来源选择。', 'Storage changed. Reopen the source picker.');
   async function saveStorage(signal: AbortSignal) {
     const result = await operations.setup(
-      { action: 'output', root: output.value, onboarding: true, previous_root: boot.custom },
+      {
+        action: 'output',
+        root: output.value,
+        onboarding: true,
+        previous_root: boot.custom,
+        ...setupRevision(boot),
+      },
       signal,
     );
+    if (signal.aborted) return;
     if (result.moving) throw new Error(changed);
-    Object.assign(settings, result.paths);
+    Object.assign(settings, result.paths, { output: boot.preselection?.output ?? result.paths.output });
   }
   const manifestStorage: SourceProps['storage'] =
     boot.onboarding && (!source || !!boot.outputError || boot.paths.root !== settings.root)
@@ -367,10 +394,18 @@ function useSourceStorage(boot: Boot, source: Source | null) {
   return { storage, manifestStorage };
 }
 
-export function NativeManifest({ boot, attach }: { boot: Boot; attach: SourceProps['attach'] }) {
+export function NativeManifest({
+  boot,
+  attach,
+  startup,
+}: {
+  boot: Boot;
+  attach: SourceProps['attach'];
+  startup?: Preselection;
+}) {
   useLanguage();
   const { manifestStorage } = useSourceStorage(boot, null);
-  return <ManifestForm source={null} attach={attach} storage={manifestStorage} />;
+  return <ManifestForm source={null} attach={attach} storage={manifestStorage} startup={startup} />;
 }
 
 function ClientSources({

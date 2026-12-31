@@ -2,9 +2,8 @@ import { batchFormats as formats, batchSamples as samples } from '../delivery/fo
 import type { BatchTarget } from '../../contract/v1/operations';
 import type { settings } from '../settings/preferences';
 import type { Task, TaskContext } from '../tasks/task-types';
-import type { SkinSelection } from '../skins/skin-model';
+import type { Family, SkinSelection } from '../skins/skin-model';
 import { organizedOptions } from '../tasks/task-view';
-import { batchExportAvailable } from '../tasks/submission';
 import { cleanPath } from '../shared/paths';
 import { t } from '../shared/i18n';
 import { has, hasLobby } from '../shared/runtime';
@@ -28,10 +27,8 @@ export type BatchState = {
   preset: string;
   tab: string;
   search: string;
-  action: Task['action'];
+  action: 'export' | 'archive';
   filter: 'all' | 'VO' | 'SFX' | 'MUS' | 'onlyLobby';
-  lobby: boolean;
-  unique_only: boolean;
   output: string;
   saveAs: boolean;
   organized: boolean;
@@ -46,8 +43,8 @@ export type BatchState = {
 };
 export type Patch = (changes: Partial<BatchState>) => void;
 export type BatchDraft = {
+  reviews: Map<string, Family>;
   key: string;
-  defaultOutput: string;
   state: BatchState;
   scroll: number;
 };
@@ -56,43 +53,44 @@ export function defaultOutput(output: string) {
   return { output, saveAs: false, organized: false, includeVersion: false };
 }
 
+export function deliveryDefaults(options: typeof settings) {
+  const { hardlink, group_type, group_event, separate, format, sample_format } = options;
+  return {
+    ...defaultOutput(options.output),
+    action: 'export' as const,
+    hardlink: has('library') && hardlink,
+    group_type,
+    group_event,
+    separate,
+    format: Object.hasOwn(formats, format) ? format : ('wav' as const),
+    sample_format: Object.hasOwn(samples, sample_format) ? sample_format : ('pcm16' as const),
+  };
+}
+
 // 同一范围切页后恢复选择。手动提交的版本原样保留，来源文件变化独立使缓存失效。
 export function loadDraft(source: Source, options: typeof settings, previous?: BatchDraft): BatchDraft {
   const { scope, builds, source_stamp, entries } = source;
   const key = JSON.stringify([scope, builds, source_stamp, entries.map((e) => [e.id, e.prime_alias])]);
   const retained = previous?.key === key ? previous : undefined;
-  const { output } = options;
-  const { hardlink, group_type, group_event, separate, format, sample_format } = has('profile')
-    ? options
-    : (retained?.state ?? options);
   return {
     key,
-    defaultOutput: output,
+    reviews: retained?.reviews ?? new Map(),
     scroll: retained?.scroll ?? 0,
     state: {
       selected: new Map(),
       preset: '',
       tab: 'all',
       search: '',
-      action: batchExportAvailable() ? 'export' : 'audit',
       filter: 'all',
-      lobby: hasLobby(source),
-      unique_only: false,
       advanced: false,
-      ...(retained?.state ?? defaultOutput(output)),
-      ...(retained && retained.defaultOutput !== output && defaultOutput(output)),
-      hardlink: has('library') && hardlink,
-      group_type,
-      group_event,
-      separate,
-      format: Object.hasOwn(formats, format) ? format : 'wav',
-      sample_format: Object.hasOwn(samples, sample_format) ? sample_format : 'pcm16',
+      ...retained?.state,
+      ...deliveryDefaults(options),
     },
   };
 }
 
-export const onlyLobby = (state: BatchState) => state.action !== 'audit' && state.filter === 'onlyLobby';
-export const onlyMusic = (state: BatchState) => state.action !== 'audit' && state.filter === 'MUS';
+export const onlyLobby = (state: BatchState) => state.filter === 'onlyLobby';
+export const onlyMusic = (state: BatchState) => state.filter === 'MUS';
 
 export const supportsLobby = (filter: BatchState['filter']) =>
   filter === 'all' || filter === 'VO' || filter === 'SFX';
@@ -125,15 +123,11 @@ export function buildPayload(
     builds,
     source_stamp,
     targets,
-    filter: action === 'audit' ? ('all' as const) : filter === 'onlyLobby' ? ('category' as const) : filter,
-    category: onlyLobby(state) ? 'Lobby' : '',
-    lobby:
-      hasHero &&
-      hasLobby(source) &&
-      (onlyLobby(state) || (action !== 'audit' && state.lobby && supportsLobby(filter))),
-    unique_only: has('sharing') && hasHero && action !== 'audit' && state.unique_only,
+    filter: filter === 'onlyLobby' ? ('category' as const) : filter,
+    ...(onlyLobby(state) && { category: 'Lobby' }),
+    lobby: hasHero && hasLobby(source) && (onlyLobby(state) || supportsLobby(filter)),
+    unique_only: false,
   };
-  if (action === 'audit') return { ...shared, action, filter: 'all' as const };
   if (action === 'archive') return { ...shared, action };
   const output = cleanPath(state.output);
   if (!output) throw new Error(t('请选择导出目录', 'Choose an export folder.'));
@@ -144,10 +138,10 @@ export function buildPayload(
     ...layout,
     output,
     format,
-    sample_format: state.sample_format,
+    ...(format !== 'wem' && { sample_format: state.sample_format }),
     save_as: state.saveAs,
     separate: layout.group_event || (layout.organized && state.separate && hasHero),
-    hardlink: has('library') && state.hardlink && format !== 'wav',
+    ...(has('library') && format !== 'wav' && { hardlink: state.hardlink }),
   };
 }
 export type BatchPayload = ReturnType<typeof buildPayload>;

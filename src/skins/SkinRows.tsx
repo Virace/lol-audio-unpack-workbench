@@ -50,22 +50,15 @@ function typeBadges(types: string[]) {
 }
 
 export function Badges({ row, art = false }: { row: SkinRow; art?: boolean }) {
-  if (row.unavailable) return <span className="badge b-CTRL">{t('无独立音频', 'No unique audio')}</span>;
-  if (row.split)
-    return (
-      <>
-        {art && typeBadges([...new Set(row.items.flatMap((item) => item.types ?? []))])}
-        <span className="badge b-CTRL">
-          {row.link?.same === false ? t('模式差异', 'Differs by mode') : t('待核实', 'Unverified')}
-        </span>
-      </>
-    );
-  return <SkinBadges {...row.items[0]} art={art} />;
+  return <SkinBadges {...row.item} art={art} />;
 }
 
-type BadgeProps = Pick<Variant, 'skin' | 'classic' | 'special' | 'shared' | 'types'> & { art: boolean };
+type BadgeProps = Pick<Variant, 'skin' | 'classic' | 'special' | 'shared' | 'types' | 'link'> & { art: boolean };
 
-export function SkinBadges({ skin, classic, special, shared, types, art }: BadgeProps) {
+export function SkinBadges({ skin, classic, special, shared, types, link, art }: BadgeProps) {
+  if (link?.positions === 0) return <span className="badge b-CTRL">{t('无音频', 'No audio')}</span>;
+  if (link?.unique_positions === 0 || link?.same === true)
+    return <span className="badge b-CTRL">{t('与普通共用', 'Shares Standard audio')}</span>;
   if (shared != null)
     return (
       <span className="badge b-CTRL">
@@ -79,28 +72,17 @@ export function SkinBadges({ skin, classic, special, shared, types, art }: Badge
   return typeBadges(types);
 }
 
-export function describeRow({ items, modeRow, link, hint }: SkinRow) {
-  const skin = items[0];
-  const title = modeRow ? modeName(skin) : nameOf(skin);
+export function describeRow({ item: skin, hint }: SkinRow) {
+  const title = nameOf(skin);
   const details: string[] = [];
-  if (!modeRow && skin.classic && !title.includes(t('经典', 'Classic'))) details.push(modeName(skin));
-  const { positions, sameSkin, unique } = skin;
-  if ((modeRow || skin.classic) && positions != null) {
+  const { positions, unique_positions: unique } = skin.link ?? {};
+  if (positions != null && positions > 0) {
     details.push(positions + t(' 个位置', positions === 1 ? ' location' : ' locations'));
-    if (modeRow && sameSkin != null)
-      details.push(sameSkin + t(' 个与普通同款共用', ' shared with the matching standard skin'));
-    else if (unique != null && unique < positions)
+    if (unique != null && unique > 0 && unique < positions)
       details.push(positions - unique + t(' 个与普通版各款共用', ' shared with standard skins'));
   }
-  const info = items.map((v) => modeName(v) + ' #' + (v.id < 0 ? v.skin : v.id));
-  if (items.length > 1 && link?.same && !link.events_same) {
-    info.push(
-      link.events_same === false
-        ? t('声音相同，事件声明不同', 'Same audio, different event declarations')
-        : t('声音相同，事件声明待核实', 'Same audio, event declarations unverified'),
-    );
-  }
-  return { title, note: hint || details.join(' · '), info: info.join(' · ') };
+  if (hint) details.push(hint);
+  return { title, note: details.join(' · '), info: modeName(skin) + ' #' + (skin.id < 0 ? skin.skin : skin.id) };
 }
 
 type RowProps = {
@@ -111,36 +93,21 @@ type RowProps = {
   multiple: boolean;
   sharing: boolean;
   toggle: (ids: number[], checked: boolean) => void;
-  batch: boolean;
   activate: (row: SkinRow) => void;
   fold: (id: number, open: boolean) => void;
 };
 
-export function SkinOption({
-  row,
-  index,
-  initial,
-  picks,
-  multiple,
-  sharing,
-  toggle,
-  batch,
-  activate,
-  fold,
-}: RowProps) {
-  const { id, items, child, open } = row;
-  const skin = items[0];
-  const ids = items.map((s) => s.id);
-  const active = ids.some((n) => initial.has(n));
-  const checked = ids.every((n) => picks.has(n));
-  const partial = !checked && items.find((s) => picks.has(s.id));
+export function SkinOption({ row, index, initial, picks, multiple, sharing, toggle, activate, fold }: RowProps) {
+  const { item: skin, child, open } = row;
+  const { id } = skin;
+  const active = initial.has(id);
+  const checked = picks.has(id);
   const shared = skin.skin && skin.types?.length === 0;
   const { title, note, info } = describeRow(row);
+  const mode = skin.classic && !title.includes(t('经典', 'Classic')) && modeName(skin);
+  const description = [mode, note].filter(Boolean).join(' · ');
   return (
-    <div
-      className={'line skin-row' + (child ? ' skin-child' : '')}
-      data-unavailable={row.unavailable || undefined}
-    >
+    <div className={'line skin-row' + (child ? ' skin-child' : '')}>
       {child && <Icon name="branch" size={14} />}
       {multiple && (
         <input
@@ -148,25 +115,19 @@ export function SkinOption({
           aria-label={t(`勾选皮肤 ${skin.skin} ${title}`, `Select skin ${skin.skin} ${title}`)}
           value={index}
           checked={checked}
-          disabled={row.unavailable && !checked}
-          ref={(box) => {
-            if (box) box.indeterminate = !!partial;
-          }}
-          onChange={(event) => toggle(ids, event.currentTarget.checked)}
+          onChange={(event) => toggle([id], event.currentTarget.checked)}
         />
       )}
       <button
         className={'skin-opt' + (active ? ' active' : '') + (shared ? ' skin-shared' : '')}
         data-skin={index}
         title={info}
-        disabled={row.unavailable && !(multiple && checked)}
         onClick={() => activate(row)}
       >
         <span className="mono">{skin.skin}</span>
         <span className="skin-name">
-          {!batch && row.modeRow ? nameOf(skin) + ' · ' + title : title}
-          {note && <small>{note}</small>}
-          {partial && <small data-partial>{t('仅选' + modeName(partial), modeName(partial) + ' only')}</small>}
+          {title}
+          {description && <small>{description}</small>}
         </span>
         {sharing && (
           <span className="skin-labels">
@@ -188,12 +149,12 @@ export function SkinOption({
   );
 }
 
-type HiddenProps = { items: Variant[][]; classic: boolean; remove: (id: number) => void; focusFilter: () => void };
+type HiddenProps = { items: Variant[]; classic: boolean; remove: (id: number) => void; focusFilter: () => void };
 
 export function HiddenSkins({ items, classic, remove, focusFilter }: HiddenProps) {
   const summary = useRef<HTMLElement>(null);
   if (!items.length) return null;
-  const hidden = items.flat();
+  const hidden = items;
   function discard(id: number) {
     remove(id);
     if (hidden.length > 1) summary.current?.focus({ preventScroll: true });
@@ -203,8 +164,8 @@ export function HiddenSkins({ items, classic, remove, focusFilter }: HiddenProps
     <details id="hidden-skins">
       <summary ref={summary}>
         {t(
-          `${items.length} 款含隐藏选择，展开可取消`,
-          `Hidden selections in ${items.length} ${items.length === 1 ? 'skin' : 'skins'}. Expand to deselect.`,
+          `另有 ${items.length} 个已选来源未显示，展开可取消`,
+          `${items.length} selected ${items.length === 1 ? 'source is' : 'sources are'} hidden. Expand to deselect.`,
         )}
       </summary>
       <div className="line wrap">

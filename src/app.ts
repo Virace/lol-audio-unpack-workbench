@@ -3,7 +3,7 @@ import { chooseWebSource, listenForDrops } from './shell/source-access';
 import { closeMobilePlayer, stop } from './player/player';
 import { deliverDirect } from './delivery/DirectExport';
 import { operations } from './shared/operations';
-import { ServiceDisconnected, errorText, type ErrorRecord } from './shared/http';
+import { ServiceDisconnected, errorText, errorWithId, type ErrorRecord } from './shared/http';
 import { t } from './shared/i18n';
 import { restoreLanguage } from './shared/LanguagePicker';
 import { setNameSource } from './shared/game-names';
@@ -19,19 +19,27 @@ import { applyPreferences, restoreBrowser } from './shell/startup';
 import { $, problem, setPortraitSource, toast } from './shared/common';
 import { chooseClient, migrationView } from './settings/setup';
 import { openLibrary, openSettings } from './settings/SettingsDialog';
-import { quickWav, deliver } from './delivery/ExportDialog';
+import { quickExport, deliver } from './delivery/ExportDialog';
 import { renderShell } from './shell/Shell';
 import { changePage, mode, offlinePage, searchMode, type Mode } from './shared/navigation';
 import { taskController } from './tasks/task-controller';
 import { mountBatch, leaveBatch, showHistory } from './batch/batch';
-import { mountFind, showFavorites, gameEntry, resumeGame, suspendFind } from './find/find';
+import { mountFind, showFavorites, suspendFind } from './find/find';
 import { clearSourceTransition, playSourceTransition } from './shell/source-transition';
 import { settings, loadSettings, persist } from './settings/preferences';
-import { setFavorites, archiveFavorites, refreshLibrary, prepareLibrary, libraryEntry } from './library/favorites';
+import {
+  acceptStartup,
+  applyClientSelection,
+  initialSource,
+  initOptions,
+  rememberWindowSource,
+} from './settings/native-startup';
+import { setFavorites, archiveFavorites, refreshLibrary, prepareLibrary } from './library/favorites';
 import { revealChange } from './shared/interaction';
 
 let connecting = false;
 let message: ErrorRecord | undefined;
+let initialOutput: string | undefined;
 let boot: Boot,
   profileDirectory = '';
 const host = {
@@ -44,7 +52,7 @@ const host = {
   openFolder,
   openGameSource: connectGame,
   openLibrarySource,
-  quickWav: (tracks: SelectionItem[]): Promise<void> => quickWav(ctx, tracks),
+  quickExport: (tracks: SelectionItem[]): Promise<void> => quickExport(ctx, tracks),
   deliver: (tracks: SelectionItem[], format: ExportFormat, picked?: boolean, favorites?: boolean): void =>
     capabilities.delivery.targets.includes('task')
       ? deliver(ctx, tracks, format, picked, favorites)
@@ -70,7 +78,7 @@ function render() {
     message,
     choose,
     preferences,
-    openLibrary: () => openLibrary(ctx),
+    openLibrary: () => openLibrary(ctx, boot),
     openGameSource: connectGame,
     openLibrarySource,
     openFind,
@@ -102,9 +110,10 @@ async function openFolder(path: string, file?: string) {
   }
 }
 
-function switchMode(next: Exclude<Mode, 'welcome'>, manual = false) {
+function switchMode(next: Exclude<Mode, 'welcome'>, manual = false, remember = true) {
   const previous = mode;
   const sourceChanged = next !== searchMode;
+  if (boot?.preselection && previous === 'batch' && !sourceChanged) remember = false;
   if (previous !== next) {
     clearSourceTransition();
     closeMobilePlayer();
@@ -131,11 +140,17 @@ function switchMode(next: Exclude<Mode, 'welcome'>, manual = false) {
       Promise.resolve(loaded).then((ok) => {
         if (!ok || mode !== next) return;
         if (manual) void playSourceTransition('library');
-        persist({ last_source: 'library' }).catch(() => {});
+        if (remember) {
+          rememberWindowSource('library');
+          persist({ last_source: 'library' }).catch(() => {});
+        }
       });
     } else {
       window.dispatchEvent(new Event('resume-find'));
-      persist({ last_source: 'game' }).catch(() => {});
+      if (remember) {
+        rememberWindowSource(ctx.source?.manifest ? 'cdn' : 'game');
+        persist({ last_source: 'game' }).catch(() => {});
+      }
     }
   }
   if (previous !== next && (previous === 'batch' || batch || offlinePage(previous)))
@@ -143,30 +158,33 @@ function switchMode(next: Exclude<Mode, 'welcome'>, manual = false) {
   tasks.render();
 }
 
-function enterLibrary(manual = false) {
+function enterLibrary(manual = false, remember = true) {
   if (mode === 'favorites') return;
   if (!has('library')) {
     if (offlinePage('favorites')) switchMode('favorites');
     return;
   }
   const changed = searchMode !== 'favorites';
-  if (changed) prepareLibrary(manual && mode === 'find' ? gameEntry() : null);
-  switchMode('favorites', manual && changed);
+  prepareLibrary();
+  switchMode('favorites', manual && changed, remember);
 }
 
-function attach(source: Source, manual = true) {
+function attach(source: Source, manual = true, remember = true) {
+  ++pendingSource;
   closeDialog();
   stop(false, 'source');
   invalidateListing();
   ctx.source = source;
+  if (!remember && source.manifest) rememberWindowSource('cdn');
   setNameSource(source);
   setPortraitSource(source);
   if (has('favorites') && !source.manifest) archiveFavorites();
   if (mode === 'batch' && has('batch')) {
+    if (remember) rememberWindowSource(source.manifest ? 'cdn' : 'game');
     suspendFind();
     switchMode('batch');
   } else {
-    enterGame();
+    enterGame(remember);
   }
   // 单 GAME 的资料限制已在确认前和目录中说明。配对或目录来源仍报告实际缺失。
   const gameOnly = source.manifest && !source.manifest.lcu && !source.name_locales?.source;
@@ -174,22 +192,26 @@ function attach(source: Source, manual = true) {
 }
 
 let mountedGame: Source | null;
-function enterGame() {
+function enterGame(remember = true) {
   const changed = searchMode === 'favorites';
-  const target = changed ? libraryEntry() : null;
   if (mountedGame !== ctx.source) {
     mountedGame = ctx.source;
-    mountFind(ctx, target);
-  } else if (changed) resumeGame(target);
-  switchMode('find');
+    mountFind(ctx);
+  }
+  switchMode('find', false, remember);
   if (changed) void playSourceTransition('game');
 }
 
-async function applySetup(path: string, locale: string, root?: string) {
-  const result = await operations.setup(
-    root === undefined ? { action: 'client', path, locale } : { action: 'onboard', path, locale, root },
-    dialogSignal(),
-  );
+async function applySetup(
+  snapshot: Boot,
+  path: string,
+  locale: string,
+  root: string | undefined,
+  onCommit: () => void,
+) {
+  const signal = dialogSignal();
+  const result = await applyClientSelection(operations, snapshot, path, locale, root, signal, onCommit);
+  if (!result || signal.aborted) return;
   if (result.moving) {
     migrationView(() => preferences('delivery'));
     return;
@@ -201,9 +223,10 @@ async function applySetup(path: string, locale: string, root?: string) {
     result.source?.source_stamp === ctx.source?.source_stamp &&
     result.source?.name_stamp === ctx.source?.name_stamp &&
     result.source?.label === ctx.source?.label;
-  Object.assign(settings, result.paths);
+  const output = initialOutput && initialOutput === settings.output ? initialOutput : result.paths.output;
+  Object.assign(settings, result.paths, { output });
   closeDialog();
-  if (!same) attach(result.source);
+  if (!same) attach(result.source, true, !('temporary' in result));
   else if (mode === 'favorites') enterGame();
 }
 
@@ -212,12 +235,12 @@ async function choose(target?: 'folder'): Promise<void> {
   if (!has('setup')) return chooseWebSource(ctx.source, attach);
   const token = ++pendingSource;
   try {
-    const info = await operations.init();
+    const info = await operations.init(initOptions(has('preselection'), true));
     if (token !== pendingSource) return;
     if (info.moving) return migrationView(() => preferences('delivery'));
     boot = info;
     if (!boot.onboarding && boot.outputError) return preferences('delivery');
-    chooseClient(boot, applySetup, ctx.source, attach, target);
+    chooseClient(boot, applySetup.bind(null, info), ctx.source, attach, target);
   } catch (error) {
     if (token === pendingSource) problem(error);
   }
@@ -254,7 +277,7 @@ async function preferences(page: 'general' | 'player' | 'delivery' = 'general'):
   let logs;
   try {
     const [info, diagnostics] = await Promise.all([
-      operations.init({ discover: false }),
+      operations.init(initOptions(has('preselection'))),
       has('diagnostics') ? operations.diagnostics() : undefined,
     ]);
     if (info.moving) return migrationView(() => preferences('delivery'));
@@ -289,17 +312,20 @@ function openBatch() {
   switchMode('batch');
 }
 async function init(): Promise<void> {
+  const token = ++pendingSource;
   message = undefined;
   render();
   try {
-    const info = has('setup') ? await operations.init({ discover: false }) : undefined;
+    const info = has('setup') ? await operations.init(initOptions(has('preselection'))) : undefined;
+    if (token !== pendingSource) return;
     if (info?.moving) return migrationView(() => preferences('delivery'));
     const profile = has('profile') ? await operations.profile() : undefined;
+    if (token !== pendingSource) return;
     if (profile) {
       profileDirectory = profile.directory;
       const { ui_language, ...savedSettings } = profile.settings;
       restoreLanguage(ui_language);
-      loadSettings(savedSettings);
+      loadSettings(savedSettings, profile.settings_revision);
       if (has('favorites')) setFavorites(profile.favorites);
     } else restoreBrowser();
     applyPreferences();
@@ -311,13 +337,15 @@ async function init(): Promise<void> {
       return;
     }
     boot = info;
+    const resumed = acceptStartup(boot);
+    initialOutput = boot.preselection?.output;
     Object.assign(directories, boot.directories);
     Object.assign(settings, boot.paths);
     render();
+    if (info.preselection?.output_error) toast(errorWithId(info.preselection.output_error));
     if (has('tasks')) tasks.showTask(boot.task, false);
-    const opened = history.state?.openLibrary;
-    if (opened) history.replaceState(null, '');
     const preferred = settings.startup_source === 'last' ? settings.last_source : settings.startup_source;
+    const action = initialSource(boot, preferred, resumed);
     if (boot.outputError) {
       $('welcome').hidden = false;
       message = boot.output_error ?? { error: boot.outputError };
@@ -325,16 +353,29 @@ async function init(): Promise<void> {
       if (!boot.onboarding) return preferences('delivery');
       return;
     }
-    if (!opened && boot.explicitGame && (!boot.locale || boot.onboarding)) {
+    if (action === 'choose' || action === 'cdn') {
+      $('welcome').hidden = false;
+      return;
+    }
+    const correctGame = (error?: unknown) => {
+      $('welcome').hidden = false;
+      chooseClient(info, applySetup.bind(null, info), ctx.source, attach, 'folder');
+      if (error) problem(error);
+    };
+    if (action === 'folder') {
+      if (boot.preselection) return correctGame(boot.preselection.error);
       $('welcome').hidden = false;
       return choose();
     }
-    if (!opened && (boot.explicitGame || preferred === 'game') && boot.gamePath && boot.locale) {
+    if (action === 'game' && boot.gamePath && boot.locale) {
       try {
         const source = await operations.open({ path: boot.gamePath, locale: boot.locale });
-        return attach(source, false);
+        if (token === pendingSource) attach(source, false, !info.preselection);
+        return;
       } catch (error) {
+        if (token !== pendingSource) return;
         if (error instanceof ServiceDisconnected) throw error;
+        if (info.preselection?.kind === 'game') return correctGame(error);
         toast(
           errorText(
             error,
@@ -346,15 +387,15 @@ async function init(): Promise<void> {
     mountFind(ctx);
     if (
       has('library') &&
-      (opened ||
+      (action === 'library' ||
         (!boot.onboarding && preferred === 'library') ||
         boot.stored ||
         (has('favorites') && profile?.favorites.length))
     )
-      return enterLibrary();
+      return enterLibrary(false, !info.preselection);
     $('welcome').hidden = false;
   } catch (error) {
-    if (error instanceof ServiceDisconnected) return;
+    if (token !== pendingSource || error instanceof ServiceDisconnected) return;
     $('welcome').hidden = false;
     problem(error);
   } finally {

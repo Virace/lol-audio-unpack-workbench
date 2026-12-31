@@ -6,7 +6,7 @@ import { activateSkinSession, clearSkinSessions, type SkinReview } from '../skin
 import { t } from '../shared/i18n';
 import { SearchError, warningFor, warningsFor, type Warning } from './warnings';
 import { readFamily } from './family-view';
-import { loadLobby } from './lobby-sounds';
+import { loadLobby, resetLobby } from './lobby-sounds';
 import { attachEvents, indexPositions } from './catalog';
 import { rosterEntries, type CatalogEntry } from './roster-model';
 import { markSharing, watchSharing } from './skin-evidence';
@@ -51,6 +51,7 @@ export type SourceModel = Model & {
   failed?: boolean;
   interrupted?: boolean;
   lobbyWarning?: Warning;
+  lobbyClassic?: string;
   parentEvents?: Set<string>;
   mixed?: boolean;
   busy: boolean;
@@ -302,6 +303,7 @@ export async function readSource(current: SourceModel, catalog: SearchCatalog, o
   let { provided } = options;
   const { source } = catalog;
   const key = cacheKey(current, source, number, mediaId);
+  if (reload) resetLobby(source);
   const cached = key && !reload && !provided && recentSources.get(key);
   if (delay && !cached && !provided) {
     await new Promise((resolve) => setTimeout(resolve, 55));

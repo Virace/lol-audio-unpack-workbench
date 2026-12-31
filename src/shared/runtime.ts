@@ -53,8 +53,8 @@ function incompatible(value?: Description, detail = '') {
   const server = value?.backend?.version ?? '?';
   const version = value?.api;
   const message = t(
-    '工作台与服务不兼容。请使用配套的完整版。',
-    'Incompatible workbench and server. Use a matching full package.',
+    '工作台与服务不兼容。请使用服务随附的工作台。',
+    'Incompatible workbench and server. Use the workbench bundled with the server.',
   );
   return new Error(
     [
@@ -102,6 +102,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     !Array.isArray(delivery.formats) ||
     !delivery.formats.includes('wem') ||
     (delivery.multiple !== undefined && typeof delivery.multiple !== 'boolean') ||
+    (delivery.keepOgg !== undefined && typeof delivery.keepOgg !== 'boolean') ||
     (delivery.zip !== undefined && typeof delivery.zip !== 'boolean') ||
     [delivery.progress, delivery.partialZip].some(
       (value) => value !== undefined && (typeof value !== 'boolean' || (value && !delivery.zip)),
@@ -134,6 +135,9 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
     if (active) for (const key of required) if (!enabled(key)) throw incompatible(value, key);
   };
   need(enabled('favorites'), 'profile', 'library');
+  need(enabled('preselection'), 'setup');
+  if (enabled('preselection') && caps.riotCdn && typeof provider.inspectPreselection !== 'function')
+    throw incompatible(value, 'inspectPreselection');
   if (enabled('browserPreferences') && (enabled('profile') || enabled('setup')))
     throw incompatible(value, 'browserPreferences');
   if (delivery.zip) {
@@ -144,6 +148,7 @@ function check(provider: Backend<Blob | Uint8Array>, value: Description) {
   need(enabled('skinArt'), 'cover');
   need(enabled('prepareSource'), 'portraits');
   need(enabled('autoSave'), 'library');
+  need(enabled('retainWem'), 'setup', 'library', 'parameters');
   if ((enabled('batch') || enabled('saveSingle')) && !delivery.targets.includes('task'))
     throw incompatible(value, 'delivery.targets');
   need(enabled('migration'), 'setup');
@@ -207,11 +212,23 @@ export function finishPreview(signal: AbortSignal, outcome: 'success' | 'failed'
   previewRequests.delete(signal);
 }
 
-export function openPreview(item: Position, save: boolean, signal?: AbortSignal) {
+// 新服务只保留这次已经取得的完整 WEM。旧服务的显式保存可能额外读取，按旧偏好单独处理。
+export function originalRequest(
+  track: { scope: Position['scope']; lobby?: string },
+  enabled: boolean,
+): { save: boolean; retain_wem?: true } {
+  if (!enabled || track.scope.library) return { save: false };
+  if (!has('retainWem')) return { save: has('autoSave') };
+  return track.lobby || track.scope.lobby || track.scope.category === 'Lobby'
+    ? { save: false }
+    : { save: false, retain_wem: true };
+}
+
+export function openPreview(item: Position, request: ReturnType<typeof originalRequest>, signal?: AbortSignal) {
   lifetime.throwIfAborted();
   const ctx = context(signal, signal ? 'preview' : undefined);
   try {
-    const stream = backend.openPreview({ item, save: save && has('autoSave') }, ctx);
+    const stream = backend.openPreview({ item, ...request }, ctx);
     if (signal && ctx.onReadProgress) previewRequests.set(signal, ctx);
     return stream;
   } catch (error) {

@@ -17,7 +17,7 @@ export const available = {
     options: [
       {
         id: 'github',
-        preview: 'https://github.com/Virace/lol-audio-unpack/releases/latest/download/lau-update.json',
+        preview: 'https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/stable.json',
       },
       { id: 'custom', preview: null },
     ],
@@ -30,11 +30,11 @@ export const available = {
     notes_available: true,
   },
   asset: {
-    filename: 'lol-audio-unpack-4.1.0-win-amd64-full.zip',
+    filename: 'lol-audio-unpack-4.1.0-win-amd64.zip',
     bytes: 34183577,
     sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     download_url:
-      'https://github.com/Virace/lol-audio-unpack/releases/download/v4.1.0/lol-audio-unpack-4.1.0-win-amd64-full.zip',
+      'https://github.com/Virace/lol-audio-unpack/releases/download/v4.1.0/lol-audio-unpack-4.1.0-win-amd64.zip',
   },
   error: null,
 } satisfies LauUpdateStatus;
@@ -66,7 +66,7 @@ export const updates = {
           {
             id: 'custom',
             preview:
-              'https://proxy.example/https://github.com/Virace/lol-audio-unpack/releases/latest/download/lau-update.json',
+              'https://proxy.example/https://raw.githubusercontent.com/Virace/lol-audio-unpack/refs/heads/lau-updates/stable.json',
           },
         ],
       },

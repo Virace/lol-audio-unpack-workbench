@@ -1,5 +1,3 @@
-import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { runChecks } from './server.mjs';
@@ -20,8 +18,14 @@ for (const name of readdirSync('dist', { withFileTypes: true })) {
 
 // 继续发现新增用例，同时防止缺少文件或提前返回时，剩余用例全部通过。
 const required = {
+  choices: ['装备按需读取'],
+  skins: ['阿卡丽皮肤来源'],
+  scroll: ['滚动参数前的目录'],
+  delivery: ['导出前读取艾希'],
+  library: ['切库前检索英雄'],
   control: ['阿木木慢目录', '阿狸并发经典', 'ZIP 取消', 'ZIP 完成', '短请求', '检索失败', '减少动效下重试'],
   handoff: ['目录返回到等待层卸载', '错误返回到等待层卸载'],
+  maps: ['Web 大地图取消', 'LAU 大地图取消'],
   overlap: ['关联事件时下载', '改选后迟到的下载与关联回报'],
   stages: ['阿木木首进跨阶段'],
 };
@@ -34,26 +38,20 @@ for (const name of Object.keys(required)) {
 const plan = group ? [group] : groups;
 if (!plan.length || (group && !groups.includes(group)) || (fault && !plan.includes('control')))
   throw Error('检查组无效');
-const bsk = (...args) =>
-  execFileSync('bsk', ['session', ...args], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
-let owned;
-if (!session && !process.env.WAITING_CHROME) {
-  const scope = 'waiting-' + randomUUID();
-  owned = JSON.parse(bsk('start', '--browser', 'default', '--scope', scope, '--json')).session_id;
-  if (!owned) throw Error('未取得专用 BSK 会话');
-}
-try {
-  const reports = await runChecks({ files, session: session ?? owned, trace, plan, fault });
-  for (const name of plan) {
-    const result = reports.find((r) => r.scenario === name);
-    const finished = new Set(
-      result.tests.filter((t) => t.elapsedMs > 0 && t.frames === result.frames[t.name]?.length).map((t) => t.name),
-    );
-    for (const test of required[name] ?? []) {
-      if (!finished.has(test)) throw Error(name + ' 未完成必测操作 ' + test);
-    }
-    if (finished.size !== result.tests.length) throw Error(name + ' 存在未完成或重复的用例');
+const reports = await runChecks({ files, session, trace, plan, fault });
+for (const name of plan) {
+  const result = reports.find((r) => r.scenario === name);
+  if (name === 'scroll' && !result.scrollDone) throw Error('未完成滚动与保存回放');
+  if (name === 'skins' && !result.skinsDone) throw Error('未完成普通与经典的筛选和选择');
+  if (name === 'library' && !result.libraryDone) throw Error('未完成来源切换与离线库检查');
+  if (name === 'delivery' && !result.deliveryDone) throw Error('未完成批量导出与仅保存检查');
+  if (name === 'choices' && result.choices?.steps.at(-1)?.[0] !== 'source')
+    throw Error('未完成批量确认与历史重试');
+  const finished = new Set(
+    result.tests.filter((t) => t.elapsedMs > 0 && t.frames === result.frames[t.name]?.length).map((t) => t.name),
+  );
+  for (const test of required[name] ?? []) {
+    if (!finished.has(test)) throw Error(name + ' 未完成必测操作 ' + test);
   }
-} finally {
-  if (owned) bsk('stop', owned);
+  if (finished.size !== result.tests.length) throw Error(name + ' 存在未完成或重复的用例');
 }

@@ -1,5 +1,4 @@
 import { has } from './runtime';
-import { operations } from './operations';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { errorText } from './http';
@@ -8,7 +7,7 @@ import { setLanguage, t, useLanguage, type Language } from './i18n';
 import { localeName } from './game-locales';
 import { audioLocale, gameLocales, nameFallback } from './game-names';
 import { mode } from './navigation';
-import { settings } from '../settings/preferences';
+import { settings, updateProfile } from '../settings/preferences';
 import { saveBrowserPreferences } from '../settings/browser-preferences';
 
 // 与音量等即时设置分开排队，避免连点时旧请求最后写回，或其他标签页保存无关设置时覆盖语言。
@@ -95,7 +94,7 @@ export function LanguagePicker({ id }: { id: string }) {
     pending = pending
       .then(async () => {
         if (has('browserPreferences')) return saveBrowserPreferences({ ui_language: value });
-        await operations.profileUpdate({ settings: { ui_language: value } });
+        await updateProfile({ ui_language: value });
       })
       .catch((error) => {
         if (request !== revision) return;

@@ -4,11 +4,13 @@ import {
   gameVersion,
   identity,
   manifestKey,
+  manifestLocale,
   manifestRows,
+  selectedVersion,
   versionRows,
   type ManifestRow,
 } from '../shared/manifests';
-import { manifestDraft, inspectDraft, type ManifestDraft } from './manifest-input';
+import { manifestDraft, inspectDraft, inspectStartup, startupDraft, type ManifestDraft } from './manifest-input';
 import { backend, capabilities, context, has } from '../shared/runtime';
 import { expired, opened, sameVersion, ManifestIds, type EntryProps } from './manifest-session';
 import { cancelRead, readCall } from '../shared/read-progress';
@@ -21,6 +23,7 @@ import { Expand } from '../shared/Expand';
 import { Locked } from '../shared/Locked';
 import { t, useLanguage } from '../shared/i18n';
 import { permissionError } from '../shared/permission';
+import { errorWithId } from '../shared/http';
 import { useTaskBlocked } from '../tasks/ExportButton';
 import { ManifestPicker, MissingLcu } from './ManifestPicker';
 import { AudioLocales } from './AudioLocales';
@@ -28,27 +31,34 @@ import { ManifestHistory, rememberManifest, useManifestHistory } from './Manifes
 import { Preparing, usePreparation } from './Preparation';
 import { startupSource } from './recent-source';
 
-function useManifestRows(load: boolean, managed?: boolean) {
+type VersionList = { rows?: ManifestRow[]; stale?: boolean };
+
+function useManifestRows(enabled: boolean, deferred: boolean, managed?: boolean) {
   const cdn = capabilities.riotCdn;
-  const [rows, setRows] = useState(() => (load ? undefined : cdn ? manifestRows(cdn) : []));
+  const [list, setList] = useState<VersionList>(() => (enabled ? {} : { rows: cdn ? manifestRows(cdn) : [] }));
+  const [request, setRequest] = useState(enabled && !deferred ? 1 : 0);
+  function refresh() {
+    setList({});
+    setRequest((previous) => previous + 1);
+  }
   useEffect(() => {
-    if (!load) return;
+    if (!request) return;
     const controller = new AbortController();
     const ctx = context(managed ? AbortSignal.any([controller.signal, dialogSignal()]) : controller.signal);
     async function read() {
       try {
         const versions = await backend.manifestVersions!(ctx);
-        if (!ctx.signal.aborted) setRows(versionRows(versions));
+        if (!ctx.signal.aborted) setList({ rows: versionRows(versions), stale: versions.stale });
       } catch (error) {
         if (ctx.signal.aborted) return;
         console.warn('Riot CDN version list unavailable', error instanceof Error ? error.name : 'Unknown error');
-        setRows([]);
+        setList({ rows: [], stale: has('preselection') });
       }
     }
     void read();
     return () => controller.abort();
-  }, [load, managed]);
-  return rows;
+  }, [request, managed]);
+  return { ...list, refresh, setList, deferred: enabled && !request && !list.rows };
 }
 
 export default function ManifestForm({
@@ -58,25 +68,35 @@ export default function ManifestForm({
   existing,
   initialKey,
   storage,
+  startup: initial,
   resume,
   cancelRestore,
 }: EntryProps) {
   useLanguage();
   const supported = capabilities.riotCdn;
   const blocked = useTaskBlocked();
-  const rows = useManifestRows(!!supported?.versions && !initialKey && !existing, managed);
+  const [startup, setStartup] = useState(initial);
+  // 手动输入不查表。按版本启动使用检测返回的快照，失败后才另外读取候选供纠错。
+  const versions = useManifestRows(
+    !!supported?.versions && !initialKey && !existing,
+    !!initial && !(initial.cdn && initial.error),
+    managed,
+  );
+  const { rows } = versions;
   const history = useManifestHistory();
   const [draft, setDraft] = useState<ManifestDraft | undefined>(() =>
-    initialKey ? manifestDraft(identity(initialKey)) : undefined,
+    initialKey ? manifestDraft(identity(initialKey)) : initial && !initial.cdn ? startupDraft(initial) : undefined,
   );
   // 版本表只决定未操作过的表单用哪种输入方式，不能替换已填 ID 或选中的文件。
   const manual = draft ?? (rows?.length === 0 ? { game: '', lcu: '' } : undefined);
-  const [selected, setSelected] = useState<ManifestRow | undefined>(rows?.[0]);
-  const [bundle, setBundle] = useState('');
-  const [error, setError] = useState('');
+  const [selection, setSelected] = useState<ManifestRow | undefined>(rows?.[0]);
+  const selected = startup?.cdn ? selectedVersion(rows ?? [], startup.cdn) : selection;
+  const [bundle, setBundle] = useState(initial?.bundle_url ?? '');
+  const [error, setError] = useState(() => (initial?.error ? errorWithId(initial.error) : ''));
   const [checking, setChecking] = useState<{ signal: AbortSignal; restoreStart?: number }>();
   const busy = !!checking;
-  const [preferred, setPreferred] = useState(() => resume?.locale);
+  const [preferred, setPreferred] = useState(() => initial?.locale ?? resume?.locale);
+  const lastChoice = useRef<{ key: string; locale: string } | undefined>(undefined);
   const [confirm, setConfirm] = useState(resume?.mode === 'confirm');
   const [saved] = useState(startupSource);
   const [automatic, toggle] = useState(saved?.kind !== 'cdn' || saved.mode !== 'manual');
@@ -85,21 +105,33 @@ export default function ManifestForm({
   const [locale, pick] = useState(existing?.locale ?? '');
   const actions = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
-  useLayoutEffect(() => {
-    if (!managed && resume?.mode === 'auto') void submit(true);
-    return () => {
-      if (active.current) cancelRead(active.current, 'closed');
-    };
-  }, []);
   const checkLabel = t('检测可用性', 'Check availability');
   const same = result && opened.get(manifestKey(result))?.source_ref === result.source_ref;
   const other = result && !same && sameVersion(result);
   const current = result && source?.manifest?.source_ref === result.source_ref && source.locale === locale;
+  // 出错的分片地址不会回显。手动检测按当前可见的字段提交，允许用户留空使用默认地址。
+  const offered = startup?.error ? undefined : startup;
   const disabled =
-    !!current || busy || blocked || !supported || (result ? !locale || storage?.invalid : !manual && !selected);
-  function reset() {
+    !!current ||
+    busy ||
+    blocked ||
+    !supported ||
+    (result ? !locale || storage?.invalid : !offered && !manual && !selected);
+  useLayoutEffect(() => {
+    if (!managed && resume?.mode === 'auto') void submit(true);
+    else if (offered) void submit();
+    return () => {
+      if (active.current) cancelRead(active.current, 'closed');
+    };
+  }, []);
+  function reset(keepLocale = false) {
     if (active.current) cancelRead(active.current, 'selection');
-    setPreferred(undefined);
+    if (has('preselection') && result && locale) {
+      lastChoice.current = { key: manifestKey(result), locale };
+    }
+    if (startup?.cdn) setSelected(selected);
+    setStartup(undefined);
+    setPreferred(keepLocale ? locale || preferred : undefined);
     setConfirm(false);
     setResult(undefined);
     setError('');
@@ -107,20 +139,35 @@ export default function ManifestForm({
     pick('');
   }
   function edit(draft: ManifestDraft, error = '') {
-    reset();
+    reset(!!initial && !initial.cdn && !result);
     setDraft(draft);
     setError(error);
   }
   function restore(key: string) {
     edit(manifestDraft(identity(key)));
+    setPreferred(undefined);
     setBundle('');
   }
   async function inspect(ctx: ReturnType<typeof context>) {
     const input = manual ?? (selected && manifestDraft(selected));
-    if (!input) return;
-    const entry = await readCall(ctx, () => inspectDraft(input, bundle, ctx));
+    if (!offered && !input) return;
+    const checked = await readCall(ctx, () =>
+      offered ? inspectStartup(offered, ctx) : inspectDraft(input!, bundle, ctx),
+    );
     if (ctx.signal.aborted) return;
-    if (!manual && selected?.lcu && gameVersion(selected.version) !== gameVersion(entry.version))
+    const { versions: snapshot, stale, locale_error, ...entry } = checked;
+    if (startup?.cdn && snapshot) {
+      const candidates = versionRows(snapshot);
+      const row = selectedVersion(candidates, startup.cdn);
+      if (!row || manifestKey(row) !== manifestKey(entry))
+        throw new Error(
+          t('检测到的清单与所选版本不符，请重新选择。', 'The manifests differ from the selection. Choose again.'),
+        );
+      versions.setList({ rows: candidates, stale: snapshot.stale ?? stale });
+    } else if (startup?.cdn && versions.deferred) {
+      versions.setList({ rows: [{ ...entry, channel: startup.cdn === 'pbe' ? 'pbe' : 'live' }], stale });
+    }
+    if (!offered && !manual && selected?.lcu && gameVersion(selected.version) !== gameVersion(entry.version))
       throw new Error(
         t(
           '检测到的游戏版本与所选版本不符，请重新选择。',
@@ -132,19 +179,26 @@ export default function ManifestForm({
     // 重选文件或重新输入地址会清空表单状态。只在检测确认同一组合后恢复配音。
     const remembered = preferred ?? (saved?.kind === 'cdn' && saved.key === key ? saved.locale : undefined);
     setResult(entry);
-    if (remembered && !entry.locales.includes(remembered)) {
+    if (startup && locale_error) {
       pick('');
-      setError(
-        t(
-          `上次的配音 ${remembered} 已不可用，请重新选择。`,
-          `Audio ${remembered} is no longer available. Choose again.`,
-        ),
-      );
+      setError(errorWithId(locale_error));
       return;
     }
-    const choices = [remembered, previous?.locale, source?.locale, 'zh_CN', entry.locale];
-    const code = choices.find((code) => code && entry.locales.includes(code)) ?? entry.locales[0];
+    if (remembered && !entry.locales.includes(remembered)) {
+      pick('');
+      setError(t(`配音 ${remembered} 不可用，请重新选择。`, `Audio ${remembered} is unavailable. Choose again.`));
+      return;
+    }
+    const last = lastChoice.current;
+    const code = manifestLocale(
+      entry,
+      has('preselection'),
+      remembered,
+      last?.key === key ? last.locale : previous?.locale,
+      source?.locale,
+    );
     pick(code);
+    if (!code) return;
     return { entry, code };
   }
   async function submit(restoring = false) {
@@ -179,6 +233,7 @@ export default function ManifestForm({
       else if (!next && restoring && !signal.aborted) cancelRestore?.();
     } catch (reason) {
       if (!signal.aborted) {
+        if (startup?.cdn && versions.deferred) versions.refresh();
         if (manifest && expired(reason)) {
           if (manifest === existing) {
             setDraft(manifestDraft(manifest));
@@ -188,7 +243,7 @@ export default function ManifestForm({
           setResult(undefined);
           setPreferred(code);
         }
-        setError(permissionError(reason));
+        setError((startup?.cdn ? startup.cdn + ' · ' : '') + permissionError(reason));
       }
     } finally {
       if (active.current === controller) {
@@ -199,6 +254,7 @@ export default function ManifestForm({
   }
   function cancelCheck() {
     if (active.current) cancelRead(active.current, 'user');
+    if (startup?.cdn && versions.deferred) versions.refresh();
     setChecking(undefined);
     if (checking?.restoreStart !== undefined) cancelRestore?.();
   }
@@ -249,6 +305,7 @@ export default function ManifestForm({
           <ManifestPicker
             rows={rows ?? []}
             loading={rows === undefined}
+            loadVersions={versions.deferred && !!manual}
             selected={selected}
             manual={manual}
             paired={!supported || !!supported.pairs}
@@ -256,11 +313,39 @@ export default function ManifestForm({
             edit={edit}
             select={(row) => {
               if (!manual && row === selected) return;
+              if (versions.deferred) versions.refresh();
               reset();
               setSelected(row);
               setDraft(undefined);
             }}
           />
+          {versions.stale && (
+            <p role="status" className="warning">
+              {rows?.length
+                ? t(
+                    '刷新失败，当前只列出缓存的正式服版本。',
+                    'Refresh failed. Only cached live versions are shown.',
+                  )
+                : t(
+                    '版本列表暂不可用，可手动输入清单。',
+                    'The version list is unavailable. Enter manifests manually.',
+                  )}{' '}
+              <button
+                className="text-button"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (!manual) {
+                    reset();
+                    setSelected(undefined);
+                  }
+                  versions.refresh();
+                }}
+              >
+                {t('刷新', 'Refresh')}
+              </button>
+            </p>
+          )}
           <div>
             <div className="label">
               <label htmlFor="bundle">Bundle URL</label>
@@ -274,7 +359,8 @@ export default function ManifestForm({
               spellCheck={false}
               placeholder={t('留空使用 Riot 默认地址', 'Leave blank for the default Riot URL')}
               onChange={(e) => {
-                reset();
+                if (startup?.cdn && versions.deferred) versions.refresh();
+                reset(!!initial);
                 setBundle(e.target.value);
               }}
             />

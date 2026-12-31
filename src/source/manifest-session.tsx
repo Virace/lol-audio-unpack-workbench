@@ -3,6 +3,7 @@ import { gameVersion, manifestKey, type ManifestIdentity, type ManifestRow } fro
 import { RequestFailure } from '../shared/http';
 import type { ReactNode } from 'react';
 import type { RecentManifest } from './recent-source';
+import type { Preselection } from '../../contract/v1';
 
 export { opened };
 export type SourceProps = {
@@ -19,6 +20,7 @@ export type EntryProps = SourceProps & {
   existing?: CheckedManifest;
   initialKey?: string;
   resume?: RecentManifest;
+  startup?: Preselection;
   cancelRestore?: () => void;
 };
 

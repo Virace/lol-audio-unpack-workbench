@@ -30,7 +30,7 @@ const riotCdn = { manifests: [game], pairs: [{ game, lcu }] };
 
 返回 [ManifestVersions](index.ts) 的 `pairs` 数组，允许为空。各项为有序 GAME、LCU 配对，另有 `channel`，可选的单条 `pbe` 排在最前，其余为从新到旧的 `live`。两渠道可有相同补丁号。列表中的 `version` 可以只有主次号，完整版本看检测回执。见[示例](examples/riot-cdn.ts)。
 
-工作台使用本次列表，不拼接握手候选。本机握手的 `manifests` 和 `pairs` 均为空数组。刷新失败可沿用缓存的正式服候选，无可用候选返回 `{ "pairs": [] }`。空表、读取失败或响应无效时直接手填，不提示列表错误。清单检测和打开错误仍正常显示。
+工作台使用本次列表，不拼接握手候选。本机握手的 `manifests` 和 `pairs` 均为空数组。刷新失败可返回 `stale:true` 并沿用缓存的正式服候选，过期 PBE 不可用。页面显示旧表状态，允许刷新或手填。有效空表直接手填。未提供状态的旧服务仍可返回 `{ "pairs": [] }`。
 
 读取期间可随时手填或选文件，响应不覆盖已有输入和正在使用的来源。离开表单或关闭工作台时通过 `ctx.signal` 取消读取并忽略迟到响应。渠道不进入检测请求和历史。未声明能力的后端和旧页面继续使用握手列表。
 
@@ -74,6 +74,8 @@ const riotCdn = { manifests: [game], pairs: [{ game, lcu }] };
 - 按字节返回整数，范围为 1 至 `Number.MAX_SAFE_INTEGER`。任一文件大小未知或合计超出范围时省略该字段，保留原有的来源校验与错误处理。缺省表示未知，不填 0 或部分合计。公共资源 `map:0`、英雄、游戏目录和媒体库条目省略该字段。
 - 只使用已有清单信息，不为计算大小请求 Bundle。该值只描述资源包体量，不能用来推算本次传输量、读取进度或缓存命中。提示阈值由工作台决定。
 
+工作台仅对 CDN 中大小至少为 2 GiB 的非 Common 地图提示流量。首次确认后实际取得可用声音，当前端才记住用户已了解此类流量。取消、失败、空结果和切源后的迟到结果都不计。之后换图、换版本、换配音或缓存失效，地图旁仍提示可能消耗较多流量，不再弹窗。同一站点的本机端与网页端分别保存记录，存储不可用时仅在当前工作台会话内生效。后端无需增加字段或读取。
+
 [示例](examples/riot-cdn.ts)中的 GAME `71598DE0893FA296`，地图 22 的基础包为 2,752,779,717 字节。选择 `zh_CN` 时加上 165,682,656 字节，返回 `2918462373`。切到 `en_US` 时加上 146,579,614 字节，返回 `2899359331`。
 
 ### 最近使用的清单
@@ -104,6 +106,10 @@ const riotCdn = { manifests: [game], pairs: [{ game, lcu }] };
 | GAME 文件、LCU ID | multipart/form-data 的 `game_file` 和 `lcu_manifest_id` |
 | GAME ID、LCU 文件 | multipart/form-data 的 `game_manifest_id` 和 `lcu_file` |
 | 双文件 | multipart/form-data 的 `game_file` 和 `lcu_file` |
+
+本机同时声明 `setup`、`preselection` 和 `riotCdn` 时，首次通过 `inspectPreselection({preselection_id},ctx)` 将 `init.preselection.id` 发到同一检测入口。按版本启动可返回 `versions` 和 `stale`，页面沿用检测时的版本表并核对渠道、补丁和两侧 ID。指定配音不可用时返回 `locale_error`，保留已核实的候选，等待用户重新选择。
+
+手动清单预选只展示 `game_manifest`、`lcu_manifest` 中的 ID 或 `game_file`、`lcu_file` 中的文件名。修正一侧时，另一侧若为启动时指定的文件，用同一角色的 `game_preselection` 或 `lcu_preselection` 传启动标识，其余字段沿用上表。例如保留 GAME 文件并改 LCU ID 时在表单中给 `game_preselection` 和 `lcu_manifest_id`。服务只读取启动时为该角色指定的文件，HTTP 不接受本机清单路径。改用普通 ID 或上传文件后沿用原检测流程。
 
 本机分别限制每个文件和整体请求大小，两份文件合计最多 128 MiB，另计有界表单开销。沿用 `POST /api/open-manifest`，JSON 只含 `source_ref`、`locale`。路径型 `/api/open` 和[首次存储设置](operations.md#启动偏好和本机操作)不变。检索、批量、导出、任务及重跑须支持引用范围，不得将引用填入 `client`。
 

@@ -84,7 +84,7 @@ function ScanNotice({ state, range, retry }: Pick<TargetProps, 'state' | 'range'
   const total = requests.length;
   const online = useOnline();
   const [lobbyNotice, setLobbyNotice] = useState(false);
-  const filter = state.action === 'audit' ? '' : state.filter;
+  const { filter } = state;
   useLayoutEffect(() => {
     if (filter !== 'onlyLobby' || !maps) return setLobbyNotice(false);
     setLobbyNotice(true);

@@ -3,6 +3,7 @@ import { t } from '../shared/i18n';
 import { post } from './transport';
 import { extensions, methodName } from './bindings';
 import { httpPreview } from './http-preview';
+import { manifestUpload } from './manifest-upload';
 
 function operation<K extends ExtensionName>(key: K) {
   return (input: Operations<Blob>[K]['input'], context: CallContext) => post(key, input, context);
@@ -15,24 +16,8 @@ export function localBackend(): Backend<Blob> {
     describe: (context) => post('describe', {}, context),
     resources: (input, context) => post('resources', input, context),
     manifestVersions: (context) => post('manifest-versions', {}, context),
-    inspectManifest(input, ctx) {
-      if ('manifest_id' in input) return post('inspect-manifest', input, ctx);
-      const form = new FormData();
-      if ('game' in input) {
-        const { game, lcu, bundle_url } = input;
-        if ('manifest_id' in game && 'manifest_id' in lcu)
-          return post('inspect-manifest', { game, lcu, bundle_url }, ctx);
-        for (const role of ['game', 'lcu'] as const) {
-          const part = input[role];
-          if ('file' in part) form.append(role + '_file', new Blob([part.file]), role + '.manifest');
-          else form.append(role + '_manifest_id', part.manifest_id);
-        }
-      } else {
-        form.append('file', new Blob([input.file]), 'game.manifest');
-      }
-      if (input.bundle_url) form.append('bundle_url', input.bundle_url);
-      return post('inspect-manifest', form, ctx);
-    },
+    inspectManifest: (input, ctx) => post('inspect-manifest', manifestUpload(input), ctx),
+    inspectPreselection: (input, ctx) => post('inspect-manifest', manifestUpload(input), ctx),
     async open({ source_ref, locale, kind }, ctx) {
       if (kind === 'cdn') return post('open-manifest', { source_ref, locale }, ctx);
       const { scope, ...opened } = await post('open', { path: source_ref, locale }, ctx);

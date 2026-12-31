@@ -12,11 +12,12 @@ import { retryCover, showCover, useCoverStatus } from '../shell/Studio';
 import { SkinArrows } from '../skins/SkinGallery';
 import { PictureFeedback } from '../skins/SkinFeedback';
 import { SkinBadges } from '../skins/SkinRows';
-import { nameOf, type Skin } from '../skins/skin-model';
+import { audioEvidence, nameOf, type Skin } from '../skins/skin-model';
 import { loadSkinSharing, subjectReview, useReview } from '../skins/skin-session';
 import type { Search } from './search-session';
 
-const controls = createRoot(document.getElementById('cover-controls')!);
+const coverControls = document.getElementById('cover-controls')!;
+const controls = createRoot(coverControls);
 type ChangeSkin = (skin: number) => void;
 
 function CoverFeedback() {
@@ -66,9 +67,18 @@ function SkinCover({ model, current, change }: { model: Search; current: Skin; c
     )
       return;
     // 手动选中的共用款仍可作为起点。只跳过已核实没有独立音频的款式。
-    const available = (s: Skin) => !s.skin || evidence?.independent[s.skin]?.length !== 0;
-    const unique = skins.filter(available);
-    const choices = unique.length > 1 ? skins.filter((s) => s === current || available(s)) : skins;
+    const links = subjectReview(model)?.snapshot().family?.links;
+    const choices = skins.filter((s) => {
+      if (s === current || !s.skin) return true;
+      const proof = audioEvidence(
+        s.skin,
+        evidence,
+        classic,
+        links?.find((link) => classic && link.skin === s.skin),
+      );
+      return !proof.repeat && proof.sibling == null;
+    });
+    if (choices.length < 2) return;
     const index = choices.indexOf(current);
     change(choices[(index + delta + choices.length) % choices.length].skin);
   }
@@ -102,8 +112,12 @@ function SkinCover({ model, current, change }: { model: Search; current: Skin; c
                 skin={skin}
                 classic={classic}
                 special={model.entry.special}
-                shared={sharing?.independent[skin]?.length === 0 ? sharing.shared[skin] : undefined}
-                types={sharing?.independent[skin]}
+                {...audioEvidence(
+                  skin,
+                  sharing,
+                  classic,
+                  family?.links?.find((link) => classic && link.skin === skin),
+                )}
                 art
               />
             )
@@ -137,7 +151,10 @@ function SkinCover({ model, current, change }: { model: Search; current: Skin; c
 
 export function renderCover(model?: Search, selected?: Track, change?: ChangeSkin) {
   if (!has('cover')) return;
-  if (!model || searchMode === 'favorites' || model.entry.unavailable || model.signal.aborted) {
+  // 切库时保留当前游戏试听的封面和播放器位置，库内不读游戏图，也不允许在旧图上换肤。
+  coverControls.inert = searchMode === 'favorites';
+  if (coverControls.inert && model && !model.signal.aborted && selected) return;
+  if (!model || coverControls.inert || model.entry.unavailable || model.signal.aborted) {
     controls.render(null);
     return showCover(null);
   }

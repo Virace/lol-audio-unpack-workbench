@@ -4,8 +4,9 @@ import { t } from '../shared/i18n';
 import { directories } from '../shared/paths';
 import { updateAvailability } from './ExportButton';
 import { globalProgress } from './TaskProgress';
-import { confirmCancel, confirmRepeat } from './TaskConfirmation';
-import { updateTask, batchFinished, refreshHistory } from '../batch/batch';
+import { clearReceipt, publishReceipt } from './TaskReceipt';
+import { confirmCancel, confirmRepeat, confirmRetry } from './TaskConfirmation';
+import { updateTask, refreshHistory } from '../batch/batch';
 import { active, canSaveOne, historyError, statusText, taskLabel } from './task-view';
 import { operations } from '../shared/operations';
 import { capabilities, has, lifetime } from '../shared/runtime';
@@ -15,6 +16,7 @@ import type { Task, TaskRecord, TaskResult } from './task-types';
 type Host = {
   task: Task | null;
   history: () => void;
+  showLibrary: () => void;
   settings: { open_after_export: boolean; output: string };
   openFolder: (path: string, file?: string) => void;
 };
@@ -55,24 +57,19 @@ function announceResult(ctx: Host, task: Task, batch: boolean) {
   const result = task.result;
   if (has('library') && (result?.action === 'archive' || result?.action === 'export'))
     window.dispatchEvent(new Event('library-changed'));
-  if (task.status === 'cancelled' && !result?.history_error && !task.history_error) return;
-  const failed = task.status === 'failed' || task.status === 'partial';
-  const message = () => {
-    const issue = historyError(result) || historyError(task);
-    if (issue) return issue + requestSuffix(task.request_id);
-    if (failed)
-      return (
-        statusText(task.status) +
-        (has('history') && has('batch')
-          ? t('，请查看批量处理中的任务记录', '. See Task history in Batch.')
-          : requestSuffix(task.request_id))
-      );
-    return result?.output ? t('导出完成', 'Export complete') : taskLabel(task) + ' · ' + statusText(task.status);
-  };
+  if (task.action === 'audit') return;
   const open =
-    canOpenFolder() && result?.output && task.status === 'ok' ? () => openResult(ctx, result) : undefined;
-  if (batch) batchFinished(message, open);
-  else toast(message(), open);
+    canOpenFolder() && task.action === 'export' && (result?.folder || result?.output)
+      ? () => openResult(ctx, result)
+      : undefined;
+  const details = has('history') && has('batch') ? ctx.history : undefined;
+  const library =
+    has('library') && (task.action === 'archive' || result?.targets?.some((row) => row.originals))
+      ? ctx.showLibrary
+      : undefined;
+  publishReceipt(task, { open, details, library });
+  if ((task.kind === 'batch') !== batch && task.status !== 'cancelled')
+    toast(taskLabel(task) + ' · ' + statusText(task.status), open);
 }
 
 export function taskController(ctx: Host, inBatch: () => boolean) {
@@ -119,6 +116,7 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
     clearTimeout(timer);
     const old = ctx.task;
     ctx.task = task;
+    clearReceipt(task?.id);
     render();
     if (task && (active(task) || task.side_busy)) timer = window.setTimeout(poll, task.disconnected ? 2000 : 450);
     if (task && !active(task) && (task.id === ownTask || (ownSubmission && task.submission === ownSubmission))) {
@@ -225,10 +223,17 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
   }
 
   async function retry(record: TaskRecord, failedOnly: boolean) {
-    if (!has('retry') || ctx.task?.id !== record.task_id)
+    if (
+      !has('retry') ||
+      ctx.task?.id !== record.task_id ||
+      record.action === 'audit' ||
+      ctx.task.action === 'audit'
+    )
       throw new Error(
         t('当前任务已变化，请重新选择任务记录', 'The task has changed. Select it again in Task history.'),
       );
+    if (failedOnly ? !ctx.task.retryable : !(await confirmRetry(record, ctx.task))) return;
+    if (lifetime.aborted || ctx.task?.id !== record.task_id || blocked()) return;
     const run = failedOnly ? operations.retryFailed : operations.retry;
     return submit(() => run({ id: record.task_id }));
   }
@@ -271,7 +276,7 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
   }
 
   async function repeat(record: TaskRecord) {
-    if (blocked() || !has('history') || !record.repeatable) return;
+    if (blocked() || !has('history') || !record.repeatable || record.action !== 'export') return;
     const { id } = record;
     if (!id)
       throw new Error(t('这条任务记录已不存在，请刷新列表', 'This record no longer exists. Refresh the list.'));
@@ -301,6 +306,7 @@ export function taskController(ctx: Host, inBatch: () => boolean) {
       () => {
         ++generation;
         clearTimeout(timer);
+        clearReceipt();
         channel?.close();
       },
       { once: true },

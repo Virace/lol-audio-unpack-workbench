@@ -4,14 +4,14 @@ import { errorWithId, type ErrorRecord } from '../shared/http';
 import { t, useLanguage } from '../shared/i18n';
 import { has } from '../shared/runtime';
 import { phone } from '../shared/phone';
-import type { SourceProps } from '../source/manifest-session';
+import type { Source } from '../shared/game-source';
 import SourcePage from '../source/SourcePage';
 import './native-source.css';
 
 export type NativeProps = {
   boot?: Boot;
   message?: ErrorRecord;
-  attach: SourceProps['attach'];
+  attach: (source: Source, manual?: boolean, remember?: boolean) => void;
   choose: (target?: 'folder') => Promise<void>;
   preferences: (page?: 'delivery') => void;
   openLibrary: () => void;
@@ -30,7 +30,10 @@ export function NativeSources({
   connected,
 }: NativeProps & { blocked: boolean; connected: boolean }) {
   useLanguage();
-  const [view, setView] = useState<'home' | 'cdn'>(phone ? 'cdn' : 'home');
+  const [startup, setStartup] = useState(() =>
+    boot?.preselection?.kind === 'cdn' ? boot.preselection : undefined,
+  );
+  const [view, setView] = useState<'home' | 'cdn'>(phone || startup ? 'cdn' : 'home');
   const [discovering, setDiscovering] = useState(false);
   if (!boot) {
     return connected ? (
@@ -49,7 +52,10 @@ export function NativeSources({
       : message && errorWithId(message);
 
   async function change(next: 'home' | 'folder' | 'cdn') {
-    if (next === 'home') return setView(next);
+    if (next === 'home') {
+      setStartup(undefined);
+      return setView(next);
+    }
     if (disabled) return;
     if (next === 'cdn') return setView(next);
     setDiscovering(true);
@@ -86,7 +92,12 @@ export function NativeSources({
         ) : (
           !incompatible && (
             <div inert={!connected}>
-              <NativeManifest key={boot.paths.root} boot={boot} attach={attach} />
+              <NativeManifest
+                key={boot.paths.root}
+                boot={boot}
+                attach={(source) => attach(source, true, !startup)}
+                startup={startup}
+              />
             </div>
           )
         )}

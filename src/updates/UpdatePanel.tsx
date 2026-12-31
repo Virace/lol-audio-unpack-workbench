@@ -20,8 +20,8 @@ function message(status: LauUpdateStatus) {
       return matchesAsset(status)
         ? t('有新版本', 'Update available') + ' · ' + status.release.version
         : t(
-            '无法确认当前线路的匹配包，请换线或重试。',
-            'Could not confirm a matching package. Change route or retry.',
+            '无法确认便携包或下载地址与本次更新匹配，请重新检查。',
+            'Could not verify the portable archive or download URL for this update. Check again.',
           );
     case 'up_to_date':
       return t('已是最新版本', 'Up to date');

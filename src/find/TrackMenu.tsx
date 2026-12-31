@@ -4,6 +4,7 @@ import { Icon, type IconName } from '../shared/Icon';
 import { copyText } from '../shared/dialog';
 import { t, useLanguage } from '../shared/i18n';
 import { capabilities, has } from '../shared/runtime';
+import { formats, type ExportFormat } from '../delivery/formats';
 import { Locked, originalHint } from '../shared/Locked';
 
 type Options = {
@@ -21,7 +22,8 @@ type Options = {
   canExport: boolean;
   singleSave: boolean;
   quickCount: number;
-  quickWav: () => void;
+  quickFormat: ExportFormat;
+  quickExport: () => void;
   play: () => void;
   choose: () => void;
   collect: () => void;
@@ -40,6 +42,10 @@ menu.ontoggle = () => {
 function TrackMenu({ options }: { options: Options }) {
   const lang = useLanguage();
   const { id, lobby, names, checked, favorite, playable, playing, loading } = options;
+  const { quickFormat, quickCount } = options;
+  const quickLabel = checked
+    ? t(`快导已选 ${quickCount} 条`, `Quick export ${quickCount} selected`)
+    : t('快导此条', 'Quick export this sound');
   const label = lobby ? t('英雄 ID', 'Champion ID') : t('媒体 ID', 'Media ID');
   useLayoutEffect(() => {
     const { x, y, target } = options;
@@ -138,8 +144,7 @@ function TrackMenu({ options }: { options: Options }) {
             />
           )}
           {!has('setup') &&
-            (!capabilities.delivery.targets.includes('task') ||
-              !capabilities.delivery.formats.includes('wav')) && (
+            (!capabilities.delivery.targets.includes('task') || !capabilities.delivery.formats.length) && (
               <Locked menu icon="bolt" label={t('快速导出 WAV', 'Quick export WAV')} />
             )}
           {has('favorites') &&
@@ -150,14 +155,15 @@ function TrackMenu({ options }: { options: Options }) {
             )}
           {options.canExport &&
             capabilities.delivery.targets.includes('task') &&
-            capabilities.delivery.formats.includes('wav') &&
+            capabilities.delivery.formats.includes(quickFormat) &&
             !options.singleSave &&
             item(
               'bolt',
-              options.quickCount > 1
-                ? t(`快速导出 WAV（${options.quickCount} 条）`, `Quick export WAV (${options.quickCount})`)
-                : t('快速导出 WAV', 'Quick export WAV'),
-              options.quickWav,
+              quickLabel +
+                ' · ' +
+                formats[quickFormat] +
+                (capabilities.delivery.keepOgg && quickFormat === 'wav' ? ' / OGG' : ''),
+              options.quickExport,
             )}
           {!!capabilities.delivery.formats.length &&
             item(

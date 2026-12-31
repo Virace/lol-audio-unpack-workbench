@@ -130,7 +130,7 @@ function DirectExport({
         group_type: options.organized && group_type,
         group_event: options.organized && group_event,
         zip: options.zip,
-        unique_only: options.unique_only,
+        unique_only: false,
         filename: single && options.filename ? options.filename : undefined,
         naming_language: options.labels === 'ui' ? lang : options.labels,
         name_language: !has('gameNames') ? undefined : options.names === 'ui' ? lang : options.names,
@@ -295,7 +295,6 @@ function DirectExport({
               options={options}
               onChange={setOptions}
               single={single}
-              champion={items.some(({ scope }) => !!scope.champion)}
               disabled={disabled}
               forceZip={options.organized || format === 'both' || (plan?.result?.files.length ?? 0) > 1}
             />

@@ -1,6 +1,6 @@
 import { capabilities, has } from '../shared/runtime';
 import { Locked } from '../shared/Locked';
-import { formats, samples, type ExportFormat, type SampleFormat } from './formats';
+import { formats, samples, oggNote, type ExportFormat, type SampleFormat } from './formats';
 import { settings } from '../settings/preferences';
 import { t, useLanguage } from '../shared/i18n';
 
@@ -83,6 +83,7 @@ export function DeliveryFields({
         onChange={(format) => onChange({ ...values, format })}
       />
       <div id="samples" hidden={values.format === 'wem'}>
+        {capabilities.delivery.keepOgg && <small>{oggNote()}</small>}
         <SelectBox
           id="sampling"
           label={t('WAV 采样格式', 'WAV sample format')}
@@ -118,7 +119,7 @@ export function DeliveryFields({
       {!has('setup') && !capabilities.delivery.targets.includes('task') && (
         <Locked label={t('原件使用硬链接', 'Use hard links for originals')} />
       )}
-      {capabilities.delivery.targets.includes('task') && (
+      {capabilities.delivery.targets.includes('task') && has('library') && (
         <div id="link-option" hidden={values.format === 'wav' || alongside}>
           <label>
             <input

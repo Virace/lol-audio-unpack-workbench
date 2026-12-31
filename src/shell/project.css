@@ -333,7 +333,7 @@ body[data-theme='hextech'] .project-body h2 {
     display: inline-flex;
     align-items: center;
     height: 36px;
-    width: auto;
+    width: 9em;
     font-size: 13px;
     font-weight: 600;
   }

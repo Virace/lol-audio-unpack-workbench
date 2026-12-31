@@ -26,7 +26,7 @@ import type { settings } from '../settings/preferences';
 export type TrackActionContext = {
   settings: typeof settings;
   deliver(items: SelectionItem[], format: ExportFormat, picked?: boolean, favorites?: boolean): void;
-  quickWav(items: SelectionItem[]): void;
+  quickExport(items: SelectionItem[]): void;
   allowed(count: number): boolean;
   blocked(): boolean;
 };
@@ -100,17 +100,22 @@ export function trackActions(
   function inspect() {
     const current = view();
     const { model, selected, favoriteFocus, favoriteParameters } = current;
-    const row = searchMode === 'find' ? selected : favoriteFocus;
+    const row = favoriteFocus ?? selected;
     const track = row?.t;
     renderExport();
-    renderCover(model, selected?.t, changeSkin);
-    renderDetails(row, !!model?.mixed, searchMode === 'favorites', !!model?.busy);
+    renderCover(favoriteFocus ? undefined : model, selected?.t, changeSkin);
+    renderDetails(
+      row,
+      !favoriteFocus && !!model?.mixed,
+      !!favoriteFocus || (!row && searchMode === 'favorites'),
+      !!model?.busy,
+    );
     if (!track || !row) {
       stop();
       return;
     }
     if (favoriteFocus) favoriteParameters?.select(track);
-    else model?.parameters.select(track);
+    else if (searchMode === 'find') model?.parameters.select(track);
     mountPlayer($('player'), favoriteFocus ? track : favoriteTrack(row), onAudio, toast);
   }
 
@@ -119,14 +124,14 @@ export function trackActions(
     const library = searchMode === 'favorites';
     if (!library && (!model || (model.busy && !model.empty))) return renderActions();
     const count = library ? favoriteSelectionCount() : chosen.size;
-    const t = library ? favoriteFocus?.t : model?.review && !count ? undefined : selected?.t;
+    const row = library ? favoriteFocus : favoriteFocus || (model?.review && !count) ? undefined : selected;
     renderActions({
       library,
-      index: (library ? favoriteFocus : selected)?.index,
+      index: row?.index,
       total: library ? favoriteRows.length : rows.length,
       count,
-      track: t,
-      review: !!model?.review,
+      track: row?.t,
+      review: !library && !!model?.review,
       onReview: toggleReview,
       onExport() {
         if (library !== (searchMode === 'favorites')) return;
@@ -135,7 +140,7 @@ export function trackActions(
           const items = favoriteSelection();
           deliverFavorites(items.length ? items : favoriteFocus ? [favoriteFocus.t] : []);
         } else if (chosen.size) deliver([...chosen.values()], true);
-        else if (selected) exportOne(selected);
+        else if (!favoriteFocus && selected) exportOne(selected);
       },
     });
   }
@@ -164,7 +169,9 @@ export function trackActions(
       if (signal.aborted || !target.isConnected || (library ? favoriteRows : view().rows)[index] !== row) return;
       action();
     };
-    const quickCount = checked ? (library ? favoriteSelectionCount() : chosen.size) : 1;
+    // 同一位置可挂多个事件。菜单标为“已选”时，即使只勾了一条也不能改用右键行的事件。
+    const selection = () => (library ? favoriteSelection() : [...chosen.values()]);
+    const tracks = checked ? selection() : [library ? t : exportTrack(row)];
     openTrackMenu({
       x: event.clientX,
       y: event.clientY,
@@ -186,17 +193,14 @@ export function trackActions(
       collect: guarded(() => {
         if (has('favorites')) toggleFavorite(library ? t : favoriteTrack(row));
       }),
-      quickCount,
-      quickWav: guarded(() => {
-        const tracks =
-          quickCount > 1
-            ? library
-              ? favoriteSelection()
-              : [...chosen.values()]
-            : [library ? t : exportTrack(row)];
-        if (tracks.length !== quickCount)
+      quickCount: tracks.length,
+      quickFormat: ctx.settings.format,
+      quickExport: guarded(() => {
+        if (ctx.blocked() || !ctx.allowed(tracks.length) || !tracks.length) return;
+        const current = checked ? selection() : tracks;
+        if (current.length !== tracks.length || current.some((track, i) => track !== tracks[i]))
           return toast(tr('勾选已变化，请重新选择', 'The selection changed. Select the sounds again.'));
-        ctx.quickWav(tracks);
+        ctx.quickExport(tracks);
       }),
       deliver: guarded(() => (library ? deliverFavorites([t]) : exportOne(row))),
     });

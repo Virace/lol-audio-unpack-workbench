@@ -4,7 +4,7 @@ import { localizedError, requestSuffix, type ErrorRecord } from '../shared/http'
 import { t, type Language } from '../shared/i18n';
 import type { Row, SelectionItem, Track } from '../shared/track-types';
 
-export type Entry = CatalogEntry & { numbers?: number[] };
+export type Entry = CatalogEntry;
 export type Target = { id: string; label: string; count: number; entry: Entry };
 export type Edition = { id: string; locale: string; patch?: string | null; label: string; count: number };
 export type Directory = { targets: Target[]; versions: Edition[] };
@@ -54,7 +54,6 @@ export type Filters = {
   group: string;
   version: string;
   locale: string;
-  mode: '' | 'ordinary' | 'classic' | 'map';
   section: string;
   skins: number[];
   kind: Track['type'];
@@ -70,7 +69,6 @@ export function initialFilters(): Filters {
     group: '',
     version: '',
     locale: '',
-    mode: '',
     section: '',
     skins: [],
     kind: 'ALL',
@@ -84,8 +82,8 @@ export function editionKey(edition: Edition) {
   return settings.ignore_revision && edition.patch ? edition.patch : edition.id;
 }
 
-export function directoryQuery({ version, locale, mode }: Filters) {
-  return { version, locale, mode, group_modes: true };
+export function directoryQuery({ version, locale }: Filters) {
+  return { version, locale, group_modes: true };
 }
 
 export function pageQuery(filters: Filters) {

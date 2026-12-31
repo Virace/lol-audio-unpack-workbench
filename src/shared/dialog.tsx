@@ -15,12 +15,23 @@ const dialogRoot = createRoot(dialog);
 const notice = document.getElementById('notice')!;
 const notices = createRoot(notice);
 const Footer = createContext<HTMLElement | null>(null);
+const Commit = createContext<((active: boolean) => void) | null>(null);
 let timer: number;
 let sequence = 0;
 let session = new AbortController();
 
 // close 事件在下一帧派发。关闭或替换时先同步通知等待授权的操作，避免迟到结果作用于新弹窗。
 export const dialogSignal = () => session.signal;
+
+/** 本机提交开始后，关闭弹窗不能撤销写入。只在提交期间同时禁用关闭和 Esc。 */
+export function useDialogCommit(active: boolean) {
+  const setCommitting = useContext(Commit);
+  useLayoutEffect(() => {
+    if (!active || !setCommitting) return;
+    setCommitting(true);
+    return () => setCommitting(false);
+  }, [active, setCommitting]);
+}
 
 export async function copyText(value: string) {
   try {
@@ -136,16 +147,17 @@ function DialogContent({
 }) {
   useLanguage();
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const [committing, setCommitting] = useState(false);
   useLayoutEffect(() => {
     // Esc 与关闭按钮同步撤销本次调用，不能等下一帧 close 事件后才中断清单读取。
     const cancel = (event: Event) => {
       if (event.defaultPrevented) return;
       event.preventDefault();
-      if (!locked) closeDialog();
+      if (!locked && !committing) closeDialog();
     };
     dialog.addEventListener('cancel', cancel);
     return () => dialog.removeEventListener('cancel', cancel);
-  }, [locked]);
+  }, [locked, committing]);
   return (
     <>
       <header className="modal-hd">
@@ -156,13 +168,16 @@ function DialogContent({
           aria-label={t('关闭', 'Close')}
           id="close"
           hidden={locked}
+          disabled={committing}
           onClick={closeDialog}
         >
           <Icon name="close" />
         </button>
       </header>
       <section className="modal-body">
-        <Footer.Provider value={host}>{children}</Footer.Provider>
+        <Commit.Provider value={setCommitting}>
+          <Footer.Provider value={host}>{children}</Footer.Provider>
+        </Commit.Provider>
       </section>
       <DialogProblem />
       <footer ref={setHost} className="modal-ft">

@@ -1,3 +1,5 @@
+import { TaskReceipt } from '../tasks/TaskReceipt';
+import { useMobileFind } from './MobileFind';
 import { errorText } from '../shared/http';
 import { formatNumber, t as tr, uiLocale, useLanguage } from '../shared/i18n';
 import { subjectName } from '../shared/labels';
@@ -203,13 +205,26 @@ function EmptyDetails({ library }: { library: boolean }) {
   );
 }
 
+function SelectionReceipt() {
+  const compact = useMobileFind();
+  return (
+    <>
+      <TaskReceipt />
+      {compact && createPortal(<TaskReceipt compact />, document.getElementById('find')!)}
+    </>
+  );
+}
+
 export function renderDetails(row: Row | undefined, mixed: boolean, library: boolean, busy: boolean) {
   details.render(
-    row ? (
-      <Details key={row.t.key} row={row} mixed={mixed} />
-    ) : (
-      (library || !busy) && <EmptyDetails library={library} />
-    ),
+    <>
+      <SelectionReceipt />
+      {row ? (
+        <Details key={row.t.key} row={row} mixed={mixed} />
+      ) : (
+        (library || !busy) && <EmptyDetails library={library} />
+      )}
+    </>,
   );
 }
 

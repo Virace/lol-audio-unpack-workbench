@@ -5,11 +5,22 @@ import { clearLibraryPortraits } from '../shared/common';
 import { refreshText, t, useLanguage } from '../shared/i18n';
 import { localizedMessage } from '../shared/http';
 import { cleanPath, directories } from '../shared/paths';
-import { closeDialog, DialogFooter, dialogSignal, PathField, problem, showDialog, toast } from '../shared/dialog';
+import {
+  closeDialog,
+  DialogFooter,
+  dialogSignal,
+  PathField,
+  problem,
+  showDialog,
+  toast,
+  useDialogCommit,
+} from '../shared/dialog';
 import { Icon } from '../shared/Icon';
 import { DeliveryFields, deliveryPreferences } from '../delivery/DeliveryFields';
 import { OutputDevices } from '../player/OutputDevices';
 import { commitPreferences, settings } from './preferences';
+import { exportChoice, lobbyChoice, mapNotice } from './operation-choices';
+import { applyLibrarySelection, setupRevision } from './native-startup';
 import { nameFallback } from '../shared/game-names';
 import { explainNames } from '../shared/GameNameToggle';
 import { appearance, restoreLayout } from '../shell/Studio';
@@ -18,6 +29,7 @@ import { SettingsHelp } from './SettingsHelp';
 import { UpdatePanel } from '../updates/UpdatePanel';
 import { migrationView, OutputField, useOutput, type Boot } from './setup';
 import type { TaskContext } from '../tasks/task-types';
+import type { Diagnostics } from '../../contract/v1';
 import './settings.css';
 
 type LibraryContext = Pick<TaskContext, 'blocked'>;
@@ -26,10 +38,11 @@ type SettingsContext = LibraryContext &
     refresh: (page: Page) => void;
   };
 
-function LibraryDialog({ ctx }: { ctx: LibraryContext }) {
+function LibraryDialog({ ctx, boot }: { ctx: LibraryContext; boot?: Boot }) {
   useLanguage();
   const [root, setRoot] = useState('');
   const [pending, setPending] = useState(false);
+  useDialogCommit(pending);
 
   async function connect() {
     if (ctx.blocked())
@@ -41,13 +54,12 @@ function LibraryDialog({ ctx }: { ctx: LibraryContext }) {
           ),
         ),
       );
+    const signal = dialogSignal();
     setPending(true);
     try {
-      await operations.setup({ action: 'library', root: cleanPath(root) });
-      // 跨库切换后旧的播放凭据和选择都应作废。仅本次刷新强制进入媒体库。
-      history.replaceState({ openLibrary: true }, '');
-      location.reload();
+      await applyLibrarySelection(operations, boot, cleanPath(root), signal);
     } catch (error) {
+      if (signal.aborted) return;
       setPending(false);
       problem(error);
     }
@@ -58,6 +70,7 @@ function LibraryDialog({ ctx }: { ctx: LibraryContext }) {
       <PathField
         label={t('媒体库或存储目录', 'Library or storage folder')}
         id="existing-library"
+        disabled={pending}
         value={root}
         onChange={setRoot}
         hint={t(
@@ -72,7 +85,7 @@ function LibraryDialog({ ctx }: { ctx: LibraryContext }) {
         )}
       </p>
       <DialogFooter>
-        <button className="btn btn-sec" id="cancel-library" onClick={closeDialog}>
+        <button className="btn btn-sec" id="cancel-library" disabled={pending} onClick={closeDialog}>
           {t('取消', 'Cancel')}
         </button>
         <button className="btn btn-primary" id="use-library" disabled={pending} onClick={connect}>
@@ -83,18 +96,12 @@ function LibraryDialog({ ctx }: { ctx: LibraryContext }) {
   );
 }
 
-export function openLibrary(ctx: LibraryContext) {
-  showDialog(() => t('打开已有媒体库', 'Open existing library'), <LibraryDialog ctx={ctx} />);
+export function openLibrary(ctx: LibraryContext, boot?: Boot) {
+  showDialog(() => t('打开已有媒体库', 'Open existing library'), <LibraryDialog ctx={ctx} boot={boot} />);
 }
 
 type Page = 'general' | 'player' | 'delivery';
 type Section = Page | 'appearance' | 'help';
-type Diagnostics = {
-  level: 'error' | 'warning' | 'info' | 'debug';
-  issue?: string;
-  issue_type?: string;
-  folder: string;
-};
 type ChoiceProps<K extends string> = {
   id: string;
   label: string;
@@ -134,6 +141,7 @@ function editablePreferences() {
     open_after_export,
     save_visible,
     save_preview,
+    separate,
   } = settings;
   return {
     display_names,
@@ -153,6 +161,7 @@ function editablePreferences() {
     open_after_export,
     save_visible,
     save_preview,
+    separate,
   };
 }
 
@@ -170,7 +179,9 @@ type Props = {
 
 function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSaved }: Props) {
   useLanguage();
-  const persistent = has('profile') || has('browserPreferences');
+  const canChoose = has('setup') && has('sharing') && has('batch') && capabilities.delivery.multiple === true;
+  const canLobby = has('setup') && has('batch') && has('lobby') && capabilities.delivery.multiple === true;
+  const persistent = has('profile') || has('browserPreferences') || canChoose || canLobby;
   const region = capabilities.preview.region && capabilities.preview.seek;
   const pages: [Section, string][] = [
     ['general', t('常规', 'General')],
@@ -213,9 +224,20 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
     return pages.some(([key]) => key === initialPage) ? initialPage : 'general';
   });
   const [draft, setDraft] = useState(editablePreferences);
+  const canWarn =
+    !!capabilities.riotCdn && capabilities.targets.includes('map') && (has('setup') || has('browserPreferences'));
+  const [initialMap] = useState(() => (canWarn ? mapNotice.get() : 'ask'));
+  const [initialBatch] = useState(() => (canChoose ? exportChoice.get() : 'ask'));
+  const [initialLobby] = useState(() => (canLobby ? lobbyChoice.get() : 'ask'));
+  const [lobby, setLobby] = useState(initialLobby);
+  const [notice, setNotice] = useState(initialMap);
+  const [batch, setBatch] = useState(initialBatch);
   const [delivery, setDelivery] = useState(deliveryPreferences);
+  const [savedLogs, setSavedLogs] = useState(logs);
   const [level, setLevel] = useState(logs?.level ?? 'warning');
   const [pending, setPending] = useState(false);
+  const committingStorage = !!boot && pending && (value !== boot.custom || !!boot.outputError);
+  useDialogCommit(committingStorage);
   const { theme, color_mode, adaptive_color } = draft;
   useLayoutEffect(() => {
     appearance({ theme, color_mode, adaptive_color });
@@ -281,7 +303,10 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
     const signal = dialogSignal();
     setPending(true);
     try {
-      if (logs && level !== logs.level) await operations.diagnostics({ level });
+      if (savedLogs && level !== savedLogs.level) {
+        const revision = savedLogs.settings_revision;
+        setSavedLogs(await operations.diagnostics({ level, ...(revision && { settings_revision: revision }) }));
+      }
       const changedNames = draft.display_names !== settings.display_names;
       const changedDensity = draft.dense !== settings.dense;
       await commitPreferences({ ...draft, ...delivery });
@@ -292,15 +317,23 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
       if (changedNames) refreshText();
       if (signal.aborted) appearance(settings);
       if (boot && (value !== boot.custom || boot.outputError)) {
-        const result = await operations.setup({ action: 'output', root: value });
+        if (signal.aborted) return;
+        const result = await operations.setup({ action: 'output', root: value, ...setupRevision(boot) });
+        if (signal.aborted) return;
         if (result.moving) return migrationView(() => ctx.refresh('delivery'));
         if (settings.library !== result.paths.library) clearLibraryPortraits();
         Object.assign(settings, result.paths);
       }
-      if (!signal.aborted) closeDialog();
+      if (!signal.aborted) {
+        closeDialog();
+        if (notice !== initialMap) mapNotice.save(notice);
+        if (batch !== initialBatch) exportChoice.save(batch);
+        if (lobby !== initialLobby) lobbyChoice.save(lobby);
+      }
       onSaved();
       if (changedNames) explainNames();
     } catch (error) {
+      if (boot && signal.aborted) return;
       setPending(false);
       problem(error);
     }
@@ -318,6 +351,18 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
         />
       </nav>
       <section id="pref-general" hidden={page !== 'general'}>
+        {canWarn && (
+          <label className="pref-option">
+            <span>{t('加载大量游戏资源前提醒我', 'Warn me before loading large game resources')}</span>
+            <input
+              id="warn-large-map"
+              type="checkbox"
+              role="switch"
+              checked={notice === 'ask'}
+              onChange={(event) => setNotice(event.currentTarget.checked ? 'ask' : 'skip')}
+            />
+          </label>
+        )}
         {boot && has('library') && (
           <Choice
             id="startup-source"
@@ -419,13 +464,39 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
       </section>
       {persistent && (
         <section id="pref-delivery" hidden={page !== 'delivery'}>
+          {canChoose && (
+            <Choice
+              id="batch-audio"
+              label={t('批量处理共用音频', 'Shared audio in batches')}
+              labels={{
+                ask: t('每次询问', 'Ask every time'),
+                unique: t('仅独有音频', 'Unique audio only'),
+                include: t('包含共用音频', 'Include shared audio'),
+              }}
+              value={batch}
+              onChange={setBatch}
+            />
+          )}
+          {canLobby && (
+            <Choice
+              id="batch-lobby-choice"
+              label={t('批量处理大厅音频', 'Lobby audio in batches')}
+              labels={{
+                ask: t('每次询问', 'Ask every time'),
+                include: t('包含', 'Include'),
+                exclude: t('排除', 'Exclude'),
+              }}
+              value={lobby}
+              onChange={setLobby}
+            />
+          )}
           {boot && <OutputField boot={boot} value={root} onChange={setRoot} output={output} />}
           {boot && has('library') && (
-            <button className="btn btn-sec btn-xs" id="switch-library" onClick={() => openLibrary(ctx)}>
+            <button className="btn btn-sec btn-xs" id="switch-library" onClick={() => openLibrary(ctx, boot)}>
               {t('打开已有媒体库…', 'Open existing library…')}
             </button>
           )}
-          {boot && has('autoSave') && (
+          {boot && (has('autoSave') || has('retainWem')) && (
             <div>
               <Choice
                 id="auto-save"
@@ -441,11 +512,16 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
                 }
               />
               <small className="pref-note" id="auto-note">
-                {draft.save_visible &&
-                  t(
-                    '滚动列表也会保存原件，可能占用较多空间。',
-                    'Scrolling the list will also save originals and may use more disk space.',
-                  )}
+                {has('retainWem')
+                  ? t(
+                      '浏览或试听时仅保留已完整读取的 WEM，不额外下载。收藏单独标记。',
+                      'Keep complete WEM files read while browsing or playing, without extra downloads. Favorites are separate.',
+                    )
+                  : draft.save_visible &&
+                    t(
+                      '滚动列表也会保存原件，可能占用较多空间。',
+                      'Scrolling the list will also save originals and may use more disk space.',
+                    )}
               </small>
             </div>
           )}
@@ -463,6 +539,12 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
             onChange={setDelivery}
             organized={!!boot || !!capabilities.delivery.zip}
           />
+          {has('batch') &&
+            toggle(
+              'separate',
+              'separate',
+              t('批量导出时按来源保留副本', 'Keep separate copies by source in batch exports'),
+            )}
           {boot &&
             has('folder') &&
             directories.desktop &&
@@ -518,7 +600,7 @@ function SettingsDialog({ ctx, boot, logs, profileDirectory, initialPage, onSave
         )}
       </section>
       <DialogFooter>
-        <button className="btn btn-sec" id="cancel-settings" onClick={closeDialog}>
+        <button className="btn btn-sec" id="cancel-settings" disabled={committingStorage} onClick={closeDialog}>
           {t('取消', 'Cancel')}
         </button>
         <button className="btn btn-primary" id="save" disabled={invalid || pending} onClick={save}>

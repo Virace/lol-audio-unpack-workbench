@@ -10,6 +10,7 @@ import { directories, displayFolder } from '../shared/paths';
 import { active, historyError, progressCount, statusText, targetCount, taskLabel } from './task-view';
 import { date, optionsFor, scopeRows, text, type Names } from './task-history';
 import { resultInfo } from './task-report';
+import { retryDestination } from './TaskConfirmation';
 import { TaskReport } from './TaskReport';
 import type { Task, TaskContext, TaskRecord, TaskStatus } from './task-types';
 
@@ -117,7 +118,27 @@ type Action = 'repeat' | 'retryFailed' | 'retry';
 
 function Actions({ record, task, ctx, blocked }: Omit<Props, 'names'>) {
   const [error, setError] = useState<{ cause: unknown; requestId?: string }>();
+  if (record.action === 'audit')
+    return (
+      <p className="batch-hint">
+        {t(
+          '旧版事件检查按目标核对事件与音频的关联，未生成导出文件。',
+          'This earlier audit checked event links for each target. It produced no exported files.',
+        )}
+      </p>
+    );
   const { output, folder, reveal_file } = task?.result ?? {};
+  const failedNames = task?.result?.targets
+    ?.filter(
+      (row) =>
+        row.status === 'failed' ||
+        row.archive_errors?.length ||
+        row.export_errors?.length ||
+        row.details?.archive_errors ||
+        row.details?.export_errors,
+    )
+    .map((row) => row.object_name || row.target)
+    .filter(Boolean);
   const retry = task && ['cancelled', 'failed', 'partial'].includes(record.status);
   async function send(action: Action) {
     if (ctx.blocked()) return;
@@ -146,8 +167,19 @@ function Actions({ record, task, ctx, blocked }: Omit<Props, 'names'>) {
   );
   return (
     <>
+      {has('retry') && task?.retryable && (
+        <p data-retry-scope="" className="batch-hint">
+          {t('仅补原任务失败项', 'Retry failed items only')} · {targetCount(task.retryable.targets)}
+          {!!task.retryable.files &&
+            ' · ' + formatNumber(task.retryable.files) + t(' 项', task.retryable.files === 1 ? ' item' : ' items')}
+          {' · '}
+          {retryDestination(task)}
+          {!!failedNames?.length &&
+            ' · ' + failedNames.slice(0, 3).join(t('、', ', ')) + (failedNames.length > 3 ? '…' : '')}
+        </p>
+      )}
       <div className="record-actions">
-        {record.repeatable && button('repeat', t('重新执行', 'Repeat export'))}
+        {record.action === 'export' && record.repeatable && button('repeat', t('重新执行', 'Repeat export'))}
         {has('retry') && task?.retryable && button('retryFailed', t('仅重试失败项', 'Retry failed items only'))}
         {has('retry') && retry && button('retry', t('按原范围重试', 'Retry original selection'))}
         {has('folder') && directories.desktop && output && (
@@ -159,11 +191,12 @@ function Actions({ record, task, ctx, blocked }: Omit<Props, 'names'>) {
             {t('打开所在文件夹', 'Open folder')}
           </button>
         )}
-        {has('library') && record.action === 'archive' && (
-          <button className="btn btn-sec btn-sm" data-library="" onClick={ctx.showLibrary}>
-            {t('查看媒体库', 'View library')}
-          </button>
-        )}
+        {has('library') &&
+          (record.action === 'archive' || task?.result?.targets?.some((row) => row.originals)) && (
+            <button className="btn btn-sec btn-sm" data-library="" onClick={ctx.showLibrary}>
+              {t('查看媒体库', 'View library')}
+            </button>
+          )}
       </div>
       <div className="batch-error" role="alert" data-action-error="">
         {error && errorText(error.cause)}

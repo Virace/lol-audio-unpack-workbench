@@ -4,7 +4,7 @@ import { locationHighlight } from '../shared/interaction';
 import { mode as page, searchMode } from '../shared/navigation';
 import { reveal } from './Results';
 import { skip, toggle, setNavigation } from '../player/player';
-import { isFavorite, toggleFavorite, favoriteRows, revealFavorite, turnPage } from '../library/favorites';
+import { isFavorite, toggleFavorite, favoriteRows, locateFavorite, turnPage } from '../library/favorites';
 import { choice } from './sound-selection';
 import { has, lifetime } from '../shared/runtime';
 import type { Row, Track, TrackScope } from '../shared/track-types';
@@ -29,7 +29,7 @@ function locate(view: Navigation) {
   const library = view.libraryRow();
   if (library) {
     view.openLibrary();
-    revealFavorite(library.index, locationHighlight());
+    void locateFavorite(library.t, locationHighlight());
     return;
   }
   if (page !== 'find') view.openGame();
@@ -69,7 +69,7 @@ function locate(view: Navigation) {
 }
 
 async function step(view: Navigation, delta: number, play: boolean, automatic: boolean, mode: string) {
-  const favorites = !!view.libraryRow() || (!automatic && searchMode === 'favorites');
+  const favorites = !!view.libraryRow() || (!view.current() && searchMode === 'favorites');
   const queue = favorites ? favoriteRows : view.rows();
   const select = favorites ? view.selectFavorite : view.select;
   const current = view.current();
@@ -110,7 +110,7 @@ export function bindNavigation(view: Navigation) {
     (event) => {
       if (
         $('find').hidden ||
-        (searchMode === 'find' && !view.rows().length) ||
+        (searchMode === 'find' && !view.rows().length && !view.libraryRow()) ||
         $('inspector')!.inert ||
         document.querySelector('dialog[open]') ||
         event.ctrlKey ||

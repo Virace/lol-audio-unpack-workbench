@@ -4,17 +4,21 @@ import { t, useLanguage, useTextRevision } from '../shared/i18n';
 import { sourceLabel } from '../shared/track-labels';
 import { Segments } from '../shared/Segments';
 import { Icon } from '../shared/Icon';
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BatchTargets } from './BatchTargets';
 import { BatchDelivery } from './BatchDelivery';
+import { audioRange } from './audio-range';
+import { exportChoice, lobbyChoice, type RememberBatch } from '../settings/operation-choices';
 import { ConfirmTask, PasteTargets, type Confirmation } from './BatchDialogs';
 import { TaskHistory } from '../tasks/TaskHistory';
+import { TaskReceipt } from '../tasks/TaskReceipt';
 import { TaskProgress } from '../tasks/TaskProgress';
 import { active, batchTaskLabel } from '../tasks/task-view';
-import { persist, versionLabel } from '../settings/preferences';
+import { versionLabel } from '../settings/preferences';
 import {
   buildPayload,
   defaultOutput,
+  deliveryDefaults,
   onlyLobby,
   onlyMusic,
   type BatchContext,
@@ -39,10 +43,7 @@ export type BatchPage = {
   showHistory: () => void;
   closeHistory: () => void;
   refreshKey: number;
-  finished?: { message: () => string; open?: (() => void) | null };
 };
-
-const preferences = ['hardlink', 'format', 'sample_format', 'group_type', 'group_event', 'separate'] as const;
 
 function useDraft(draft: BatchDraft, closeHistory: () => void) {
   const [state, setState] = useState(draft.state);
@@ -56,25 +57,12 @@ function useDraft(draft: BatchDraft, closeHistory: () => void) {
       const previous = draft.state;
       const next = { ...previous, ...changes };
       if (onlyLobby(next) && next.tab === 'map') next.tab = 'all';
-      if (
-        changes.tab != null ||
-        changes.search != null ||
-        next.filter !== previous.filter ||
-        next.lobby !== previous.lobby ||
-        next.unique_only !== previous.unique_only
-      ) {
+      if (changes.tab != null || changes.search != null || next.filter !== previous.filter) {
         draft.scroll = 0;
         setResetKey((n) => n + 1);
       }
       if (changes.preset) closeHistory();
       setState(next);
-      if (!has('profile')) return;
-      for (const key of preferences) {
-        if (changes[key] !== undefined && next[key] !== previous[key]) {
-          // persist 已向用户报告保存失败。表单仍保留本次选择。
-          void persist({ [key]: next[key] }).catch(() => {});
-        }
-      }
     },
     [draft, closeHistory],
   );
@@ -105,11 +93,13 @@ function History({ ctx, history, task, closeHistory, refreshKey }: BatchPage) {
 }
 
 function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNullable<BatchPage['selection']> }) {
-  const { ctx, task, signal, history, showHistory, closeHistory, finished, musicRevision } = page;
+  const { ctx, task, signal, history, showHistory, closeHistory, musicRevision } = page;
   const { source, draft, music } = selection;
   const sourceTitle = sourceLabel(source.label);
   const { state, patch, resetKey } = useDraft(draft, closeHistory);
-  const [dialog, setDialog] = useState<'paste' | Confirmation | null>(null);
+  // 上一个原生窗口可能仍在退场。每次提交只挂载一次全新的确认框，避免复用已关闭的节点和偏好草稿。
+  const nextDialog = useRef(0);
+  const [dialog, setDialog] = useState<'paste' | (Confirmation & { instance: number }) | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [panel, setPanel] = useState('targets');
   const lang = useLanguage();
@@ -176,13 +166,36 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
   function start() {
     if (ctx.blocked() || range.waiting || classics.pending) return;
     try {
-      setDialog({ payload: buildPayload(source, state, range), range, classicWarning: classics.warning });
+      const payload = buildPayload(source, state, range);
+      const audio =
+        has('sharing') && range.hasHero && payload.filter !== 'category'
+          ? audioRange(source, payload, range.selected, draft.reviews)
+          : undefined;
+      setDialog({
+        instance: ++nextDialog.current,
+        payload,
+        range,
+        audio,
+        state,
+        classicWarning: classics.warning,
+      });
     } catch (error) {
       report(error);
     }
   }
-  function submit({ payload, range }: Confirmation) {
-    if (signal.aborted || ctx.blocked()) return;
+  function submit(payload: ReturnType<typeof buildPayload>, remember?: RememberBatch) {
+    if (
+      signal.aborted ||
+      ctx.blocked() ||
+      !dialog ||
+      dialog === 'paste' ||
+      dialog.state !== draft.state ||
+      classics.pending
+    )
+      return;
+    const { range } = dialog;
+    if (remember?.audio) exportChoice.save(remember.audio);
+    if (remember?.lobby) lobbyChoice.save(remember.lobby);
     const label = batchTaskLabel(
       payload.action,
       range.selected.length,
@@ -191,7 +204,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
     ctx
       .start({ ...payload, label })
       .then(() => {
-        if (payload.action === 'export' && !signal.aborted) reset();
+        if (!signal.aborted && dialog.state === draft.state) patch(deliveryDefaults(ctx.settings));
       })
       .catch(report);
   }
@@ -213,7 +226,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
               t('对象', 'Targets') +
                 (range.waiting ? ' · …' : range.selected.length ? ' · ' + range.selected.length : ''),
             ],
-            ['task', t('任务', 'Task')],
+            ['task', t('导出', 'Export')],
             ...(has('history') ? [['history', t('记录', 'History')] as const] : []),
           ]}
           value={history ? 'history' : panel}
@@ -241,7 +254,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
       />
       <aside className="col col-right">
         <div className="right-hd">
-          <b>{t('批量任务', 'Batch task')}</b>
+          <b>{t('音频导出', 'Audio export')}</b>
           <span className="batch-hint" data-tip={sourceTitle}>
             {versionLabel(sourceTitle)}
           </span>
@@ -249,23 +262,18 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
         <div id="batch-live" className="live-task" hidden={!active(task)} data-job={task?.id}>
           <TaskProgress task={task} inspect={showHistory} cancel={ctx.cancel} />
         </div>
-        <div id="batch-finished" role="status" hidden={!finished}>
-          {finished?.message()}
-          {finished?.open && <button onClick={finished.open}>{t('打开目录', 'Open folder')}</button>}
-        </div>
-        <div className="right-scroll">
-          <BatchDelivery
-            source={source}
-            state={state}
-            range={range}
-            patch={patch}
-            library={ctx.settings.library}
-            busy={busy || classics.pending}
-            browse={browse}
-            reset={reset}
-            start={start}
-          />
-        </div>
+        <TaskReceipt batch />
+        <BatchDelivery
+          source={source}
+          state={state}
+          range={range}
+          patch={patch}
+          library={ctx.settings.library}
+          busy={busy || classics.pending}
+          browse={browse}
+          reset={reset}
+          start={start}
+        />
       </aside>
       <History
         {...page}
@@ -279,6 +287,7 @@ function SelectionPanel({ page, selection }: { page: BatchPage; selection: NonNu
       ) : (
         dialog && (
           <ConfirmTask
+            key={dialog.instance}
             {...dialog}
             label={sourceTitle}
             library={ctx.settings.library}

@@ -1,3 +1,4 @@
+import { audioEvidence } from '../skins/skin-model';
 import { loadSkinSharing, subjectReview } from '../skins/skin-session';
 import type { SourceModel } from './find-source';
 
@@ -6,8 +7,10 @@ export function markSharing(current: SourceModel) {
   const { sharing, entry, classic, scope, numbers } = current;
   if (!sharing) return;
   const skin = numbers[0];
-  current.noIndependent = sharing.independent[skin]?.length === 0;
-  if (entry.special || (classic && scope.champion === classic.id)) return;
+  const special = !!entry.special || classic?.id === scope.champion;
+  const link = special ? current.sharingReview?.snapshot().family?.links?.find((l) => l.skin === skin) : undefined;
+  current.noIndependent = audioEvidence(skin, sharing, special, link).repeat;
+  if (special) return;
   const overlap = sharing.overlap?.[skin];
   if (!overlap && !current.noIndependent) return;
   current.inherited = true;

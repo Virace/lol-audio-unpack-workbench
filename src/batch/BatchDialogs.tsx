@@ -1,3 +1,4 @@
+import { Segments } from '../shared/Segments';
 import { Icon } from '../shared/Icon';
 import { has } from '../shared/runtime';
 import type { ClassicWarning } from '../shared/classic-champions';
@@ -12,16 +13,18 @@ import { useExportPreview } from '../delivery/preview';
 import { ExportNames, useExportNames } from '../delivery/ExportNames';
 import { ExportPaths } from '../delivery/ExportPaths';
 import { versionLabel } from '../settings/preferences';
-import { targetMode, type BatchPayload, type Entry, type ObjectRange } from './batch-model';
+import { targetMode, type BatchPayload, type BatchState, type Entry, type ObjectRange } from './batch-model';
 import { batchActionLabel, modeText, targetCount } from '../tasks/task-view';
 import { filterLabels, lobbyLabel, scopeHint } from './batch-labels';
 import type { BatchRange } from './batch-range';
+import type { AudioRange } from './audio-range';
+import { exportChoice, lobbyChoice, type RememberBatch } from '../settings/operation-choices';
 
 type DialogProps = {
   title: string;
   children: ReactNode;
   footer: ReactNode;
-  apply: () => void;
+  apply: (value: string) => void;
   dismiss: () => void;
 };
 
@@ -35,7 +38,7 @@ function Dialog({ title, children, footer, apply, dismiss }: DialogProps) {
   function close() {
     const dialog = ref.current!;
     // 用户确认后立即处理，同一页面内等原生 dialog 的离场动画结束再卸载。
-    if (dialog.returnValue === 'apply') apply();
+    if (['apply', 'unique', 'include'].includes(dialog.returnValue)) apply(dialog.returnValue);
     Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished)).then(dismiss);
   }
   return (
@@ -181,16 +184,23 @@ function TargetSummary({ item: { group, targets }, lobby }: { item: ObjectRange;
   );
 }
 
-export type Confirmation = { payload: BatchPayload; range: BatchRange; classicWarning?: ClassicWarning };
+export type Confirmation = {
+  payload: BatchPayload;
+  range: BatchRange;
+  classicWarning?: ClassicWarning;
+  audio?: AudioRange;
+  state: BatchState;
+};
 type ConfirmProps = Confirmation & {
   library: string;
   label: string;
   busy: boolean;
-  submit: (confirmation: Confirmation) => void;
+  submit: (payload: BatchPayload, remember?: RememberBatch) => void;
   dismiss: () => void;
 };
 export function ConfirmTask({
   payload,
+  audio,
   range,
   classicWarning,
   library,
@@ -204,50 +214,203 @@ export function ConfirmTask({
     {
       export: 'Confirm export',
       archive: 'Confirm archive',
-      audit: 'Confirm audit',
     }[payload.action],
   );
   // 只预览第一个目标，首项为空时仍可提交其余目标。确认与预览共用当次选择。
   const source = useMemo(() => ({ library: false, audio: payload.scope.locale }), [payload.scope.locale]);
   const names = useExportNames(source);
-  const exporting = useMemo(
-    () => ('format' in payload ? { ...payload, ...names.options } : undefined),
-    [payload, names.options],
-  );
-  const { files, error } = useExportPreview(exporting);
-  const checking = has('exportPreview') && !!exporting && !files;
-  const isExport = 'format' in payload;
+  const isExport = payload.action === 'export';
   const filter = payload.filter;
   const lobby = filter === 'category';
+  const [saved] = useState(() => (audio ? exportChoice.get() : 'ask'));
+  const [savedLobby] = useState(() => (payload.lobby && !lobby ? lobbyChoice.get() : 'ask'));
+  const [remember, setRemember] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [tryShared, setTryShared] = useState(false);
+  const [include, setInclude] = useState(savedLobby !== 'exclude');
+  const withLobby = payload.lobby && (lobby || include);
+  const askLobby = payload.lobby && !lobby && savedLobby === 'ask';
+  const uncertain = audio?.kind === 'unknown';
+  const allShared = audio?.kind === 'shared';
+  const comparable = audio?.kind === 'different' || (allShared && withLobby);
+  const ask = comparable && saved === 'ask';
+  const uniqueOnly = uncertain ? manual : comparable && saved === 'unique' && !tryShared;
+  const request = useMemo(
+    () => ({ ...payload, ...('format' in payload && names.options), lobby: withLobby, unique_only: uniqueOnly }),
+    [payload, names.options, withLobby, uniqueOnly],
+  );
+  const { files, error } = useExportPreview(request.action === 'export' ? request : undefined);
+  const checking = has('exportPreview') && isExport && !files;
+  // 首个目标的路径不能代表其余目标。仅在单目标且预览成功时用空结果保护提交。
+  const noFiles = payload.targets.length === 1 && !error && files?.length === 0;
+  const exception = (allShared && !withLobby && saved !== 'include') || tryShared;
+  const empty = (audio?.kind === 'empty' && !withLobby) || noFiles;
+  const disabled = busy || checking || empty;
+  const lobbyAlone = withLobby && (audio?.kind === 'empty' || (allShared && (ask || uniqueOnly)));
+  const uniqueLabel = lobbyAlone
+    ? isExport
+      ? t('仅导出大厅音频', 'Export lobby only')
+      : t('仅保存大厅音频', 'Save lobby only')
+    : isExport
+      ? t('仅导出独有音频', 'Export unique audio only')
+      : t('仅保存独有音频', 'Save unique audio only');
+  const includeLabel = t('包含共用音频', 'Include shared audio');
+  const count = (n?: number) =>
+    n == null ? '' : t('（' + formatNumber(n) + ' 条）', ' (' + formatNumber(n) + ' sounds)');
   return (
     <Dialog
       title={title}
       dismiss={dismiss}
-      apply={() => submit({ payload: exporting ?? payload, range })}
+      apply={(value) => {
+        if (disabled) return;
+        if (ask ? value !== 'include' && value !== 'unique' : value !== 'apply') return;
+        const choice: RememberBatch = {};
+        if (remember && ask && (value === 'unique' || value === 'include')) choice.audio = value;
+        if (remember && askLobby) choice.lobby = include ? 'include' : 'exclude';
+        submit({ ...request, unique_only: ask ? value === 'unique' : uniqueOnly && !exception }, choice);
+      }}
       footer={
         <>
-          <b>{t('共 ', '') + targetCount(range.selected.length)}</b>
-          <button value="apply" data-submit-task="" className="btn btn-primary" disabled={busy || checking}>
-            {title}
-          </button>
+          {ask && !empty ? (
+            <>
+              <button value="unique" data-submit-task="" className="btn btn-primary" disabled={disabled}>
+                {uniqueLabel + (withLobby ? '' : count(audio.unique))}
+              </button>
+              <button value="include" data-submit-task="" className="btn btn-sec" disabled={disabled}>
+                {includeLabel + (withLobby ? '' : count(audio.total))}
+              </button>
+            </>
+          ) : (
+            <>
+              {exception || empty ? (
+                <button value="cancel" className="btn btn-sec">
+                  {t('取消', 'Cancel')}
+                </button>
+              ) : (
+                <b>{t('共 ', '') + targetCount(range.selected.length)}</b>
+              )}
+              <button value="apply" data-submit-task="" className="btn btn-primary" disabled={disabled}>
+                {exception
+                  ? isExport
+                    ? t('本次导出共用音频', 'Export shared audio this time')
+                    : t('本次保存共用音频', 'Save shared audio this time')
+                  : lobbyAlone
+                    ? uniqueLabel
+                    : title}
+              </button>
+            </>
+          )}
         </>
       }
     >
       <div>
         <b>{versionLabel(label)}</b>
       </div>
-      {payload.action !== 'audit' && (
-        <>
-          <div>
-            {t('音频内容', 'Audio')} ·{' '}
-            {lobby
-              ? t('仅英雄选人阶段的', 'Lobby only · ') + lobbyLabel('all')
-              : filterLabels()[filter] + (payload.lobby ? t(' · 含', ' · Includes ') + lobbyLabel(filter) : '')}
+      <div>
+        {t('音频内容', 'Audio')} ·{' '}
+        {lobby ? t('仅大厅 · ', 'Lobby only · ') + lobbyLabel('all') : filterLabels()[filter]}
+      </div>
+      {payload.lobby && !lobby && (
+        <div>
+          <div className="line wrap">
+            <b>{t('大厅音频', 'Lobby audio')}</b>
+            {askLobby ? (
+              <div id="batch-lobby" className="seg" role="group" aria-label={t('大厅音频', 'Lobby audio')}>
+                <Segments
+                  options={
+                    [
+                      ['include', t('包含', 'Include')],
+                      ['exclude', t('排除', 'Exclude')],
+                    ] as const
+                  }
+                  value={include ? 'include' : 'exclude'}
+                  onChange={(next) => {
+                    setInclude(next === 'include');
+                    setTryShared(false);
+                  }}
+                />
+              </div>
+            ) : withLobby ? (
+              t('包含', 'Included')
+            ) : (
+              t('排除', 'Excluded')
+            )}
           </div>
-          {has('sharing') && range.hasHero && (
-            <div className="batch-hint">{scopeHint(payload.unique_only, lobby, range.includesMap)}</div>
+          {withLobby && <div className="batch-hint">{lobbyLabel(filter)}</div>}
+        </div>
+      )}
+      {uncertain && (
+        <>
+          <div className="batch-hint">
+            {t(
+              '共用范围尚未核实，本次请手动选择。',
+              'Sharing is unverified. Choose the scope manually for this batch.',
+            )}
+          </div>
+          <label className="batch-option">
+            <input type="checkbox" checked={manual} onChange={(e) => setManual(e.currentTarget.checked)} />
+            {t('仅本次筛除共用音频（可能无结果）', 'Exclude shared audio this time (may be empty)')}
+          </label>
+        </>
+      )}
+      {empty ? (
+        <div role="status">
+          {t('当前范围没有匹配的音频。', 'No audio matches this selection.')}
+          {noFiles && uniqueOnly && !uncertain && (
+            <button
+              id="try-shared"
+              type="button"
+              className="btn btn-sec btn-xs"
+              onClick={() => setTryShared(true)}
+            >
+              {t('本次改为包含共用音频', 'Try including shared audio this time')}
+            </button>
+          )}
+        </div>
+      ) : exception ? (
+        <div role="status">
+          {t(
+            '仅独有将没有结果。可返回或仅本次包含共用音频，不改变共用偏好。',
+            'Unique only would give no results. Go back or include shared audio this time without changing your preference.',
+          )}
+        </div>
+      ) : (
+        <>
+          {lobbyAlone && (
+            <div role="status">
+              {ask
+                ? t(
+                    '局内音频全部共用。仅独有时只处理匹配的大厅音频。',
+                    'All in-game audio is shared. Unique only keeps matching lobby sounds.',
+                  )
+                : t('仅处理匹配的大厅音频。', 'Only matching lobby sounds will be processed.')}
+            </div>
+          )}
+          {audio && !ask && !uncertain && audio.kind !== 'same' && !lobbyAlone && (
+            <strong>
+              {uniqueOnly ? uniqueLabel : includeLabel}
+              {!withLobby && count(uniqueOnly ? audio.unique : audio.total)}
+            </strong>
+          )}
+          {audio && (comparable || uncertain) && (
+            <div className="batch-hint">{scopeHint(ask || uniqueOnly, range.includesMap, withLobby)}</div>
           )}
         </>
+      )}
+      {!empty && (ask || askLobby) && (
+        <label className="batch-option">
+          <input
+            id="remember-batch"
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.currentTarget.checked)}
+          />
+          {ask && askLobby
+            ? t('记住大厅和共用音频的选择', 'Remember my lobby and shared audio choices')
+            : askLobby
+              ? t('记住大厅音频的选择', 'Remember my lobby choice')
+              : t('记住共用音频的选择', 'Remember my shared audio choice')}
+        </label>
       )}
       {classicWarning && range.hasHero && <div className="batch-error">{classicWarning()}</div>}
       {range.failures
@@ -265,6 +428,14 @@ export function ConfirmTask({
             organized={payload.organized}
             fallback={files?.some((file) => file.name_fallback)}
           />
+          {ask && (
+            <div className="batch-hint">
+              {t(
+                '路径示例按包含共用音频显示。音频条数不含格式或事件副本。',
+                'Example path includes shared audio. Counts exclude format and event copies.',
+              )}
+            </div>
+          )}
           <ExportPaths root={payload.output} files={files} error={error} batch />
         </>
       )}
@@ -282,7 +453,7 @@ export function ConfirmTask({
         <>
           <div>
             {formats[payload.format]}
-            {payload.format !== 'wem' && ' · ' + samples[payload.sample_format]}
+            {payload.sample_format && ' · ' + samples[payload.sample_format]}
             {payload.group_type && t(' · 按类型', ' · By type')}
             {payload.group_event && t(' · 按事件', ' · By event')}
             {!payload.separate && (
@@ -294,40 +465,31 @@ export function ConfirmTask({
           <CopyWarning options={payload} />
         </>
       )}
-      {payload.action === 'audit' ? (
-        <div className="batch-hint">
-          {t(
-            '只检查对应关系，不写入媒体库或导出文件。',
-            'Checks event links without writing to the library or exporting files.',
-          )}
-        </div>
-      ) : (
-        has('library') && (
-          <>
-            <div>
-              {isExport
-                ? t('原件同时保留在媒体库', 'Originals also saved to the library')
-                : batchActionLabel('archive')}
-              <div className="mono">{library}</div>
-            </div>
-            <div className="batch-hint">
-              {isExport && payload.hardlink
+      {has('library') && (
+        <>
+          <div>
+            {isExport
+              ? t('原件同时保留在媒体库', 'Originals also saved to the library')
+              : batchActionLabel('archive')}
+            <div className="mono">{library}</div>
+          </div>
+          <div className="batch-hint">
+            {isExport && payload.hardlink
+              ? t(
+                  '原始文件与库内原件须在同一卷，共用一份数据。原地修改会影响原件。WAV 单独保存。',
+                  'Hard links require the same drive as the library. In-place edits affect the original. WAV files are saved separately.',
+                )
+              : isExport
                 ? t(
-                    '原始文件与库内原件须在同一卷，共用一份数据。原地修改会影响原件。WAV 单独保存。',
-                    'Hard links require the same drive as the library. In-place edits affect the original. WAV files are saved separately.',
+                    '媒体库保留原件，导出文件另占空间。',
+                    'The library keeps the originals. Exports use additional space.',
                   )
-                : isExport
-                  ? t(
-                      '媒体库保留原件，导出文件另占空间。',
-                      'The library keeps the originals. Exports use additional space.',
-                    )
-                  : t(
-                      '相同内容只保存一份。可离线试听，之后按需导出。',
-                      'Identical files are stored once. Listen offline or export them later.',
-                    )}
-            </div>
-          </>
-        )
+                : t(
+                    '相同内容只保存一份。已有原件直接复用，完成后查看新增数量。',
+                    'Existing originals are reused. See how many were added when saving finishes.',
+                  )}
+          </div>
+        </>
       )}
     </Dialog>
   );

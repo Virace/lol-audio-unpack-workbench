@@ -156,8 +156,8 @@ export function migrationView(chooseOutput: () => void) {
     ) : (
       <p role="alert">
         {t(
-          '正在迁移已保存的声音，请使用配套的完整版查看进度。',
-          'Saved audio is being moved. Use a matching full package to check its progress.',
+          '正在迁移已保存的声音，请使用服务随附的工作台查看进度。',
+          'Saved audio is being moved. Check progress in the workbench bundled with the server.',
         )}
       </p>
     ),

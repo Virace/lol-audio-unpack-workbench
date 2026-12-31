@@ -99,6 +99,9 @@
     font-size: 12px;
     white-space: normal;
   }
+  #inspector:not(.player-expanded):has(.web-player) #actions .btn-primary {
+    width: clamp(70px, 21vw, 90px);
+  }
   #inspector:not(.player-expanded) .mini-export {
     display: inline-flex;
     align-items: center;

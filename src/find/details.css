@@ -140,6 +140,7 @@ body:not([data-theme='hextech']) .cover-caption .badge {
   border-radius: 99px;
   padding-inline: 7px;
 }
+#cover-controls[inert] button { visibility: hidden; }
 .cover-skin .skin-pages {
   inset: auto 6px 12px;
   justify-content: space-between;
@@ -222,8 +223,10 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
 }
 .map-size-hint {
   flex: none;
+  max-width: min(45%, 6em);
   font-size: 11px;
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
   margin-inline-start: 4px;
 }
 #dialog:has(.map-load-notice) { max-width: min(400px, 94vw); }
@@ -232,7 +235,7 @@ body:not([data-theme='hextech']) .listening-panel:has(#cover-art:not([hidden])) 
   justify-items: center;
   gap: 12px;
 }
-@container waiting (height < 330px) {
+@container waiting (0px < height < 330px) {
   #result-progress .progress-content:has(.map-load-actions) .progress-art { display: none; }
 }
 @container waiting (height < 205px) {

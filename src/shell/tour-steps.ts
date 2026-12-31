@@ -148,8 +148,8 @@ export function tourSteps(request: TourRequest) {
     '#batch .batch:not(.show-records) .col-right, .batch-navigation [data-value="task"]',
     t('确认并启动任务', 'Start the job'),
     t(
-      '选择操作和保存格式，核对数量与输出位置后再开始。任务运行时仍可返回检索页试听。',
-      'Choose an action and format. Check the count and destination before starting. You can return to search and listen while the job runs.',
+      '核对格式和导出目录。只需原件时可勾选「仅保存到媒体库」。处理期间仍可返回检索页试听。',
+      'Check the format and folder, or select Save to library only. You can return to search and listen while the batch runs.',
     ),
     batch,
   );

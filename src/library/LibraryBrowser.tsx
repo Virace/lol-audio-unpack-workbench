@@ -26,6 +26,7 @@ function resultCount(table: Results, favorites: boolean, message: string) {
   if (table.loading) return t('正在读取媒体库', 'Loading library');
   if (table.empty === 'error') return message ? t('读取失败', 'Could not load') : '';
   const count = formatNumber(table.total);
+  if (table.pages > 1) return count + t(' 条', ' results');
   return favorites
     ? count + t(' 条收藏', table.total === 1 ? ' favorite' : ' favorites')
     : count + t(' 条', table.total === 1 ? ' track' : ' tracks');

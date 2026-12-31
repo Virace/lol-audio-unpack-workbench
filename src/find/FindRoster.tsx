@@ -11,19 +11,18 @@ import { capabilities, has } from '../shared/runtime';
 import { Locked } from '../shared/Locked';
 import { GameNameToggle } from '../shared/GameNameToggle';
 import type { Source } from '../shared/game-source';
-import { classicLimit, needsCheck, type ClassicWarning } from '../shared/classic-champions';
+import { classicLimit } from '../shared/classic-champions';
 import { PortraitStatus } from '../source/Preparation';
 import { gameLocales, nameFallback, nameLanguage, useGameNames } from '../shared/game-names';
 import type { TrackScope } from '../shared/track-types';
 import { FindDialog, useMobileFind } from './MobileFind';
 import { QueryInput } from './QueryInput';
-import { groupedEntries, isLargeCdnMap, section, type CatalogEntry, type Section } from './roster-model';
+import { groupedEntries, isLargeCdnMap, type CatalogEntry, type Section } from './roster-model';
 
 export type { CatalogEntry } from './roster-model';
 
 const sections = {
   champion: ['英雄', 'Champions'],
-  classic: ['经典', 'Classic'],
   map: ['地图', 'Maps'],
   item: ['装备', 'Items'],
 } as const;
@@ -33,7 +32,6 @@ type Props = {
   entries: CatalogEntry[];
   entry?: CatalogEntry;
   browsing?: Section;
-  classicNotice?: ClassicWarning;
   onBrowse(category: Section): void;
   recent: CatalogEntry[];
   showRecent: boolean;
@@ -183,7 +181,7 @@ const RosterItem = memo(function RosterItem({
       {large && (
         <span className="map-size-hint">
           <Icon name="cdn" size={14} />
-          {t('资源较大', 'Large')}
+          {t('可能消耗较多流量', 'May use a lot of data')}
         </span>
       )}
       {detail && <span className="muted">{detail}</span>}
@@ -196,7 +194,6 @@ function Roster({
   entries,
   entry,
   browsing,
-  classicNotice,
   onBrowse,
   recent,
   showRecent,
@@ -215,9 +212,8 @@ function Roster({
   const category =
     browsing ??
     (entry
-      ? section(entry)
-      : ((Object.keys(sections) as Section[]).find((key) => entries.some((e) => section(e) === key)) ??
-        'champion'));
+      ? entry.group
+      : ((Object.keys(sections) as Section[]).find((key) => entries.some((e) => e.group === key)) ?? 'champion'));
   const q = query.toLowerCase().trim();
   const items = category === 'item';
   const canLocate = has('locate') && !items && /^\d+$/.test(q) && Number(q) <= 4294967295;
@@ -255,13 +251,8 @@ function Roster({
       (key === 'item' && (!has('items') || !capabilities.targets.includes('item'))));
   const categories = (Object.keys(sections) as Section[]).flatMap((key): [Section, string][] => {
     const label = sections[key];
-    const count = entries.filter((item) => section(item) === key).length;
-    if (key === 'classic' && needsCheck(source)) return [[key, t(label[0], label[1]) + '\n…']];
-    if (!count && lockedCategory(key)) return [[key, t(label[0], label[1])]];
-    if (!count) return [];
-    const amount = key === 'item' ? equipment?.items.length : count;
-    const suffix = amount === undefined ? '' : '\n' + amount;
-    return [[key, t(label[0], label[1]) + suffix]];
+    if (!lockedCategory(key) && !entries.some((item) => item.group === key)) return [];
+    return [[key, t(label[0], label[1])]];
   });
   const item = (e: CatalogEntry) => (
     <RosterItem
@@ -273,7 +264,7 @@ function Roster({
       onChoose={onChoose}
     />
   );
-  const notice = category === 'classic' ? classicNotice : category === 'champion' && classicLimit(source);
+  const notice = category === 'champion' && classicLimit(source);
   const results = groups.size ? (
     [...groups].map(([key, members]) => (
       <section key={key} className="letter-group">
@@ -285,7 +276,7 @@ function Roster({
     ))
   ) : pool.length ? (
     pool.map(item)
-  ) : notice && category === 'classic' ? null : (
+  ) : (
     <p className="empty">{t('当前分类没有匹配对象', 'No matches in this category.')}</p>
   );
   const locate = () => {

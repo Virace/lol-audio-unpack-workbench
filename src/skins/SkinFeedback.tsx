@@ -18,7 +18,6 @@ export function ReviewFeedback({ state, listed, classic, retry }: CheckProps) {
   const failure = listed ? t('独立音频核对失败', 'Audio check failed') : t('皮肤读取失败', 'Could not load skins');
   function message() {
     if (count) return t(`${count} 款未核实`, `${count} unverified`);
-    if (!pending) return t('独立音频已核对', 'Audio check complete');
     if (classic) return t('正在核对两种模式', 'Comparing modes');
     return listed ? t('正在核对独立音频', 'Checking unique audio') : t('正在读取皮肤', 'Loading skins');
   }

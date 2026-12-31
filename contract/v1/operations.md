@@ -42,11 +42,26 @@
 | `diagnostics` | 可选扩展 · `diagnostics` · 读或写 | `{}` 读级别、日志目录、`issue` 与 `issue_type`。`prepare:true` 可创建目录，`level` 写入 error、warning、info 或 debug。默认 warning。 |
 | `page-error` | 本机实现 · `diagnostics` · 写 | `name` 和 `frames` 必需。仅记录限长的异常种类和脚本位置，返回 `request_id`。日志上报失败不应再次触发上报。 |
 
-**本机启动。** `Boot.directories.desktop` 及 `separator` 描述系统能力和分隔符。`clients` 优先保留首选和记住的路径，随后是发现结果，按校正后的路径去重。`client` 是本次枚举匹配的首选或 `null`。`discover:false` 时列表为空且 `configured` 可以为 false，恢复来源应同时看 `gamePath`、`explicitGame`、`locale`。`onboarding` 表示既没有已存客户端也没有已存库，`stored` 是库内容检查结果。`paths` 包含当前根目录、库、导出目录，`default` 是默认根目录，`custom` 为空表示使用默认。`outputError` 为空且 `output_error` 为 `null` 表示目录检查无错误。`task` 是当前任务或 `null`。
+**本机启动。** `Boot.directories.desktop` 及 `separator` 描述系统能力和分隔符。`clients` 优先保留首选和记住的路径，随后是发现结果，按校正后的路径去重。`client` 是本次匹配的首选或 `null`。`discover:false` 时不扫描其他目录，但可返回已核实的预选目录。`configured` 可以为 false，恢复来源应同时看 `gamePath`、`explicitGame`、`locale`。`onboarding` 表示还需确认存储位置，统一偏好服务依据已确认的存储根和已有库内容判断。`stored` 是库内容检查结果。`paths` 包含当前根目录、库、导出目录，`default` 是默认根目录，`custom` 为空表示使用默认。`outputError` 为空且 `output_error` 为 `null` 表示存储位置检查无错误。`task` 是当前任务或 `null`。
+
+**一次性预选。** 声明 `preselection` 的本机服务可在 `init` 返回 [`Boot.preselection`](wire-settings.ts)。每个窗口首次接收时保留不透明的 `id`，同一窗口后续 `init` 附 `accepted_preselection`。若服务回显相同标识，按普通偏好继续，刷新和重新打开选择器都不重放。服务重启后的新预选另行接收。未声明时不发这个字段。
+
+| `kind` | 当前窗口的处理 |
+| --- | --- |
+| `game` | 使用顶层目录和配音调用 `open`。有 `preselection.error` 时保留原输入和候选，允许更改目录或配音。只有明确保存才用 `setup.client` 或 `onboard` |
+| `cdn` | 进入[清单检测和配音选择](riot-cdn.md#两个提供方的分工)，确认后再打开 |
+| `locale` | 启动偏好没有对应游戏，停在来源选择页 |
+| `output` | 沿用来源偏好，只预填本次导出目录 |
+
+以上各类均可附 `output`，与本次 `paths.output` 一致。不要将它作为 `setup.root`。若 `preselection.output_error` 存在，提示一次，保留输入并允许继续浏览。
+
+**并发保存。** `settings_revision` 是可选的不透明修订。`init` 返回游戏与存储位置的 `{game,storage}`，提交 `setup` 时回传。`profile` 返回按偏好键区分的修订，`profile-update` 只带修改的键及其修订，只合并这些键的成功回执。`diagnostics` 返回日志级别的单项修订，只在设置 `level` 时回传。过期的同项改动返回 409 `setup_changed`，提示刷新，保留用户的输入。没有修订的服务仍使用原请求格式。
 
 **切换与迁移。** `setup.action=client` 传 `path` 与可选 `locale`。首次 `onboard` 还须给 `root`。`library` 给已有库的 `root`，只切换引用。`output` 给新 `root`，可用空字符串选择默认，必要时迁移媒体库，已交付文件仍留在原处。旧调用省略 `action` 时由已存客户端决定是首次设置还是切换。主任务、独立另存或试听保存未完成时切换会被拒绝。迁移运行或已暂停时停止常规目录、配置、库、试听和任务请求，仍能握手、查询迁移与诊断、释放凭据。只有待恢复的迁移才以 `setup({})` 继续。进度 `done/total` 按文件计，初始均可为 0。`message_code` 标识阶段，`message` 为当前语言说明。
 
-**首次使用本机清单。** 当 `init.onboarding` 为真且本次挂载尚未确认存储位置时，先打开清单，成功后调用 `setup({action:'output',root,onboarding:true,previous_root})`。`previous_root` 沿用 `init.custom` 的原值。服务在设置锁内校验，已有客户端、原位置已变或需迁移时拒绝。成功时只保存存储位置，不设置默认客户端。保存失败不切换来源。
+**首次确认存储位置。** 当 `init.onboarding` 为真且本次挂载尚未确认存储位置时，先打开清单或临时预选的游戏，成功后调用 `setup({action:'output',root,onboarding:true,previous_root})`。`previous_root` 沿用 `init.custom` 的原值。服务在设置锁内校验，原位置已变或需迁移时拒绝。成功时只保存存储位置，不设置默认客户端。保存失败不切换来源。
+
+统一偏好服务在 `profile.settings` 提供已保存的 `format`、`sample_format` 和 `open_browser`。缺省时页面优先用 `wav`、`pcm16` 和 `false`。导出时以[本次选择](#一次提交包括什么)为准。
 
 **偏好和收藏。** `Preferences` 枚举全部可写键。未写入的值由页面使用默认值，主题和颜色模式会从旧配置转换。开关必须为布尔值。`volume` 为 0 至 1，`speed` 为 0.5、0.75、1 或 1.5 倍，`left/right` 为正有限宽度（CSS 像素）或 `null`，`device` 是设备标识。`ui_language` 与声音语言互不影响。收藏的 `key/stamp/source` 是非空字符串。目录来源的 `scope` 保留 `client` 和 `locale`，即使已有 `library` 也要保留。清单收藏提交 `source_ref + source_stamp + locale`。服务入库后返回含 `library` 和 `locale` 的离线位置、原 `origin` 和稳定的 `key`，不持久化会话引用。取消收藏用服务返回的键。`id/asset_id` 是无符号 32 位编号，`bytes` 非负。`owner/context/title/object` 等只用于展示，`preferred` 记录选中的原始事件名。收藏和偏好采用白名单，未列出的字段不要提交。
 
@@ -117,7 +132,7 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 
 **事件。** `RawEvent` 保留 `name/category/hash` 与关联的 `[id,source]` 对。`tag/group/detail/slot`、`subject/subjects` 是展示和检索注解。`skins` 是声明皮肤序号，`base` 是原皮肤声明标记。`actions` 是动作码，`status` 表示原始解析结果，`play_status` 单列实际播放链的结果。`complete`、`empty`、`partial`、`unsupported` 要区别处理，保留其他原始状态。`control_only` 可合法地没有目标。`bank`、`paired_audio`、`companions` 说明容器证据。`missing_media` 保留缺失媒体号，`missing_ids/empty_ids/unsupported_ids` 分别保留缺失、空和不支持的节点。`missing_banks` 为库号与可空库类型，`ambiguous_banks` 为库号与候选库名。保留 `nested_events/unresolved_events` 中的嵌套和未决事件。联合读取关系失败时仍可有音频和警告，不能依据事件名推断缺失位置。
 
-**共享与独立内容。** `Skin.skin` 是序号，`Skin.id` 是完整编号，`Skin.parent` 是父款完整编号或 `null`。`shared` 的值是共享对象的序号，0 有效。`independent` 缺键表示未知，空数组表示已核对且没有独立类型。`overlap` 给出共同路径与事件三元组 `[类别,事件名,哈希]`。`SkinLink` 的 `prime` 是对应普通款序号，`same` 比较音频，`events_same` 比较事件声明。`positions/prime_positions` 计两侧位置，`same_skin_positions` 计与对应款相同的部分，`unique_positions` 计相对于全部普通款的独立部分。`null` 表示证据不足。`audio_group` 只在同次 `family-media` 的两份结果内有效，不能跨请求比对或取代两侧选择身份。
+**共享与独立内容。** `Skin.skin` 是序号，`Skin.id` 是完整编号，`Skin.parent` 是父款完整编号或 `null`。`shared` 的值是共享对象的序号，0 有效。`independent` 缺键表示未知，空数组表示已核对且没有独立类型。`overlap` 给出共同路径与事件三元组 `[类别,事件名,哈希]`。`SkinLink` 的 `prime` 是对应普通款序号，`same` 比较音频，`events_same` 比较事件声明。`positions/prime_positions` 计两侧位置，`same_skin_positions` 计与对应款相同的部分，`unique_positions` 计相对于全部普通款的独立部分。`null` 表示证据不足。经典单款中的 `ordinary:true` 表示该位置与普通模式共用。提供方可以仅标出共用行。缺少标记的行单独不能证明独有。若同一来源、配音和单款的完整目录无告警或坏行、位置齐全且互异、位置总数等于 `positions`，且标出的共用数恰好等于 `positions - unique_positions`，工作台可由其余位置计算各类型的独有数。否则不按缺失字段推断。`audio_group` 只在同次 `family-media` 的两份结果内有效，不能跨请求比对或取代两侧选择身份。
 
 ### 皮肤原画
 
@@ -139,7 +154,11 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 
 ## 试听、参数及保存
 
-业务层的 [PreviewSession](./playback.ts) 由 `openPreview` 创建，接入流程见[播放会话说明](./playback.md)。以下是 LAU 适配器的内部调用，基础端可以直接供给自己的播放实现。自动入库受 `autoSave`、游戏来源和用户偏好共同控制。仅打开页面不能默认为用户开通保存。
+业务层的 [PreviewSession](./playback.ts) 由 `openPreview` 创建，接入流程见[播放会话说明](./playback.md)。以下是 LAU 适配器的内部调用，基础端可以直接供给自己的播放实现。旧页面的额外保存受 `autoSave`、游戏来源和显式偏好共同控制。旧工具省略保存意图时仍为只读。
+
+本机声明 `retainWem` 后，游戏目录与 CDN 的参数和试听可传 `save:false, retain_wem:true`。服务端仍须复核原会话、范围、凭据、位置和当前库。新页面对未设置的浏览、试听偏好默认请求保留，明确关闭的对应操作不请求。缺能力、库内位置、大厅 OGG 和旧只读请求不附加该字段。命中参数、只读头部、局部获取、失败和取消均不能为了保存补取正文。完整 WEM 已取得才允许登记，内容与来源关系一起提交后才报已存。切库或换源后丢弃迟到回报。不得把旧 `save:true` 当作相同语义。
+
+参数结果按位置另附 `retention:{status:"saved"|"skipped"|"failed"}`，失败附公开错误与可选请求号。保存失败仍可返回时长、声道与采样率。无回执不能推断已保存。试听沿用 `preview-save`，已受理的保存独立于播放结束。见[示例](examples/http.ts)。
 
 | POST | 归属与能力 | 输入、返回和边界 |
 | --- | --- | --- |
@@ -147,7 +166,7 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 | `pcm` | 仅保留旧入口 · 读 | 给单个完整位置，探测首块，不启动播放。返回格式、采样率、声道数、总帧数 `play_samples`、首块帧数 `first_frames`（最多 4096）、`ready_ms`、`ignore_loop:true`、`played:false`，响应为 JSON。 |
 | `preview` | 本机实现 · `openPreview` · 登记 | 给单个完整位置和可选 `save`（默认 false）。返回 JSON 字符串 `key`，仅当前进程有效。最多 32 个在册，满时淘汰最早一项。缺来源、凭据变化或服务关闭时不得继续播放旧选择。 |
 | `waveform` | 本机实现 · `preview.waveform` · 读 | `{key}` 得 `null`（已失效）或 `{peaks:[]}`（尚未开始）。解码后有时长、采样率、声道及最多 64 段按时间排列的峰值。发生错误时保留请求号和错误。 |
-| `preview-save` | 本机实现 · `autoSave` · 读 | `{key}` 得 `waiting/saving/saved/failed/skipped` 中的 `status`。失败有错误和可选请求号。播放结束或切条不代表入库结束。 |
+| `preview-save` | 本机实现 · `autoSave` 或 `retainWem` · 读 | `{key}` 得 `waiting/saving/saved/failed/skipped` 中的 `status`。失败有错误和可选请求号。播放结束或切条不代表入库结束。 |
 | `release` | 本机实现 · `openPreview` · 释放 | `{key}` 使后续读取失效并释放对应缓存，返回 JSON `null`。重复释放无害，已排队的保存仍会继续。 |
 
 ### GET `/preview/{key}`
@@ -176,7 +195,7 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 | `library-usage` | 可选扩展 · `library` · 读 | `{}` 统计自动入库原件的 `bytes/count`，按内容摘要和是否大厅原件去重。只读索引，有警告时标明不完整，不替代文件校验。 |
 | `batch-music` | 可选扩展 · `batch` · 读 | 传 `BatchSource`，仅接受英雄。按目标 ID 返回 `{skins}` 或单目标错误。查询每位英雄全部含音乐的款式，再与皮肤选择取交集。空数组和查询失败分开。 |
 | `export-preview` | 可选扩展 · `exportPreview` · 读 | 指定 `item`、`format` 和布局选项，或给出 `kind:"batch",action:"export"` 的完整批量导出选项。返回 `{folder,stem,suffix}[]`。不创建目录或交付文件。 |
-| `start` | 公共能力 · `delivery.targets` 含 task · 写 | 提交 `StartQuery`，选择型导出、批量导出、批量入库或审计。返回 `Task` 快照，表示已受理，结果以终态为准。批量另需 `batch`，跟踪需 `tasks`。 |
+| `start` | 公共能力 · `delivery.targets` 含 task · 写 | 提交 `StartQuery`，精确导出、批量导出或仅保存到媒体库。返回 `Task` 快照，表示已受理，结果以终态为准。批量另需 `batch`，仅保存还需 `library`，跟踪需 `tasks`。 |
 | `save-single` | 可选扩展 · `saveSingle` · 写 | 运行中的主批次允许一次独立另存。传 `alongside` 为当前主任务字符串 ID，提交恰好一项、`save_as:true`，禁止硬链接、按事件分组或重试字段。成功直接返回 `SingleResult`。 |
 
 ### 分页和全选
@@ -190,12 +209,18 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 
 `label` 是本次任务标题。`kind` 和 `action` 选择下列一条路径。`submission` 是提交时生成的本次请求标识，见后文。多条导出要求 `delivery.multiple`，导出格式和采样格式必须在宣告范围内。
 
-1. `kind:"selection"` 必须使用 `action:"export"`。给非空 `items` 或 `library_groups`，二选一。允许跨已授权范围，按首次出现的范围与 `stamp` 分组。组内同一 `id + source` 只处理一次，以第一次勾选的 `preferred` 命名，同号不同来源都保留。可选 `filename` 仅供单位置另存。
+1. `kind:"selection"` 必须使用 `action:"export"`。给非空 `items` 或 `library_groups`，二选一。允许跨已授权范围，按首次出现的范围与 `stamp` 分组。组内同一 `id + source` 只处理一次，以第一次勾选的 `preferred` 命名，同号不同来源都保留。本机英雄无筛选全选时，按事件和按媒体均对新增位置省略 `preferred`，由服务按目录和导出选项自动命名。补全不重写先前勾选，手选事件、筛选全选和指定此条沿用对应行的事件。按已选快导和普通导出取同一快照，重试沿用原记录。可选 `filename` 仅供单位置另存。
 2. 工作台在超过 1000 条且全为库内选择时使用 `library_groups`。每组为 `[scope,source,numbers,events,stamp?]`，其中 `scope.library` 必需。`numbers` 保留组内顺序，元素为 `[id,eventIndex]`。下标从 0 开始，指向该组 `events` 内的事件名或 `null`。`stamp` 省略时取 `scope.library`，两者不同必须单列。压缩后仍受请求体上限约束。
-3. `kind:"batch"` 要求 `batch`。`action` 可为 export（交付）、archive（入库）或 audit（只检查，仍产生任务记录）。`scope` 指向游戏客户端及音频语言，带回打开时的 `source_stamp`。旧调用漏传时 LAU 在首次受理时固定，后续重试沿用。`builds` 可保留版本信息，不能代替来源凭据。
-4. `targets` 必须非空，`id` 使用英雄别名或 `map:N`，不得重复。英雄的 `skins` 省略或为 `null` 表示全部，显式数组必须非空。地图不能附皮肤列表。`object/name/mode` 供汇总同一对象及区分模式。服务按目标键排序，使同一英雄的普通版在经典版之前。`filter` 默认 all，另可选 VO、SFX、MUS 或 category，最后一种需要非空 `category`。审计只接受 all 或 category。大厅限定类别 Lobby 不能含地图。`lobby` 控制附带英雄大厅声音，`unique_only` 只处理独立内容，默认均关闭，分别受 `lobby`、`sharing` 限制。
+3. `kind:"batch"` 要求 `batch`。`action` 为 `export` 或 `archive`。`scope` 指向游戏客户端或已打开的清单及配音，带回打开时的 `source_stamp`。旧调用漏传时 LAU 在首次受理时固定，后续重试沿用。`builds` 可保留版本信息，不能代替来源凭据。
+4. `targets` 必须非空，`id` 使用英雄别名或 `map:N`，不得重复。英雄的 `skins` 省略或为 `null` 表示全部，显式数组必须非空。地图不能附皮肤列表。`object/name/mode` 供汇总同一对象及区分模式。服务按目标键排序，使同一英雄的普通版在经典版之前。`filter` 默认 all，另可选 VO、SFX、MUS 或 category，最后一种需要非空 `category`。审计只接受 all 或 category。大厅限定类别 Lobby 不能含地图。`lobby` 控制附带英雄大厅声音，`unique_only` 只处理独立内容，省略时均关闭，分别受 `lobby`、`sharing` 限制。工作台批量按英雄默认包含匹配的大厅音频，VO 取选用和禁用台词，SFX 取选人音效，MUS、地图和仅 GAME 不附加。仅选人用 `filter:"category",category:"Lobby",lobby:true`，不套用皮肤的独有偏好。批量导出与仅保存都按本次确认的两项选择提交。`unique_only` 只筛局内音频。普通皮肤排除与原皮或主款共用的部分，保留明确选中的原皮，经典皮肤排除与普通模式共用的部分。已按英雄、类型和 `lobby` 选中的大厅音频不再筛除，地图不受影响。同一批两个字段可以同时为真，示例见 [classicWithLobby](examples/http.ts)。精确选择只传已选位置，不附送大厅或再次筛除。
 
-**导出选项。** 本机 `output` 是明确的本机输出目录。`format` 取 wem（保留完整原件，大厅为 OGG）、wav 或 both。`sample_format` 默认 pcm16，还可用 pcm24、pcm32、float 或 auto。`save_as` 标明另存，`hardlink` 控制硬链接，`organized` 切换目录组织方式，`include_version` 控制版本目录，`ignore_revision` 控制是否忽略修订号。`group_type/group_event/separate` 仅在组织目录时生效，分别按类型、事件分组及保留独立副本。按事件分组或分别输出时会保留不同路径。以上开关默认为 false。`start`、`save-single` 和 `export-preview` 按请求的界面语言固定动作标签，游戏名称按[本次选择](#游戏资料与导出名称)生成。切语言只更新显示和后续新选择。
+仅保存沿用 `archive` 的原件和来源登记，沿用 `archive_errors`。只发送任务标识、来源、目标和最终范围，不带任何 `OutputOptions`，不生成导出文件、链接或 WAV，不改收藏。旧页面与直接回退包仍可通过同一 `start` 发 `LegacyStartQuery` 的 `audit`，只检查关系。新页面不创建、重试或重跑诊断。保留原任务、事件关系、日志和报告的读取。CLI 和脚本的诊断不由此接口变更。
+
+**导出选项。** 本机 `output` 是明确的本机输出目录。`format` 取 wem（保留完整原件，大厅为 OGG）、wav 或 both。纯原件省略 `sample_format`，其余显式发送 pcm16、pcm24、pcm32、float 或 auto。`save_as` 标明另存，`hardlink` 仅用于原件输出，纯 WAV 省略。`organized` 切换目录组织方式，`include_version` 控制版本目录，`ignore_revision` 控制是否忽略修订号。`group_type/group_event/separate` 仅在组织目录时生效，分别按类型、事件分组及保留独立副本。按事件分组或分别输出时会保留不同路径。以上开关默认为 false。`start`、`save-single` 和 `export-preview` 按请求的界面语言固定动作标签，游戏名称按[本次选择](#游戏资料与导出名称)生成。切语言只更新显示和后续新选择。
+
+本机 `profile.settings` 中未设格式时可省略 `format`，工作台优先选 WAV。已显式保存原件时，配置的 `original` 或历史 `wem` 在页面上均以 `wem` 表达。旧服务若一律返回 `wem`，工作台保留该值。仅本次草稿不写全局配置，CLI 的无偏好默认值独立。
+
+声明 `delivery.keepOgg:true` 时，目录导出的 wav 只转换 WEM，both 额外保留 WEM 原件。OGG 在三种模式下均只写一份原件，预览也只列 `.ogg`。这适用于新提交的导出，历史任务沿用原记录。
 
 **路径预览。** 单条可传 `prefix_lobby`（默认 false）并显示各事件分组计划。批量只查交付顺序的第一个目标的首个有效位置，both 最多返回两个路径，其他格式最多一个。首个目标筛选后为空时返回 `[]`。`folder` 是相对目录，平铺为空串，`stem` 不含后缀，`suffix` 含前导点。实际避让、复用和合并结果以文件记录为准。
 
@@ -227,6 +252,8 @@ Riot CDN 的 `open-manifest` 响应可在地图条目中附带 [`wad_bytes`](rio
 `running` 与 `cancelling` 为进行中。终态有 `ok`、`partial`、`cancelled`、`failed` 和 `skipped`。`partial` 可能是关系证据不完整，即使文件全部写成也要保留提示。`elapsed` 为经过的整秒。`count` 按任务类型表示位置或来源的数量，`object_count` 按对象聚合。`overall.completed/total` 的单位用 `unit_id`（tracks 或 objects）确定，`unit` 是显示文字。`object_id/object_name/mode` 指明当前对象与模式，可能缺省。
 
 `progress` 初始为空，之后是最近一次 `start/media/done`。`index` 是从 1 起的组序，`planned` 为计划组数，`media` 的 `total/completed` 仅指当前处理批次。快速任务可跳过中间状态。日志记录 `submitted/start/done/cancelling/finished` 中实际发生的阶段，成功时 `error` 可为 `null`。任务快照和历史都不保证持有完整运行日志。
+
+按结果的 `totals.batch.completed` 显示完成数量。导出计已写与复用的成品，不再加合并数。仅保存计已登记的位置，`written` 和 `reused` 分列。普通导出的库内统计另读各目标 `originals`。失败的 `archive_errors` 和 `export_errors` 可带 `stage`，`locate/read` 表示未取得，`archive` 表示入库失败，`decode/write` 表示解码或文件输出失败。旧记录无阶段或明细不完整时保留已有错误，不从预览数量反推。重试数量取服务给出的 `retryable`。
 
 结果的 `output` 指输出根，`folder/reveal_file` 用来打开实际交付位置。`targets` 按执行顺序保存，`totals` 汇总 `planned/unstarted/statuses`、位置、同号来源、关系告警和读取开销。`batch` 分开记录总数、完成、新写、复用、无法取用、处理字节和写入字节，可附解码、合并和改名计数。`originals` 记录入库版本、新增与复用。`ReportRow.ids` 是不同媒体编号数量，`scope.ids` 是输入的编号列表。`wad_bytes/query_wad_bytes/catalog_wad_bytes` 分别说明读取、查询和目录开销，避免重复相加。`reason` 与 `reason_code` 说明跳过等原因。
 
